@@ -23,7 +23,7 @@ def verify_api(engine):
     sessions = sessionmaker(engine, expire_on_commit=False)
     accounts = [User(id=str(uuid4()), username=f'api_probe_{index}',
                      email=f'api_probe_{index}@example.test', full_name=f'API probe {index}',
-                     password_hash=None, role='admin' if index == 0 else 'Student',
+                     password_hash=uuid4().hex, role='admin' if index == 0 else 'Student',
                      status='active', provider='local', is_verified=True) for index in range(3)]
     with sessions.begin() as db:
         db.add_all(accounts)
