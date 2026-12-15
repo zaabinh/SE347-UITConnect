@@ -3,8 +3,10 @@
 import argparse
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
+from tempfile import gettempdir
 
 from fastapi.openapi.models import OpenAPI
 from fastapi.routing import APIRoute
@@ -44,21 +46,43 @@ def contract_digest(schema):
     return sha256(data.encode()).hexdigest()
 
 
+def resolve_reference(schema, reference):
+    assert reference.startswith('#/'), f'Unreviewed external reference: {reference}'
+    target = schema
+    for part in reference[2:].split('/'):
+        target = target[part.replace('~1', '/').replace('~0', '~')]
+    return target
+
+
 def validate_references(schema):
     def walk(value):
         if isinstance(value, dict):
             if '$ref' in value:
-                reference = value['$ref']
-                assert reference.startswith('#/'), f'Unreviewed external reference: {reference}'
-                target = schema
-                for part in reference[2:].split('/'):
-                    target = target[part.replace('~1', '/').replace('~0', '~')]
+                resolve_reference(schema, value['$ref'])
             for item in value.values():
                 walk(item)
         elif isinstance(value, list):
             for item in value:
                 walk(item)
     walk(schema)
+
+
+def validate_request(item, operation, schema, label):
+    request = operation.get('requestBody')
+    if item['request'] is None:
+        assert request is None, label + ' unexpected body'
+    elif item['request'] == 'multipart:file':
+        multipart = request['content']['multipart/form-data']['schema']
+        definition = schema['components']['schemas'][schema_name(multipart)]
+        file = definition['properties']['file']
+        assert file['type'] == 'string', label
+        assert file.get('format') == 'binary' or file.get('contentMediaType') == 'application/octet-stream', label
+        assert 'file' in definition['required'], label
+    else:
+        body_schema = request['content']['application/json']['schema']
+        if 'anyOf' in body_schema:
+            body_schema = next(part for part in body_schema['anyOf'] if '$ref' in part)
+        assert schema_name(body_schema) == item['request'], label + ' request DTO'
 
 
 def validate_implementation(app):
@@ -90,21 +114,7 @@ def validate_implementation(app):
             assert not content, label + ' must be bodyless/redirect'
         else:
             assert schema_name(content['application/json']['schema']) == item['response'], label + ' response DTO'
-        request = operation.get('requestBody')
-        if item['request'] is None:
-            assert request is None, label + ' unexpected body'
-        elif item['request'] == 'multipart:file':
-            multipart = request['content']['multipart/form-data']['schema']
-            definition = schema['components']['schemas'][schema_name(multipart)]
-            file = definition['properties']['file']
-            assert file['type'] == 'string', label
-            assert file.get('format') == 'binary' or file.get('contentMediaType') == 'application/octet-stream', label
-            assert 'file' in definition['required'], label
-        else:
-            body_schema = request['content']['application/json']['schema']
-            if 'anyOf' in body_schema:
-                body_schema = next(part for part in body_schema['anyOf'] if '$ref' in part)
-            assert schema_name(body_schema) == item['request'], label + ' request DTO'
+        validate_request(item, operation, schema, label)
         assert bool(operation.get('security')) == (item['security'] != 'public'), label + ' security'
         for code in ('400', '401', '403', '404', '409', '422', '429', '500'):
             problem = responses[code]['content']
@@ -141,18 +151,30 @@ def validate_documentation(schema, document=None):
             assert line in text, 'Frontend consumer inventory is stale'
 
 
+def export_path(value):
+    target = Path(value).resolve()
+    roots = [REPOSITORY, Path(gettempdir()).resolve()]
+    if os.environ.get('RUNNER_TEMP'):
+        roots.append(Path(os.environ['RUNNER_TEMP']).resolve())
+    if target.suffix != '.json' or not any(target.is_relative_to(root) for root in roots):
+        raise argparse.ArgumentTypeError('Export must be a .json file inside the repository or temporary directory')
+    return target
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check-docs', action='store_true')
-    parser.add_argument('--export', type=Path, help='Export generated OpenAPI; no database connection is opened.')
+    parser.add_argument('--export', type=export_path, help='Export new OpenAPI JSON inside the repository or temporary directory; existing files are not overwritten.')
     args = parser.parse_args()
     from app.factory import create_app
     schema = validate_implementation(create_app())
     if args.check_docs:
         validate_documentation(schema)
     if args.export:
-        args.export.parent.mkdir(parents=True, exist_ok=True)
-        args.export.write_text(json.dumps(schema, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        export = args.export
+        export.parent.mkdir(parents=True, exist_ok=True)
+        with export.open('x', encoding='utf-8') as output:
+            output.write(json.dumps(schema, ensure_ascii=False, indent=2) + '\n')
     count = sum(method in METHODS for operations in schema['paths'].values() for method in operations)
     print(f'Validated {count} REST operations; frozen v1 mapping, DTOs, security and OpenAPI references match.')
     if args.check_docs:

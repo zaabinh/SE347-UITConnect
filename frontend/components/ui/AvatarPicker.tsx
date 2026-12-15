@@ -22,7 +22,7 @@ const AVATAR_PRESETS = [
   'https://api.dicebear.com/7.x/avataaars/svg?seed=Nova',
 ];
 
-export default function AvatarPicker({ value, onChange, onUploadingChange }: AvatarPickerProps) {
+export default function AvatarPicker({ value, onChange, onUploadingChange }: Readonly<AvatarPickerProps>) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [showPresets, setShowPresets] = useState(false);
   const [customUrl, setCustomUrl] = useState(value);

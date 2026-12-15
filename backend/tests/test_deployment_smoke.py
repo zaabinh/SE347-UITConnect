@@ -24,22 +24,26 @@ def test_supported_auth_posts_feed_tags_and_interactions(http_api):
     tokens = login.json()
     headers = {'Authorization': 'Bearer ' + tokens['access_token']}
     me = client.get('/api/v1/auth/me', headers=headers)
-    assert me.status_code == 200 and me.json()['username'] == username
+    assert me.status_code == 200
+    assert me.json()['username'] == username
     completed = client.put('/api/v1/users/me/profile-completion', headers=headers,
                            json={'username': username, 'full_name': 'Smoke Test', 'interest_tags': ['python']})
-    assert completed.status_code == 200 and completed.json()['profile_completed'] is True
+    assert completed.status_code == 200
+    assert completed.json()['profile_completed'] is True
     tag_name = 'smoke-' + uuid4().hex[:12]
     tag = client.post('/api/v1/admin/tags', headers=auth(admin), json={'name': tag_name})
     assert tag.status_code == 201, tag.text
     created = client.post('/api/v1/posts', headers=headers, json={
         'title': 'Smoke compatibility post', 'content': 'Created in the disposable test database.', 'tags': [tag_name],
     })
-    assert created.status_code == 201 and created.json()['status'] == 'pending', created.text
+    assert created.status_code == 201, created.text
+    assert created.json()['status'] == 'pending', created.text
     post_id = created.json()['id']
     approved = client.put(f'/api/v1/admin/posts/{post_id}/moderation', headers=auth(admin), json={'status': 'active'})
     assert approved.status_code == 200, approved.text
     feed = client.get('/api/v1/feed', params={'tag': tag_name}, headers=headers)
-    assert feed.status_code == 200 and [item['id'] for item in feed.json()['items']] == [post_id]
+    assert feed.status_code == 200
+    assert [item['id'] for item in feed.json()['items']] == [post_id]
     liked = client.put(f'/api/v1/posts/{post_id}/likes/me', headers=headers)
     assert liked.status_code == 200, liked.text
     # Run the same read-only checks used against a deployed target through real HTTP routers.
@@ -50,7 +54,8 @@ def test_supported_auth_posts_feed_tags_and_interactions(http_api):
     refreshed = client.post('/api/v1/auth/refresh', json={'refresh_token': tokens['refresh_token']})
     assert refreshed.status_code == 200, refreshed.text
     logout = client.post('/api/v1/auth/logout', json={'refresh_token': refreshed.json()['refresh_token']})
-    assert logout.status_code == 204 and logout.content == b''
+    assert logout.status_code == 204
+    assert logout.content == b''
 
 
 def test_deployed_smoke_requires_authentication_without_sending_requests():

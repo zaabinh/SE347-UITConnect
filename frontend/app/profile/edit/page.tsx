@@ -159,7 +159,7 @@ export default function EditProfilePage() {
                 )}
               </div>
               <label className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:border-slate-300">
-                Upload
+                <span>Upload</span>
                 <input type="file" accept="image/jpeg,image/png" disabled={uploading} className="hidden" onChange={(e) => onAvatarUpload(e.target.files?.[0])} />
               </label>
             </div>

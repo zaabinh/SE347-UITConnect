@@ -53,7 +53,7 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
     return problem(request, exc.status_code, exc.detail if isinstance(exc.detail, str) else 'Request failed.', headers=exc.headers)
 
 
-async def application_exception_handler(request: Request, exc: ApplicationError) -> JSONResponse:
+def application_exception_handler(request: Request, exc: ApplicationError) -> JSONResponse:
     return problem(request, exc.status_code, exc.detail, exc.code)
 
 

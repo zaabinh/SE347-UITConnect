@@ -3,6 +3,15 @@
 from fastapi.openapi.utils import get_openapi
 
 
+def normalize_operation(operation):
+    for status, response in operation.get('responses', {}).items():
+        if status.isdigit() and int(status) >= 400:
+            content = response.get('content', {})
+            if 'application/json' in content:
+                content['application/problem+json'] = content.pop('application/json')
+    operation.setdefault('responses', {})
+
+
 def configure_openapi(app):
     def openapi():
         if app.openapi_schema is None:
@@ -12,12 +21,7 @@ def configure_openapi(app):
                 for method, operation in operations.items():
                     if method not in {'get', 'post', 'put', 'patch', 'delete', 'head', 'options'}:
                         continue
-                    for status, response in operation.get('responses', {}).items():
-                        if status.isdigit() and int(status) >= 400:
-                            content = response.get('content', {})
-                            if 'application/json' in content:
-                                content['application/problem+json'] = content.pop('application/json')
-                    operation.setdefault('responses', {})
+                    normalize_operation(operation)
             app.openapi_schema = schema
         return app.openapi_schema
     app.openapi = openapi

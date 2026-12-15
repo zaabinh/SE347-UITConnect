@@ -744,17 +744,17 @@
       "clients": [
         {
           "file": "frontend/lib/forumApi.ts",
-          "symbol": "toggleBookmark"
+          "symbol": "unbookmarkPost"
         }
       ],
       "consumers": [
         {
           "file": "frontend/components/post/PostList.tsx",
-          "symbol": "toggleBookmark"
+          "symbol": "unbookmarkPost"
         },
         {
           "file": "frontend/app/post/[id]/page.tsx",
-          "symbol": "toggleBookmark"
+          "symbol": "unbookmarkPost"
         }
       ],
       "notes": "Callback truyền PurePostActions; PUT/DELETE chọn theo trạng thái đích, optimistic UI rollback khi request lỗi.",
@@ -769,17 +769,17 @@
       "clients": [
         {
           "file": "frontend/lib/forumApi.ts",
-          "symbol": "toggleBookmark"
+          "symbol": "bookmarkPost"
         }
       ],
       "consumers": [
         {
           "file": "frontend/components/post/PostList.tsx",
-          "symbol": "toggleBookmark"
+          "symbol": "bookmarkPost"
         },
         {
           "file": "frontend/app/post/[id]/page.tsx",
-          "symbol": "toggleBookmark"
+          "symbol": "bookmarkPost"
         }
       ],
       "notes": "Callback truyền PurePostActions; PUT/DELETE chọn theo trạng thái đích, optimistic UI rollback khi request lỗi.",
@@ -857,17 +857,17 @@
       "clients": [
         {
           "file": "frontend/lib/forumApi.ts",
-          "symbol": "togglePostLike"
+          "symbol": "unlikePost"
         }
       ],
       "consumers": [
         {
           "file": "frontend/components/post/PostList.tsx",
-          "symbol": "togglePostLike"
+          "symbol": "unlikePost"
         },
         {
           "file": "frontend/app/post/[id]/page.tsx",
-          "symbol": "togglePostLike"
+          "symbol": "unlikePost"
         }
       ],
       "notes": "Callback truyền PurePostActions; PUT/DELETE chọn theo trạng thái đích, optimistic UI rollback khi request lỗi.",
@@ -882,17 +882,17 @@
       "clients": [
         {
           "file": "frontend/lib/forumApi.ts",
-          "symbol": "togglePostLike"
+          "symbol": "likePost"
         }
       ],
       "consumers": [
         {
           "file": "frontend/components/post/PostList.tsx",
-          "symbol": "togglePostLike"
+          "symbol": "likePost"
         },
         {
           "file": "frontend/app/post/[id]/page.tsx",
-          "symbol": "togglePostLike"
+          "symbol": "likePost"
         }
       ],
       "notes": "Callback truyền PurePostActions; PUT/DELETE chọn theo trạng thái đích, optimistic UI rollback khi request lỗi.",

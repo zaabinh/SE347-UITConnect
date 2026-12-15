@@ -290,7 +290,6 @@ def paginate_trending_posts_fast(
             .where(Tag.slug == slugify(tag))
         )
 
-    total = db.execute(select(func.count()).select_from(post_ids_query.distinct().subquery())).scalar_one()
     candidate_ids = db.execute(post_ids_query.order_by(Post.created_at.desc(), Post.id.desc()).limit(300)).scalars().all()
     total = len(candidate_ids)
     if not candidate_ids:

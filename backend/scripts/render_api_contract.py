@@ -15,6 +15,26 @@ ROOT = Path(__file__).resolve().parents[2]
 MODELS = {}
 
 
+INFRA_FRONTEND_OWNERS = 'B?nh + Na'
+AUTH_FRONTEND_OWNERS = 'Thi?n + Na'
+USER_NOT_FOUND_ERROR = '404 NOT_FOUND: username kh?ng t?n t?i.'
+POST_VISIBILITY_ERROR = '404 NOT_FOUND: b?i thi?u/deleted; 403 FORBIDDEN: kh?ng c? quy?n xem.'
+EXAMPLE_TIMESTAMP = '2026-11-19T12:00:00Z'
+
+
+def resolve_frontend_import(root, file, specifier):
+    if specifier.startswith('@/'):
+        base = root / 'frontend' / specifier[2:]
+    elif specifier.startswith('.'):
+        base = (root / file).parent / specifier
+    else:
+        return None
+    for candidate in (base, Path(str(base) + '.ts'), Path(str(base) + '.tsx'), base / 'index.ts', base / 'index.tsx'):
+        if candidate.is_file():
+            return candidate.resolve().relative_to(root.resolve()).as_posix()
+    return None
+
+
 def frontend_import_graph(root=ROOT):
     """Resolve local TS imports/re-exports and dynamic imports, without running Next.js.
 
@@ -35,18 +55,52 @@ def frontend_import_graph(root=ROOT):
         targets = set()
         for pair in imports:
             specifier = next(part for part in pair if part)
-            if specifier.startswith('@/'):
-                base = root / 'frontend' / specifier[2:]
-            elif specifier.startswith('.'):
-                base = (root / file).parent / specifier
-            else:
-                continue
-            for candidate in (base, Path(str(base) + '.ts'), Path(str(base) + '.tsx'), base / 'index.ts', base / 'index.tsx'):
-                if candidate.is_file():
-                    targets.add(candidate.resolve().relative_to(root.resolve()).as_posix())
-                    break
+            target = resolve_frontend_import(root, file, specifier)
+            if target:
+                targets.add(target)
         edges[file] = targets
     return sources, edges
+
+
+def strip_frontend_literals(source):
+    parts = []
+    position = 0
+    while position < len(source):
+        start = position
+        if source.startswith('//', position):
+            end = source.find('\n', position)
+            position = len(source) if end < 0 else end
+        elif source.startswith('/*', position):
+            end = source.find('*/', position + 2)
+            position = len(source) if end < 0 else end + 2
+        elif source[position] in ('"', "'", '`'):
+            position = quoted_literal_end(source, position)
+        else:
+            parts.append(source[position])
+            position += 1
+            continue
+        parts.append(' ' * (position - start))
+    return ''.join(parts)
+
+
+def quoted_literal_end(source, start):
+    position = start + 1
+    while position < len(source):
+        if source[position] == source[start]:
+            return position + 1
+        position += 2 if source[position] == '\\' else 1
+    return len(source)
+
+
+def call_end(lexical, position):
+    depth = 1
+    while position < len(lexical) and depth:
+        if lexical[position] == '(':
+            depth += 1
+        elif lexical[position] == ')':
+            depth -= 1
+        position += 1
+    return None if depth else position
 
 
 def has_frontend_invocation(source, symbol):
@@ -56,26 +110,51 @@ def has_frontend_invocation(source, symbol):
     and comments before looking for calls; a function/method declaration or type
     signature cannot establish frontend consumption.
     """
-    lexical = re.sub(r'''"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|/\*.*?\*/|//[^\n]*''',
-                     lambda match: ' ' * len(match.group()), source, flags=re.DOTALL)
-    pattern = r'(?<![\w$])' + re.escape(symbol) + r'\s*(?:<[^;{}()]*>)?\s*\('
+    lexical = strip_frontend_literals(source)
+    pattern = r'(?<![\w$])' + re.escape(symbol) + r'\s*(?:<[^;{}()]*>\s*)?\('
     for match in re.finditer(pattern, lexical):
         if re.search(r'\bfunction\s*\*?\s*$', lexical[:match.start()]):
             continue
-        depth, position = 1, match.end()
-        while position < len(lexical) and depth:
-            if lexical[position] == '(':
-                depth += 1
-            elif lexical[position] == ')':
-                depth -= 1
-            position += 1
-        if depth:
+        position = call_end(lexical, match.end())
+        if position is None:
             continue
         following = lexical[position:].lstrip()
-        if following.startswith(('{', ':')):
+        line_prefix = lexical[:match.start()].rsplit('\n', 1)[-1]
+        if following.startswith('{') or (following.startswith(':') and '?' not in line_prefix):
             continue  # method implementation / TS declaration return annotation
         return True
     return False
+
+
+def frontend_reaches(edges, start, target):
+    pending, visited = [start], set()
+    while pending:
+        file = pending.pop()
+        if file == target:
+            return True
+        if file not in visited:
+            visited.add(file)
+            pending.extend(edges.get(file, ()))
+    return False
+
+
+def validate_frontend_row(row, sources, root, pages, edges):
+    assert row['status'] in {'Integrated', 'Mocked', 'Planned', 'No Consumer'}, row['operation_id']
+    assert row['maintainer'] and row['notes'], row['operation_id']
+    assert row['maintainer'] == 'TBD' or row['maintainer_evidence'], 'Named maintainer needs evidence'
+    for reference in row['clients'] + row['consumers']:
+        file, symbol = reference['file'], reference['symbol']
+        # Planned Google references intentionally point to dormant source.
+        source = (root / file).read_text(encoding='utf-8') if row['status'] == 'Planned' else sources.get(file, '')
+        assert symbol in source, f'Stale frontend reference: {file}: {symbol}'
+    active_pages = sorted({page for page in pages for consumer in row['consumers'] if frontend_reaches(edges, page, consumer['file'])})
+    if row['status'] == 'Integrated':
+        assert row['clients'] and row['consumers'] and active_pages, f'No reachable application flow: {row["operation_id"]}'
+        for consumer in row['consumers']:
+            symbol = consumer['symbol']
+            if re.fullmatch(r'[A-Za-z_$][\w$]*', symbol):
+                assert has_frontend_invocation(sources[consumer['file']], symbol), f'Import/declaration alone is not an invocation: {consumer}'
+    row['pages'] = active_pages
 
 
 def validate_frontend_inventory(schema, root=ROOT):
@@ -89,35 +168,10 @@ def validate_frontend_inventory(schema, root=ROOT):
     assert len(rows) == len(recorded) and recorded == actual, 'Frontend inventory must cover every live operation exactly once'
     sources, edges = frontend_import_graph(root)
 
-    def reaches(start, target):
-        pending, visited = [start], set()
-        while pending:
-            file = pending.pop()
-            if file == target:
-                return True
-            if file not in visited:
-                visited.add(file)
-                pending.extend(edges.get(file, ()))
-        return False
 
     pages = [file for file in sources if file.startswith('frontend/app/') and file.endswith('/page.tsx')]
     for row in rows:
-        assert row['status'] in {'Integrated', 'Mocked', 'Planned', 'No Consumer'}, row['operation_id']
-        assert row['maintainer'] and row['notes'], row['operation_id']
-        assert row['maintainer'] == 'TBD' or row['maintainer_evidence'], 'Named maintainer needs evidence'
-        for reference in row['clients'] + row['consumers']:
-            file, symbol = reference['file'], reference['symbol']
-            # Planned Google references intentionally point to dormant source.
-            source = (root / file).read_text(encoding='utf-8') if row['status'] == 'Planned' else sources.get(file, '')
-            assert symbol in source, f'Stale frontend reference: {file}: {symbol}'
-        active_pages = sorted({page for page in pages for consumer in row['consumers'] if reaches(page, consumer['file'])})
-        if row['status'] == 'Integrated':
-            assert row['clients'] and row['consumers'] and active_pages, f'No reachable application flow: {row["operation_id"]}'
-            for consumer in row['consumers']:
-                symbol = consumer['symbol']
-                if re.fullmatch(r'[A-Za-z_$][\w$]*', symbol):
-                    assert has_frontend_invocation(sources[consumer['file']], symbol), f'Import/declaration alone is not an invocation: {consumer}'
-        row['pages'] = active_pages
+        validate_frontend_row(row, sources, root, pages, edges)
     return rows
 
 
@@ -222,9 +276,11 @@ def render_deployment_checklist():
     for row in checks:
         out.append('| ' + ' | '.join(row) + ' |\n')
     counts = Counter(row[2] for row in checks)
-    out.append('\nTrạng thái deployment checklist: ' + ', '.join(f'**{counts[status]} {status}**' for status in ('Passed', 'Failed', 'Pending', 'N/A')) + '. Đây là trạng thái readiness live, không phải kết quả unit tests.\n')
-    out.append('**Smoke triển khai chỉ đọc:** từ backend chạy `python -m scripts.deployment_smoke --origin https://API_ORIGIN` với token test account đã hoàn thành profile trong biến môi trường `SMOKE_ACCESS_TOKEN` (không đưa token lên command line/log). Kiểm tra GET health/auth-me/users-me/tags/feed; không theo redirect để tránh chuyển bearer sang host khác. Chưa chạy với target live trong đợt này. Tests HTTP cục bộ kiểm tra luồng ghi trên DB cô lập; thao tác ghi staging/production cần test account và dữ liệu thử có cleanup riêng.\n')
-    out.append('**Recovery có kiểm soát:** dừng rollout/traffic write nếu cần → ghi nhận app version, Alembic revision và catalog thực tế → xác định schema còn chạy được với app trước hay cần forward fix/recovery dữ liệu → restore backend artifact và env tương ứng → smoke health + SQL + auth/current user + feed/tags → restore frontend build đúng API origin → browser smoke → theo dõi log/request_id. Nếu migration đã contract hoặc biến đổi mất dữ liệu, dừng app rollback tự động và thực hiện kế hoạch recovery đã được nhóm xác nhận; không chạy downgrade giả định. Giữ việc khôi phục DB dữ liệu riêng khỏi release application.\n')
+    out.extend([
+        '\nTrạng thái deployment checklist: ' + ', '.join(f'**{counts[status]} {status}**' for status in ('Passed', 'Failed', 'Pending', 'N/A')) + '. Đây là trạng thái readiness live, không phải kết quả unit tests.\n',
+        '**Smoke triển khai chỉ đọc:** từ backend chạy `python -m scripts.deployment_smoke --origin https://API_ORIGIN` với token test account đã hoàn thành profile trong biến môi trường `SMOKE_ACCESS_TOKEN` (không đưa token lên command line/log). Kiểm tra GET health/auth-me/users-me/tags/feed; không theo redirect để tránh chuyển bearer sang host khác. Chưa chạy với target live trong đợt này. Tests HTTP cục bộ kiểm tra luồng ghi trên DB cô lập; thao tác ghi staging/production cần test account và dữ liệu thử có cleanup riêng.\n',
+        '**Recovery có kiểm soát:** dừng rollout/traffic write nếu cần → ghi nhận app version, Alembic revision và catalog thực tế → xác định schema còn chạy được với app trước hay cần forward fix/recovery dữ liệu → restore backend artifact và env tương ứng → smoke health + SQL + auth/current user + feed/tags → restore frontend build đúng API origin → browser smoke → theo dõi log/request_id. Nếu migration đã contract hoặc biến đổi mất dữ liệu, dừng app rollback tự động và thực hiện kế hoạch recovery đã được nhóm xác nhận; không chạy downgrade giả định. Giữ việc khôi phục DB dữ liệu riêng khỏi release application.\n',
+    ])
     return '\n'.join(out)
 
 # Explicit behavioral notes were reviewed against routers, application services and policies.
@@ -397,7 +453,7 @@ SAMPLE_VALUES = {
     'access_token': 'example-access-jwt-value', 'token': 'example-reset-token-value', 'token_type': 'bearer',
     'expires_in': 1800, 'caption': 'Một bài viết hữu ích.', 'share_caption': None, 'original_post_id': None,
     'parent_id': None, 'replies': [], 'post_id': 42, 'comment_id': None, 'report_id': None,
-    'created_at': '2026-11-19T12:00:00Z', 'updated_at': '2026-11-19T12:00:00Z', 'reviewed_at': None,
+    'created_at': EXAMPLE_TIMESTAMP, 'updated_at': EXAMPLE_TIMESTAMP, 'reviewed_at': None,
     'post_title': 'Chia sẻ kinh nghiệm học FastAPI', 'reason': 'spam', 'details': 'Nội dung có dấu hiệu spam.',
     'action': 'none', 'notes': None, 'name': 'python', 'slug': 'python', 'url': 'http://localhost:8000/uploads/33333333-3333-4333-8333-333333333333.png',
     'message': 'Thao tác thành công.', 'following': True, 'liked': True, 'bookmarked': True,
@@ -444,6 +500,39 @@ def constraints(value):
     return '; '.join(rules).replace('|', '\\|') or '—'
 
 
+def object_example(value, schemas, owner, stack):
+    result = {key: example(definition, schemas, key, owner, stack) for key, definition in value['properties'].items()}
+    if owner == 'ProblemDetails':
+        return problem_example()
+    if owner == 'ValidationIssue':
+        result['type'] = 'string_too_short'
+    if owner == 'PostResponse':
+        result['status'] = 'active'
+    if owner == 'UpdatePostRequest':
+        return {'title': 'Tiêu đề bài viết đã cập nhật', 'cover_image': None}
+    if owner == 'UpdateProfileRequest':
+        return {'full_name': 'Nguyễn Minh An', 'bio': None, 'interest_tags': ['python']}
+    if owner == 'ModeratePostRequest':
+        result['status'] = 'active'
+    if owner in {'ModerateReportRequest', 'ReportResponse'}:
+        result['status'] = 'pending'
+    if owner == 'AdminPostModerationResponse':
+        result['status'] = 'pending'
+    if owner == 'SharePostResponse':
+        result.update(post_id=43, original_post_id=42)
+    if owner == 'NotificationResponse':
+        result.update(type='post_like', title='Your post was liked', message='uit_student liked your post.')
+    if owner == 'HealthResponse':
+        result.update(status='healthy', message='Student Forum API is running')
+    if owner == 'RootResponse':
+        result['message'] = 'Welcome to Student Forum API'
+    if owner == 'PaginationMeta':
+        result.update(page=1, page_size=10, total=1, total_pages=1)
+    if owner == 'SimilarPostListResponse':
+        result['meta'].update(page_size=1)
+    return result
+
+
 def example(value, schemas, field='', owner='', stack=()):
     if '$ref' in value:
         name = value['$ref'].rsplit('/', 1)[-1]
@@ -454,37 +543,11 @@ def example(value, schemas, field='', owner='', stack=()):
         part = next(part for part in value['anyOf'] if part.get('type') != 'null')
         return example(part, schemas, field, owner, stack)
     if 'properties' in value:
-        result = {key: example(definition, schemas, key, owner, stack) for key, definition in value['properties'].items()}
-        if owner == 'ProblemDetails':
-            return problem_example()
-        if owner == 'ValidationIssue':
-            result['type'] = 'string_too_short'
-        if owner in {'PostResponse', 'CreatePostRequest', 'UpdatePostRequest'}:
-            if owner == 'PostResponse':
-                result['status'] = 'active'
-        if owner == 'UpdatePostRequest':
-            return {'title': 'Tiêu đề bài viết đã cập nhật', 'cover_image': None}
-        if owner == 'UpdateProfileRequest':
-            return {'full_name': 'Nguyễn Minh An', 'bio': None, 'interest_tags': ['python']}
-        if owner == 'ModeratePostRequest':
-            result['status'] = 'active'
-        if owner in {'ModerateReportRequest', 'ReportResponse'}:
-            result['status'] = 'pending'
-        if owner == 'AdminPostModerationResponse':
-            result['status'] = 'pending'
-        if owner == 'SharePostResponse':
-            result.update(post_id=43, original_post_id=42)
-        if owner == 'NotificationResponse':
-            result.update(type='post_like', title='Your post was liked', message='uit_student liked your post.')
-        if owner == 'HealthResponse':
-            result.update(status='healthy', message='Student Forum API is running')
-        if owner == 'RootResponse':
-            result['message'] = 'Welcome to Student Forum API'
-        if owner == 'PaginationMeta':
-            result.update(page=1, page_size=10, total=1, total_pages=1)
-        if owner == 'SimilarPostListResponse':
-            result['meta'].update(page_size=1)
-        return result
+        return object_example(value, schemas, owner, stack)
+    return scalar_example(value, schemas, field, stack)
+
+
+def scalar_example(value, schemas, field, stack):
     if field in SAMPLE_VALUES:
         return SAMPLE_VALUES[field]
     if value.get('enum'):
@@ -568,17 +631,7 @@ def section_of(identifier):
     return 11
 
 
-def render_endpoint(item, operation, schema):
-    identifier = item['operation_id']
-    name, module, behavior, failures = OPERATIONS[identifier]
-    method, path, success = item['method'], item['path'], item['status']
-    parts = [f'### `{method} {path}` — {name}\n',
-             f'**Định danh:** operation_id `{identifier}`; module `{module}`. {name}.\n',
-             f'**Xác thực và quyền:** {AUTH[item["security"]]} Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.\n',
-             '**Request:** `Accept: application/json` khi nhận JSON. ' + ('`Authorization: Bearer <access_token>` bắt buộc. ' if item['security'] != 'public' else '') +
-             ('`Content-Type: multipart/form-data; boundary=...`.' if item['request'] == 'multipart:file' else '`Content-Type: application/json` nếu có body JSON.' if item['request'] else 'Không có request body.') + '\n']
-    if identifier in {'auth_login', 'auth_google_callback'}:
-        parts.append('Header `User-Agent` tùy chọn và IP từ request được ghi vào AuthSession; không cần client tự gửi IP trong JSON.\n')
+def render_endpoint_parameters(parts, operation):
     params = operation.get('parameters', [])
     if params:
         parts += ['| Vị trí | Trường | Kiểu | Bắt buộc | Ràng buộc / mặc định | Ý nghĩa |\n|---|---|---|---|---|---|\n']
@@ -587,6 +640,13 @@ def render_endpoint(item, operation, schema):
         parts.append('\n')
     else:
         parts.append('Không có path/query parameter.\n')
+
+
+def render_endpoint_request(parts, identifier, method, path, operation, schema):
+    if identifier in {'auth_login', 'auth_google_callback'}:
+        parts.append('Header `User-Agent` tùy chọn và IP từ request được ghi vào AuthSession; không cần client tự gửi IP trong JSON.\n')
+    render_endpoint_parameters(parts, operation)
+    params = operation.get('parameters', [])
     request = operation.get('requestBody')
     if request:
         content_type, content = next(iter(request['content'].items()))
@@ -607,36 +667,71 @@ def render_endpoint(item, operation, schema):
                 concrete = concrete.replace('{' + param['name'] + '}', {'username': 'uit_student', 'user_id': '11111111-1111-4111-8111-111111111111'}.get(param['name'], '42'))
         query = '&'.join(param['name'] + '=' + str(param['schema'].get('default', 'example-google-code')).lower() for param in params if param['in'] == 'query' and (param.get('required') or param['schema'].get('default') is not None))
         parts.append(f'Ví dụ request: `{method} {concrete}{"?" + query if query else ""}`; body không gửi.\n')
+
+
+def customize_response_example(identifier, sample):
+    if identifier == 'posts_create':
+        sample['status'] = 'pending'
+    if identifier == 'auth_register':
+        sample['message'] = 'Registration successful. You can now log in.'
+    if identifier in {'auth_verify_email', 'auth_resend_verification'}:
+        sample['message'] = 'Email verification is temporarily disabled.'
+    if identifier == 'auth_forgot_password':
+        sample['message'] = 'If the email exists, a password reset email has been queued.'
+    if identifier == 'auth_reset_password':
+        sample['message'] = 'Password has been reset successfully.'
+    if identifier == 'admin_ban_user':
+        sample['status'] = 'banned'
+    if identifier == 'admin_moderate_post':
+        sample['status'] = 'active'
+    if identifier == 'admin_moderate_report':
+        sample.update(status='resolved', reviewed_by='22222222-2222-4222-8222-222222222222', reviewed_at=EXAMPLE_TIMESTAMP)
+    if identifier == 'comments_create_report':
+        sample['comment_id'] = 42
+    if identifier == 'notifications_mark_read':
+        sample['is_read'] = True
+    if identifier == 'users_follow':
+        sample['message'] = 'Followed user successfully.'
+    if identifier == 'posts_update':
+        sample.update(title='Tiêu đề bài viết đã cập nhật', status='pending')
+    if identifier == 'users_update_current':
+        sample['bio'] = None
+
+
+def render_endpoint_errors(parts, item, identifier, method, module, failures, params, request):
+    shared_errors = '422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến.' if params or request else '500 INTERNAL_ERROR khi có lỗi không dự kiến.'
+    if item['security'] != 'public':
+        shared_errors = '401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned' + ('/inactive/chưa hoàn thành profile' if item['security'] in ('active_user', 'admin') else '') + ('/không phải admin' if item['security'] == 'admin' else '') + '. ' + shared_errors
+    if item['security'] == 'admin' or method in ('POST', 'PUT', 'PATCH', 'DELETE') and module != 'media':
+        shared_errors += ' 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác.' if identifier not in ('auth_verify_email', 'auth_resend_verification', 'auth_logout', 'auth_login', 'auth_register', 'auth_forgot_password', 'auth_refresh', 'auth_reset_password', 'users_update_current', 'users_complete_profile', 'notifications_mark_read', 'notifications_delete') and not identifier.startswith('admin_list') and identifier != 'admin_get_analytics' else ''
+    parts.append('**Lỗi:** ' + shared_errors + (' ' + failures if failures else '') + ' Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.\n')
+
+
+def request_content_type(request):
+    if request == 'multipart:file':
+        return '`Content-Type: multipart/form-data; boundary=...`.'
+    if request:
+        return '`Content-Type: application/json` nếu có body JSON.'
+    return 'Không có request body.'
+
+
+def render_endpoint(item, operation, schema):
+    identifier = item['operation_id']
+    name, module, behavior, failures = OPERATIONS[identifier]
+    method, path, success = item['method'], item['path'], item['status']
+    parts = [f'### `{method} {path}` — {name}\n',
+             f'**Định danh:** operation_id `{identifier}`; module `{module}`. {name}.\n',
+             f'**Xác thực và quyền:** {AUTH[item["security"]]} Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.\n',
+             '**Request:** `Accept: application/json` khi nhận JSON. ' + ('`Authorization: Bearer <access_token>` bắt buộc. ' if item['security'] != 'public' else '') +
+             request_content_type(item['request']) + '\n']
+    render_endpoint_request(parts, identifier, method, path, operation, schema)
+    params = operation.get('parameters', [])
+    request = operation.get('requestBody')
     response = operation['responses'][str(success)]
     if item['response']:
         response_schema = response['content']['application/json']['schema']
         sample = example(response_schema, schema['components']['schemas'])
-        if identifier == 'posts_create':
-            sample['status'] = 'pending'
-        if identifier == 'auth_register':
-            sample['message'] = 'Registration successful. You can now log in.'
-        if identifier in {'auth_verify_email', 'auth_resend_verification'}:
-            sample['message'] = 'Email verification is temporarily disabled.'
-        if identifier == 'auth_forgot_password':
-            sample['message'] = 'If the email exists, a password reset email has been queued.'
-        if identifier == 'auth_reset_password':
-            sample['message'] = 'Password has been reset successfully.'
-        if identifier == 'admin_ban_user':
-            sample['status'] = 'banned'
-        if identifier == 'admin_moderate_post':
-            sample['status'] = 'active'
-        if identifier == 'admin_moderate_report':
-            sample.update(status='resolved', reviewed_by='22222222-2222-4222-8222-222222222222', reviewed_at='2026-11-19T12:00:00Z')
-        if identifier == 'comments_create_report':
-            sample['comment_id'] = 42
-        if identifier == 'notifications_mark_read':
-            sample['is_read'] = True
-        if identifier == 'users_follow':
-            sample['message'] = 'Followed user successfully.'
-        if identifier == 'posts_update':
-            sample.update(title='Tiêu đề bài viết đã cập nhật', status='pending')
-        if identifier == 'users_update_current':
-            sample['bio'] = None
+        customize_response_example(identifier, sample)
         validate_example(response_schema, sample)
         parts.append(f'**Response:** `{success}`, `application/json`, `{item["response"]}`; mỗi field được định nghĩa ở mục 12. Mọi response có `X-Request-ID` do server tạo.\n\n' + block(sample))
     elif success == 307:
@@ -646,14 +741,104 @@ def render_endpoint(item, operation, schema):
         parts.append('Ví dụ response (giá trị URL/token minh họa):\n\n```http\nHTTP/1.1 307 Temporary Redirect\nLocation: ' + destination + '\nX-Request-ID: 44444444-4444-4444-8444-444444444444\n```\n')
     else:
         parts.append(f'**Response:** `{success} No Content`, body rỗng, không gửi JSON `null`/`{{}}`; `X-Request-ID` có trên response.\n')
-    shared_errors = '422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến.' if params or request else '500 INTERNAL_ERROR khi có lỗi không dự kiến.'
-    if item['security'] != 'public':
-        shared_errors = '401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned' + ('/inactive/chưa hoàn thành profile' if item['security'] in ('active_user', 'admin') else '') + ('/không phải admin' if item['security'] == 'admin' else '') + '. ' + shared_errors
-    if item['security'] == 'admin' or method in ('POST', 'PUT', 'PATCH', 'DELETE') and module != 'media':
-        shared_errors += ' 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác.' if identifier not in ('auth_verify_email', 'auth_resend_verification', 'auth_logout', 'auth_login', 'auth_register', 'auth_forgot_password', 'auth_refresh', 'auth_reset_password', 'users_update_current', 'users_complete_profile', 'notifications_mark_read', 'notifications_delete') and not identifier.startswith('admin_list') and identifier != 'admin_get_analytics' else ''
-    parts.append('**Lỗi:** ' + shared_errors + (' ' + failures if failures else '') + ' Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.\n')
+    render_endpoint_errors(parts, item, identifier, method, module, failures, params, request)
     parts.append('**Hành vi, side effect và retry:** ' + behavior + '\n')
     return '\n'.join(parts)
+
+
+def render_summary_section(out, endpoints):
+    out.append('| Method | Endpoint | Description | Authentication | Request DTO | Response DTO | Status |\n|---|---|---|---|---|---|---|\n')
+    for item in sorted(endpoints, key=lambda item: (item['path'], item['method'])):
+        request = item['request'] or 'Không có'
+        response = item['response'] or ('Redirect + Location' if item['status'] == 307 else 'Không body')
+        out.append(f'| `{item["method"]}` | `{item["path"]}` | {OPERATIONS[item["operation_id"]][0]} | {item["security"]} | `{request}` | `{response}` | {item["status"]} |\n')
+    out.append('\nNhãn auth trong bảng được định nghĩa chính xác ở mục 14; public DTO không có nghĩa endpoint không cần đăng nhập. Chi tiết mỗi operation nằm ở mục 1, 4–11.\n')
+
+
+def render_schema(out, name, definition):
+    out.append(f'### `{name}`\n')
+    if name == 'CreateCommentRequest':
+        out.append('content được strip trước minLength=1; chuỗi chỉ có khoảng trắng bị 422 trước mọi ghi DB.\n')
+    if name == 'CreatePostRequest':
+        out.append('title được strip trước minLength=5/maxLength=255; title quá ngắn sau trim bị 422 trước mọi ghi DB. content được trim khi service ghi nhưng không có minLength riêng.\n')
+    if name == 'UpdatePostRequest':
+        out.append('Ràng buộc ngoài JSON Schema: ít nhất một key. Chỉ cover_image nullable; title/content/tags/status omittable nhưng không nhận explicit null. Extra field bị từ chối. title được strip trước minLength=5/maxLength=255.\n')
+    if name == 'UpdateProfileRequest':
+        out.append('Ràng buộc ngoài JSON Schema: ít nhất một key; full_name/interest_tags không nullable; extra field bị từ chối.\n')
+    if definition.get('additionalProperties') is False:
+        out.append('`additionalProperties=false`: không chấp nhận field lạ.\n')
+    out.append('| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |\n|---|---|---|---|---|---|\n')
+    for field, field_schema in definition.get('properties', {}).items():
+        constraint = constraints(field_schema)
+        if name == 'UpdatePostRequest' and field != 'cover_image':
+            constraint += '; explicit null → 422'
+        out.append(f'| `{field}` | `{type_name(field_schema)}` | {"Có" if field in definition.get("required", []) else "Không"} | {"Có" if nullable(field_schema) else "Không"} | {constraint} | {meaning(name, field)} |\n')
+    out.append('\n')
+
+
+def render_schemas_section(out, schemas):
+    out.append('Bảng sau được sinh từ components.schemas của OpenAPI. **Bắt buộc** nghĩa là key nằm trong required của JSON Schema, độc lập với **Nullable**. Trường response có default vẫn thường xuất hiện vì router không exclude_defaults; các ví dụ thể hiện đủ representation. `—` là không có ràng buộc bổ sung công bố ở schema, không tự suy ra max length từ cột DB. Trường response status/role là string trừ khi có enum/pattern rõ ràng.\n\nQuy ước status: user active/banned/deleted; post pending/active/rejected/deleted (post response nullable theo DTO lịch sử); comment active/hidden; report pending/reviewed/dismissed/resolved. Các trường đếm/scores là kiểu hiện có trong schema, không tự thêm minimum/maximum nếu DTO chưa khai báo. Các field refs liên kết tới định nghĩa DTO ngay trong phần này.\n\n`UtcDateTime` là kiểu Python dùng chung, xuất thành `string (date-time)` trong OpenAPI; nullable datetime vẫn null khi chưa có sự kiện. `PublicUserSummary` chỉ có id, username, full_name, avatar_url, bio, role.\n')
+    for name, definition in sorted(schemas.items()):
+        render_schema(out, name, definition)
+
+
+def render_authorization_section(out, endpoints):
+    out.append('| Nhãn | Endpoint/operation | Quyền bắt buộc |\n|---|---|---|\n')
+    for security in AUTH:
+        operations = ', '.join('`' + item['operation_id'] + '`' for item in endpoints if item['security'] == security)
+        out.append(f'| {security} | {operations} | {AUTH[security]} |\n')
+    out.append('\nOwnership bổ sung: users/me và bookmarks chỉ chính mình; notification chỉ recipient; post update chỉ tác giả; post delete tác giả/admin; membership me chỉ người gọi; post visibility V áp dụng interaction/comment; similar chỉ dùng nguồn active và trả rỗng nếu không đủ điều kiện. Profile công khai/author DTO không có email; auth/me/current profile chỉ chính mình; AdminUserResponse có email dành riêng admin. Role kiểm tra server-side, client ẩn nút không thay quyền.\n\nget_current_user không yêu cầu status=active cho mọi trường hợp ngoài banned/deleted; active_user mới bắt buộc active và completed profile. Không dùng is_verified làm gate hiện tại. Profile completion phải có Bearer nhưng không bắt user đã hoàn thành profile để gọi chính nó.\n')
+
+
+def render_verification_section(out):
+    out.append('Nguồn sự thật: `app.factory.create_app().openapi()` và route đăng ký thực tế; `/openapi.json` dùng cùng schema. Không mở DB để export OpenAPI. Frozen migration inventory: `backend/tests/api_v1_contract.json` (58 legacy business → 60 v1 business); hạ tầng thêm 2, tổng 62. FastAPI/Pydantic dùng dependencies đã pin của backend; tránh export bằng môi trường Python khác version.\n\nTừ thư mục backend, dùng interpreter `.venv/Scripts/python.exe` trên Windows (hoặc `.venv/bin/python` trên POSIX) tương ứng cài requirements:\n\n```powershell\npython -m scripts.check_api_contract --export "$env:TEMP\\uitconnect-openapi-v1.json"\npython -m scripts.render_api_contract\npython -m scripts.check_api_contract --check-docs\npython -m pytest -q\n```\n\nTừ frontend:\n\n```powershell\nnpm run test:contract\nnpx tsc --noEmit\nnpm run lint\nnpm run build\n```\n\ncheck_api_contract kiểm tra OpenAPI 3.1, ref DTO, không trùng route/operation_id, namespace/mapping, success status, request/response DTO, auth, problem content type và field public. --check-docs kiểm tra coverage tất cả operation_id/method-path/schema/field cùng SHA-256 trên contract projection (parameters, body, response, security, components). Marker ở đầu tài liệu phải khớp; không sửa marker thủ công để bỏ qua drift. Renderer dùng schema trực tiếp cho bảng/constraints và behavior đã review trong cùng script, tự kiểm tra inventory/field coverage và ví dụ bằng Pydantic trước khi ghi tài liệu. Khi thay business rule cần review phần ghi chú behavior nữa; fingerprint không chứng minh tính đúng của câu văn. Tài liệu này là output duy nhất, không tạo thêm API reference thủ công.\n\nKiểm tra tích hợp cần SQL Server/migration/provider/email thật phải chạy trong môi trường có hạ tầng đó; unit/contract tests không tự chứng minh provider redirect registration, email delivery, live R2 (chưa triển khai) hoặc production persistence. Lệnh và kết quả thực tế của release phải được báo cáo từ lần chạy thật, không suy ra chỉ từ tài liệu.\n')
+    out.append('**Kết quả kiểm chứng đợt chuẩn hóa (19/11/2026):** bộ backend kết hợp chạy bằng môi trường pin đạt **354 passed, 39 warnings** (195.95 giây), gồm kiểm tra contract/nghiệp vụ và bộ HTTP security độc lập. Frontend đạt **13 contract tests**, TypeScript `tsc --noEmit`, lint (4 cảnh báo có từ trước) và Next production build **18 pages**. SQL Server thật đã kiểm tra baseline/adoption, expand-backfill-contract, Outbox, HTTP/private DTO, GET chỉ đọc, share atomic, concurrent likes/reports và migration/app locks; database thử nghiệm được xóa sau kiểm tra. Docker production image đã build và chạy entrypoint mặc định `python -m app`, HTTP health/OpenAPI 62 operations đạt; `docker compose config --quiet` đạt. Schema Linux container và môi trường pin local có cùng fingerprint. Đây là kết quả của đợt chạy cụ thể, không phải bảo đảm mọi môi trường. Browser E2E, cloud deployment, Google provider registration thực tế và email delivery thực tế chưa được kiểm tra; R2 vẫn chưa triển khai.\n')
+
+
+def legacy_mapping_note(old, targets):
+    if len(targets) > 1:
+        note = 'Bỏ toggle; PUT đặt có, DELETE đặt không; retry idempotent.'
+    elif old.endswith('/approve'):
+        note = 'Gộp moderation, body {"status":"active"}; terminal trùng 200/khác 409.'
+    elif old.endswith('/reject'):
+        note = 'Gộp moderation, body {"status":"rejected"}; terminal trùng 200/khác 409.'
+    elif '/bookmarks' in old:
+        note = 'Chỉ dữ liệu chính mình, không nhận username của người khác.'
+    elif 'complete-profile' in old:
+        note = 'Chuyển module/path và POST→PUT; authenticated, cho profile chưa hoàn thành.'
+    elif old.startswith('GET /auth/users'):
+        note = 'PublicUserSummary không còn email/provider/status/is_verified.'
+    elif old == 'GET /api/posts/{post_id}':
+        note = 'GET read-only; ghi view qua POST /api/v1/posts/{post_id}/views.'
+    elif old == 'POST /upload/image':
+        note = 'Upload phải active/completed user; MIME+magic+5 MiB/6 MiB; 201; filesystem transitional.'
+    elif old.endswith('/forgot-password'):
+        note = '202 queued Outbox, không trả token.'
+    elif old.endswith('/logout') or old.startswith('DELETE '):
+        note = 'Success không body 204 (trừ unban có representation).'
+    else:
+        note = 'Chuyển prefix/path/method theo bảng; DTO/error/status chuẩn hóa ở contract chi tiết.'
+    return note
+
+
+def render_legacy_mapping_section(out, frozen):
+    legacy = {}
+    for item in frozen['endpoints']:
+        for old in item['legacy']:
+            legacy.setdefault(old, []).append(item)
+    assert len(legacy) == frozen['legacy_endpoint_count'] == 58
+    out.append('Đủ **58 method/path legacy duy nhất** từ inventory router đã đăng ký. Cột v1 có thể chứa hai method khi tách toggle; hai legacy approve/reject cùng trỏ một operation. Không có route alias cũ được giữ lại.\n\n| Legacy method/path | v1 method/path | Migration/semantics |\n|---|---|---|\n')
+    for old, targets in sorted(legacy.items()):
+        mapped = '<br>'.join(f'`{item["method"]} {item["path"]}`' for item in targets)
+        note = legacy_mapping_note(old, targets)
+        out.append(f'| `{old}` | {mapped} | {note} |\n')
+    out.append('\nOperation mới `POST /api/v1/posts/{post_id}/views` thay side effect cũ của GET, không làm mất capability. Phép đếm: 58 + 2 do tách hai toggle + 1 do tách view − 1 do gộp approve/reject = **60 business**. Tính cả `GET /` và `GET /health` giữ nguyên: **60 tổng legacy → 62 tổng v1**; chỉ tính nghiệp vụ: **58 → 60**. Các capability legacy còn lại được giữ; thay đổi ownership/schema bảo vệ dữ liệu riêng tư là thay đổi có chủ ý, không alias.\n')
+
+
+def validate_field_meanings(schemas):
+    for name, definition in schemas.items():
+        for field in definition.get('properties', {}):
+            assert field in MEANING, (name, field)
 
 
 def render(schema):
@@ -664,9 +849,7 @@ def render(schema):
     ]
     assert set(OPERATIONS) == {item['operation_id'] for item in endpoints}
     schemas = schema['components']['schemas']
-    for name, definition in schemas.items():
-        for field in definition.get('properties', {}):
-            assert field in MEANING, (name, field)
+    validate_field_meanings(schemas)
     headings = {
         1: 'Tổng quan (Overview)', 2: 'Tiêu chuẩn thiết kế API (API Design Standards)', 3: 'Tóm tắt endpoint (API Endpoint Summary)',
         4: 'Hợp đồng API xác thực (Authentication API Contracts)', 5: 'Hợp đồng API user và hồ sơ (Users & Profiles API Contracts)',
@@ -682,112 +865,40 @@ def render(schema):
     }
     out = ['# UITConnect V2 — REST API Contract v1\n', f'<!-- OPENAPI_CONTRACT_SHA256: {contract_digest(schema)} -->\n',
            '> Tài liệu REST API có thẩm quyền duy nhất, viết theo router đã đăng ký, DTO và application/domain service. OpenAPI 3.1 được sinh từ ứng dụng tại `/openapi.json`; không có bản OpenAPI viết tay cạnh tranh. Giá trị ID/token trong ví dụ chỉ minh họa, không phải credential dùng được.\n']
+    section_text = {
+        18: render_frontend_inventory(schema),
+        19: render_maintainers(),
+        20: render_compatibility_policy(),
+        21: render_deployment_checklist(),
+        1: 'UITConnect V2 dùng Modular Monolith: FastAPI/Pydantic v2 → application service → domain/repository → SQLAlchemy/SQL Server, Unit of Work và Transactional Outbox. Central router chỉ ghép module; router không sở hữu commit. Unified entrypoint vẫn là `python -m app`.\n\nBase URL local: `http://localhost:8000`; API nghiệp vụ: `{BASE_URL}/api/v1`. Frontend dùng cấu hình API origin tương ứng. Có **60 endpoint nghiệp vụ**, **62 REST operations** nếu tính `GET /` và `GET /health`. Swagger `/docs`, ReDoc `/redoc`, OpenAPI `/openapi.json` và static `/uploads/{filename}` là hạ tầng do framework phục vụ, không được tính thành operation REST trong bảng OpenAPI. Không có alias endpoint cũ hoặc route business ngoài `/api/v1`.\n\nRequest/response thường là `application/json`; upload dùng `multipart/form-data`; lỗi là `application/problem+json`; redirect OAuth là 307; 204 không có body. Bearer access JWT được gửi qua `Authorization`; refresh token trong JSON chỉ dùng cho refresh/logout. Không đổi kiến trúc JWT/session/OAuth trong đợt chuẩn hóa này.\n\nHai endpoint hạ tầng cũng có contract dưới đây.\n',
+        2: 'Paths chữ thường, plural resource, kebab-case, không trailing slash. Method/path sai không tự chuyển sang alias v1; trailing slash không thuộc hợp đồng. `operation_id` duy nhất, khai báo rõ theo `{domain}_{operation}`. GET chỉ đọc; POST tạo tài nguyên/sự kiện; PUT đặt trạng thái đích; PATCH sửa một phần; DELETE bỏ tài nguyên/membership.\n\nSuccess: 200 đọc/cập nhật có representation, 201 tạo, 202 đã tiếp nhận async, 204 không body; OAuth 307. Error chuẩn: 400 quy tắc nghiệp vụ, 401 xác thực, 403 quyền, 404 thiếu, 409 xung đột, 413 upload lớn, 422 validation, 429 bị giới hạn nếu tầng triển khai áp dụng, 500 lỗi nội bộ. API hiện chưa có rate limiter ứng dụng; không hứa quota/Retry-After hoặc tự phát sinh 429. 405 cho method không được hỗ trợ.\n\n**Quyền hiển thị V của post:** deleted/không tồn tại → 404; active → được đọc/tương tác bởi active user; pending/rejected → chỉ tác giả hoặc admin, người khác 403. Kiểm tra này cũng áp dụng views/like/bookmark/share/report/comment. Similar chỉ lấy nguồn active và trả rỗng nếu không active (mục 8). Quyền sửa post vẫn chỉ tác giả; quyền xóa tác giả/admin và giới hạn comment ở mục 6.\n\n**PATCH:** omitted giữ nguyên; explicit null chỉ cho trường nullable về nghiệp vụ (UpdatePostRequest chỉ cover_image; UpdateProfileRequest các chuỗi tùy chọn, không full_name/interest_tags). Empty patch và field lạ bị 422. OpenAPI biểu diễn các field omittable độc lập với nullable; field không nullable có thể bỏ qua nhưng không thể gửi null. AuthRequest cũng extra=forbid. Các request khác giữ extra policy Pydantic hiện tại (ignore nếu không khai báo forbid); không hứa reject field lạ ở mọi POST.\n\n**Pagination:** offset `(page−1)*page_size`, không cursor. Meta có page/page_size/total/total_pages; total=0 → total_pages=0. Trang vượt cuối → items=[] và meta.total giữ tổng đúng của tập/cửa sổ; invalid page/page_size → 422, không clamp request. Feed/recommendations thường page=1/page_size=10, max 50; admin page=1/page_size=20, max 100. Mảng/tree cũ tiếp tục là mảng/tree, không bọc meta. Các cap ứng viên được ghi rõ từng endpoint; dữ liệu mới/tương tác có thể làm thứ hạng đổi giữa hai request, không có snapshot pagination. Tie-break ID bảo đảm thứ tự khi điểm/cột chính bằng nhau.\n\n**Ngày giờ:** `UtcDateTime` là datetime ISO 8601 UTC, ví dụ `2026-11-19T12:00:00Z`; SQL datetime naive được hiểu là UTC. ID user là string, các ID post/comment/tag/report/notification là integer, không ngầm hứa path integer phải >0 (hiện chỉ ràng buộc kiểu). Query là scalar, không có filter/sort tùy ý ngoài danh sách từng endpoint.\n\n**Idempotency/concurrency:** PUT/DELETE like/bookmark/follow đặt membership đích; lặp không nhân notification. Terminal moderation trùng quyết định không lặp audit/notification; khác quyết định 409. POST tạo bài/share/comment/view/upload không có Idempotency-Key; caller không tự retry mù sau timeout. SQL Server UnitOfWork dùng transaction-owned `sp_getapplock` theo aggregate, chờ 10 giây; thất bại trả 409 CONCURRENT_MODIFICATION. Không có migration schema mới chỉ để hỗ trợ API v1. DB write, audit/notification và outbox tương ứng chia sẻ transaction; rollback khi lỗi. Outbox worker giao email sau commit, không bảo đảm email đã được nhận khi response về.\n\n**Headers:** server tạo UUID mới cho mỗi HTTP request ở `X-Request-ID`, không tin/copy ID do client cung cấp. CORS expose X-Request-ID và Location. 401 thêm `WWW-Authenticate: Bearer`. Create/share post trả Location; không hứa Location cho các POST khác.\n',
+        4: 'Email verification hiện **tắt**: register tạo is_verified=true; verify/resend chỉ validate request rồi trả thông điệp tạm tắt. `require_active_verified_user` là tên helper lịch sử: hiện thực kiểm tra active + profile completed, không kiểm tra is_verified. Không quảng bá các token verification trong ví dụ thành chức năng có sẵn. Profile completion chuyển sang mục Users tại `PUT /api/v1/users/me/profile-completion`.\n\nGoogle callback mặc định mới là `http://localhost:8000/api/v1/auth/google/callback` (hoặc origin công khai tương ứng). Operator phải cập nhật `GOOGLE_REDIRECT_URI` và Authorized redirect URI của Google Cloud cùng lúc deploy. Google redirect giữ query token như trước; đây là giới hạn bảo mật hiện hữu của luồng, không phải OAuth redesign. Không có state/PKCE hay cookie-session mới được cam kết ở v1.\n',
+        5: '`GET /api/v1/auth/me` trả định danh auth (`CurrentUserIdentityResponse`); `GET /api/v1/users/me` trả hồ sơ cùng counters (`CurrentUserProfileResponse`). Hai DTO khác nhau có chủ ý. Profile public và summary không để lộ email/provider/status/is_verified/password_hash. Bookmarks chỉ đọc của mình; không có API liệt kê followers/following hoặc đổi username qua PATCH thông thường.\n',
+        7: 'Reply dùng CreateCommentRequest.parent_id trên chính endpoint tạo comment. Chưa triển khai edit/delete comment; không có route giả cho các chức năng này.\n',
+        8: 'Search hiện là query `search` của feed, không có resource `/api/v1/search` độc lập. Tag thường và tag trending nằm cùng phần khám phá. Điểm không phải confidence xác suất, các mô tả range trong tên/description không thêm validation ngoài bảng DTO.\n\nRecommendation trending giữ công thức `likes*4 + comments*3 + shares*2 + views*.5`, nhân `clamp(exp(-age_hours/24), .1, 1)` (tuổi âm dùng decay=1). Feed trending dùng công thức riêng `likes*4 + active_comments*3 + shares*5 + views` nhân `exp(-max(age_hours,0)/72)`; tag trending dùng likes*4 + comments*3 + views, không share/time decay. Không hợp nhất các thuật toán khác nhau dưới cùng một công thức. Các lý do gợi ý là thông điệp có thể thay đổi, không dùng làm code nghiệp vụ.\n',
+        9: 'Recipient ownership được kiểm tra ở server. Notification của người khác được xem như không tồn tại (404). REST dưới đây không định nghĩa giao thức WebSocket; không có mark-all-read/unread hay phân trang giả.\n',
+        10: 'Toàn bộ operation ở đây yêu cầu role admin và active/completed profile. Ban/unban và moderation dùng application/domain policy, audit/notification trong cùng Unit of Work khi có thay đổi. Tags không tự phát sinh audit log nếu service chưa triển khai.\n',
+        11: '**Đã triển khai:** chỉ upload filesystem bên dưới. Static `/uploads/{filename}` hiện công khai; bearer bảo vệ bước upload, không bảo vệ URL ảnh đã trả. Không có media ownership, reservation, attach-confirm, lifecycle cleanup hoặc kiểm tra quyền truy cập từng file. File không được đính kèm post tự động; client truyền URL vào cover_image/avatar_url theo DTO. Không có bảo đảm persistence trên hosting có filesystem tạm; cần cấu hình UPLOAD_DIR/persistent storage theo triển khai thực tế.\n\n**Planned — Not Implemented:** Cloudflare R2 là storage được chọn cho tương lai. Các khả năng create upload intent → direct upload qua presigned URL → confirm/verify → attach to post → visibility/lifecycle chưa có router, DTO hay endpoint hoạt động. Không cấp path/method giả và không đưa vào bảng endpoint triển khai. Không gọi upload v1 là R2/presigned upload.\n',
+        13: 'Tất cả lỗi HTTP được handler chuẩn hóa về RFC 9457 `application/problem+json`. type/title/status luôn có; implementation hiện luôn thêm detail/instance/code/request_id; errors chỉ có khi validation. Lỗi >=500 chỉ trả `Internal server error.`; stack trace/SQL/credential chỉ ở log server, không trong payload. Validation bỏ input/context và chỉ trả vị trí, loại, thông điệp khử nhạy cảm.\n\n| Code | HTTP | Điều kiện |\n|---|---|---|\n| `BAD_REQUEST` | 400 | Quy tắc nghiệp vụ không hợp lệ: duplicate register/tag create, reset token sai, tự follow/ban, xóa bài có comment, xóa notification chưa đọc, cặp status/action moderation sai, MIME/signature ảnh sai. |\n| `UNAUTHORIZED` | 401 | Thiếu/sai/hết hạn JWT, sai password, refresh session/token sai; kèm WWW-Authenticate: Bearer. |\n| `FORBIDDEN` | 403 | Banned/inactive, chưa hoàn thành profile, thiếu role/ownership/visibility. |\n| `NOT_FOUND` | 404 | Resource thiếu/deleted, notification không thuộc recipient, parent/comment sai post; login với tài khoản thiếu hiện cũng dùng 404. |\n| `CONFLICT` | 409 | Report trùng, update tag trùng hoặc xung đột nghiệp vụ không có code riêng. |\n| `CONCURRENT_MODIFICATION` | 409 | Không lấy được SQL Server aggregate lock trong thời gian chờ; cân nhắc retry theo tính idempotent. |\n| `POST_ALREADY_MODERATED` | 409 | Post đã có trạng thái terminal khác quyết định yêu cầu. |\n| `REPORT_ALREADY_MODERATED` | 409 | Report đã rời pending và status/action khác quyết định cũ. |\n| `PAYLOAD_TOO_LARGE` | 413 | File ảnh >5 MiB hoặc request multipart >6 MiB. |\n| `VALIDATION_ERROR` | 422 | Sai kiểu, thiếu field, giới hạn/pattern/enum sai, empty PATCH, null/extra bị cấm. |\n| `RATE_LIMITED` | 429 | Dự phòng hợp đồng; chưa có limiter ứng dụng hoặc quota cụ thể. |\n| `METHOD_NOT_ALLOWED` | 405 | Dùng method chưa đăng ký. |\n| `INTERNAL_ERROR` | 500 | Lỗi không dự kiến, DB/storage/provider/config; detail đã che thông tin nội bộ. |\n\nSchema OpenAPI dự phòng nhiều status lỗi cho mỗi business operation; bảng lỗi cụ thể trong mục 4–11 nêu các nhánh thực sự có ý nghĩa. Không suy ra một endpoint tự có rate limiting chỉ vì OpenAPI khai báo 429. Framework có thể dùng HTTP_n cho status không có ánh xạ nêu trên.\n\nVí dụ lỗi validation, không echo password/nội dung request:\n\n' + block(problem_example()) + '\nVí dụ conflict moderation:\n\n' + block(problem_example(409, 'POST_ALREADY_MODERATED', '/api/v1/admin/posts/42/moderation', 'Post has already been moderated.')) + '\nVí dụ thiếu Bearer token:\n\n' + block(problem_example(401, 'UNAUTHORIZED', '/api/v1/users/me', 'Authentication credentials were not provided.')),
+        15: 'URL-based major version `/api/v1`. Thay field đang có, type/nullable/required, method/path, semantics/quyền, success status hoặc loại bỏ operation là breaking change cần cập nhật backend, frontend, frozen map/tests và tài liệu cùng release; khi cần phục vụ external consumers lâu dài phải lên kế hoạch major version thực sự. Thêm field response optional hoặc capability độc lập có thể tương thích nếu consumer bỏ qua field lạ; không tự tạo v2 chỉ vì đổi tên mỹ thuật. Không có compatibility alias được giữ lại trong migration này và không có external consumer nào trong repository cần alias.\n\nĐợt migration này là breaking change có phối hợp: namespace /api/v1; PUT update cũ → PATCH; toggle like/bookmark → PUT/DELETE state; follow POST → PUT; notification read POST → PUT; approve/reject gộp PUT moderation; private bookmarks thành users/me; feed có page/page_size/items/meta; public author loại bỏ dữ liệu riêng tư; lỗi ProblemDetails thay detail-only; create=201, queued reset=202, delete/logout=204; GET post không còn tự ghi view, client gọi POST views riêng. Chi tiết đầy đủ ở mapping mục 17. Không đổi JWT rotation/session model hoặc thuật toán recommendation.\n\n**OAuth deployment:** cập nhật Google provider và GOOGLE_REDIRECT_URI trước khi chuyển traffic tới callback v1; callback cũ không còn được đăng ký. Frontend/auth API origin và mọi consumer phải deploy tương thích cùng đợt. Không có DB migration schema mới cho việc đổi contract. Alembic vẫn chạy thành bước riêng; startup không chạy DDL/create_all. Docker Compose, Render và GitHub Actions giữ entrypoint `python -m app`, quy trình migrations không được nhập vào app startup.\n\nCode helper/DTO alias nội bộ không phải HTTP compatibility route. File tag_router cũ không từng được central factory đăng ký nên không phải endpoint public bị loại; danh mục tag hoạt động vẫn được bảo toàn qua tags_list và admin CRUD. Không có independent search/edit-delete-comment/R2 giả.\n',
+    }
+    section_renderers = {
+        3: lambda: render_summary_section(out, endpoints),
+        12: lambda: render_schemas_section(out, schemas),
+        14: lambda: render_authorization_section(out, endpoints),
+        16: lambda: render_verification_section(out),
+        17: lambda: render_legacy_mapping_section(out, frozen),
+    }
     for number, title in headings.items():
         out.append(f'## {number}. {title}\n')
-        if number == 18:
-            out.append(render_frontend_inventory(schema))
-        if number == 19:
-            out.append(render_maintainers())
-        if number == 20:
-            out.append(render_compatibility_policy())
-        if number == 21:
-            out.append(render_deployment_checklist())
-        if number == 1:
-            out.append('UITConnect V2 dùng Modular Monolith: FastAPI/Pydantic v2 → application service → domain/repository → SQLAlchemy/SQL Server, Unit of Work và Transactional Outbox. Central router chỉ ghép module; router không sở hữu commit. Unified entrypoint vẫn là `python -m app`.\n\nBase URL local: `http://localhost:8000`; API nghiệp vụ: `{BASE_URL}/api/v1`. Frontend dùng cấu hình API origin tương ứng. Có **60 endpoint nghiệp vụ**, **62 REST operations** nếu tính `GET /` và `GET /health`. Swagger `/docs`, ReDoc `/redoc`, OpenAPI `/openapi.json` và static `/uploads/{filename}` là hạ tầng do framework phục vụ, không được tính thành operation REST trong bảng OpenAPI. Không có alias endpoint cũ hoặc route business ngoài `/api/v1`.\n\nRequest/response thường là `application/json`; upload dùng `multipart/form-data`; lỗi là `application/problem+json`; redirect OAuth là 307; 204 không có body. Bearer access JWT được gửi qua `Authorization`; refresh token trong JSON chỉ dùng cho refresh/logout. Không đổi kiến trúc JWT/session/OAuth trong đợt chuẩn hóa này.\n\nHai endpoint hạ tầng cũng có contract dưới đây.\n')
-        if number == 2:
-            out.append('Paths chữ thường, plural resource, kebab-case, không trailing slash. Method/path sai không tự chuyển sang alias v1; trailing slash không thuộc hợp đồng. `operation_id` duy nhất, khai báo rõ theo `{domain}_{operation}`. GET chỉ đọc; POST tạo tài nguyên/sự kiện; PUT đặt trạng thái đích; PATCH sửa một phần; DELETE bỏ tài nguyên/membership.\n\nSuccess: 200 đọc/cập nhật có representation, 201 tạo, 202 đã tiếp nhận async, 204 không body; OAuth 307. Error chuẩn: 400 quy tắc nghiệp vụ, 401 xác thực, 403 quyền, 404 thiếu, 409 xung đột, 413 upload lớn, 422 validation, 429 bị giới hạn nếu tầng triển khai áp dụng, 500 lỗi nội bộ. API hiện chưa có rate limiter ứng dụng; không hứa quota/Retry-After hoặc tự phát sinh 429. 405 cho method không được hỗ trợ.\n\n**Quyền hiển thị V của post:** deleted/không tồn tại → 404; active → được đọc/tương tác bởi active user; pending/rejected → chỉ tác giả hoặc admin, người khác 403. Kiểm tra này cũng áp dụng views/like/bookmark/share/report/comment. Similar chỉ lấy nguồn active và trả rỗng nếu không active (mục 8). Quyền sửa post vẫn chỉ tác giả; quyền xóa tác giả/admin và giới hạn comment ở mục 6.\n\n**PATCH:** omitted giữ nguyên; explicit null chỉ cho trường nullable về nghiệp vụ (UpdatePostRequest chỉ cover_image; UpdateProfileRequest các chuỗi tùy chọn, không full_name/interest_tags). Empty patch và field lạ bị 422. OpenAPI biểu diễn các field omittable độc lập với nullable; field không nullable có thể bỏ qua nhưng không thể gửi null. AuthRequest cũng extra=forbid. Các request khác giữ extra policy Pydantic hiện tại (ignore nếu không khai báo forbid); không hứa reject field lạ ở mọi POST.\n\n**Pagination:** offset `(page−1)*page_size`, không cursor. Meta có page/page_size/total/total_pages; total=0 → total_pages=0. Trang vượt cuối → items=[] và meta.total giữ tổng đúng của tập/cửa sổ; invalid page/page_size → 422, không clamp request. Feed/recommendations thường page=1/page_size=10, max 50; admin page=1/page_size=20, max 100. Mảng/tree cũ tiếp tục là mảng/tree, không bọc meta. Các cap ứng viên được ghi rõ từng endpoint; dữ liệu mới/tương tác có thể làm thứ hạng đổi giữa hai request, không có snapshot pagination. Tie-break ID bảo đảm thứ tự khi điểm/cột chính bằng nhau.\n\n**Ngày giờ:** `UtcDateTime` là datetime ISO 8601 UTC, ví dụ `2026-11-19T12:00:00Z`; SQL datetime naive được hiểu là UTC. ID user là string, các ID post/comment/tag/report/notification là integer, không ngầm hứa path integer phải >0 (hiện chỉ ràng buộc kiểu). Query là scalar, không có filter/sort tùy ý ngoài danh sách từng endpoint.\n\n**Idempotency/concurrency:** PUT/DELETE like/bookmark/follow đặt membership đích; lặp không nhân notification. Terminal moderation trùng quyết định không lặp audit/notification; khác quyết định 409. POST tạo bài/share/comment/view/upload không có Idempotency-Key; caller không tự retry mù sau timeout. SQL Server UnitOfWork dùng transaction-owned `sp_getapplock` theo aggregate, chờ 10 giây; thất bại trả 409 CONCURRENT_MODIFICATION. Không có migration schema mới chỉ để hỗ trợ API v1. DB write, audit/notification và outbox tương ứng chia sẻ transaction; rollback khi lỗi. Outbox worker giao email sau commit, không bảo đảm email đã được nhận khi response về.\n\n**Headers:** server tạo UUID mới cho mỗi HTTP request ở `X-Request-ID`, không tin/copy ID do client cung cấp. CORS expose X-Request-ID và Location. 401 thêm `WWW-Authenticate: Bearer`. Create/share post trả Location; không hứa Location cho các POST khác.\n')
-        if number == 3:
-            out.append('| Method | Endpoint | Description | Authentication | Request DTO | Response DTO | Status |\n|---|---|---|---|---|---|---|\n')
-            for item in sorted(endpoints, key=lambda item: (item['path'], item['method'])):
-                request = item['request'] or 'Không có'
-                response = item['response'] or ('Redirect + Location' if item['status'] == 307 else 'Không body')
-                out.append(f'| `{item["method"]}` | `{item["path"]}` | {OPERATIONS[item["operation_id"]][0]} | {item["security"]} | `{request}` | `{response}` | {item["status"]} |\n')
-            out.append('\nNhãn auth trong bảng được định nghĩa chính xác ở mục 14; public DTO không có nghĩa endpoint không cần đăng nhập. Chi tiết mỗi operation nằm ở mục 1, 4–11.\n')
-        if number == 4:
-            out.append('Email verification hiện **tắt**: register tạo is_verified=true; verify/resend chỉ validate request rồi trả thông điệp tạm tắt. `require_active_verified_user` là tên helper lịch sử: hiện thực kiểm tra active + profile completed, không kiểm tra is_verified. Không quảng bá các token verification trong ví dụ thành chức năng có sẵn. Profile completion chuyển sang mục Users tại `PUT /api/v1/users/me/profile-completion`.\n\nGoogle callback mặc định mới là `http://localhost:8000/api/v1/auth/google/callback` (hoặc origin công khai tương ứng). Operator phải cập nhật `GOOGLE_REDIRECT_URI` và Authorized redirect URI của Google Cloud cùng lúc deploy. Google redirect giữ query token như trước; đây là giới hạn bảo mật hiện hữu của luồng, không phải OAuth redesign. Không có state/PKCE hay cookie-session mới được cam kết ở v1.\n')
-        if number == 5:
-            out.append('`GET /api/v1/auth/me` trả định danh auth (`CurrentUserIdentityResponse`); `GET /api/v1/users/me` trả hồ sơ cùng counters (`CurrentUserProfileResponse`). Hai DTO khác nhau có chủ ý. Profile public và summary không để lộ email/provider/status/is_verified/password_hash. Bookmarks chỉ đọc của mình; không có API liệt kê followers/following hoặc đổi username qua PATCH thông thường.\n')
-        if number == 7:
-            out.append('Reply dùng CreateCommentRequest.parent_id trên chính endpoint tạo comment. Chưa triển khai edit/delete comment; không có route giả cho các chức năng này.\n')
-        if number == 8:
-            out.append('Search hiện là query `search` của feed, không có resource `/api/v1/search` độc lập. Tag thường và tag trending nằm cùng phần khám phá. Điểm không phải confidence xác suất, các mô tả range trong tên/description không thêm validation ngoài bảng DTO.\n\nRecommendation trending giữ công thức `likes*4 + comments*3 + shares*2 + views*.5`, nhân `clamp(exp(-age_hours/24), .1, 1)` (tuổi âm dùng decay=1). Feed trending dùng công thức riêng `likes*4 + active_comments*3 + shares*5 + views` nhân `exp(-max(age_hours,0)/72)`; tag trending dùng likes*4 + comments*3 + views, không share/time decay. Không hợp nhất các thuật toán khác nhau dưới cùng một công thức. Các lý do gợi ý là thông điệp có thể thay đổi, không dùng làm code nghiệp vụ.\n')
-        if number == 9:
-            out.append('Recipient ownership được kiểm tra ở server. Notification của người khác được xem như không tồn tại (404). REST dưới đây không định nghĩa giao thức WebSocket; không có mark-all-read/unread hay phân trang giả.\n')
-        if number == 10:
-            out.append('Toàn bộ operation ở đây yêu cầu role admin và active/completed profile. Ban/unban và moderation dùng application/domain policy, audit/notification trong cùng Unit of Work khi có thay đổi. Tags không tự phát sinh audit log nếu service chưa triển khai.\n')
-        if number == 11:
-            out.append('**Đã triển khai:** chỉ upload filesystem bên dưới. Static `/uploads/{filename}` hiện công khai; bearer bảo vệ bước upload, không bảo vệ URL ảnh đã trả. Không có media ownership, reservation, attach-confirm, lifecycle cleanup hoặc kiểm tra quyền truy cập từng file. File không được đính kèm post tự động; client truyền URL vào cover_image/avatar_url theo DTO. Không có bảo đảm persistence trên hosting có filesystem tạm; cần cấu hình UPLOAD_DIR/persistent storage theo triển khai thực tế.\n\n**Planned — Not Implemented:** Cloudflare R2 là storage được chọn cho tương lai. Các khả năng create upload intent → direct upload qua presigned URL → confirm/verify → attach to post → visibility/lifecycle chưa có router, DTO hay endpoint hoạt động. Không cấp path/method giả và không đưa vào bảng endpoint triển khai. Không gọi upload v1 là R2/presigned upload.\n')
+        if number in section_text:
+            out.append(section_text[number])
+        if number in section_renderers:
+            section_renderers[number]()
         if number in (1, 4, 5, 6, 7, 8, 9, 10, 11):
             for item in endpoints:
                 if section_of(item['operation_id']) == number:
                     out.append(render_endpoint(item, schema['paths'][item['path']][item['method'].lower()], schema))
-        if number == 12:
-            out.append('Bảng sau được sinh từ components.schemas của OpenAPI. **Bắt buộc** nghĩa là key nằm trong required của JSON Schema, độc lập với **Nullable**. Trường response có default vẫn thường xuất hiện vì router không exclude_defaults; các ví dụ thể hiện đủ representation. `—` là không có ràng buộc bổ sung công bố ở schema, không tự suy ra max length từ cột DB. Trường response status/role là string trừ khi có enum/pattern rõ ràng.\n\nQuy ước status: user active/banned/deleted; post pending/active/rejected/deleted (post response nullable theo DTO lịch sử); comment active/hidden; report pending/reviewed/dismissed/resolved. Các trường đếm/scores là kiểu hiện có trong schema, không tự thêm minimum/maximum nếu DTO chưa khai báo. Các field refs liên kết tới định nghĩa DTO ngay trong phần này.\n\n`UtcDateTime` là kiểu Python dùng chung, xuất thành `string (date-time)` trong OpenAPI; nullable datetime vẫn null khi chưa có sự kiện. `PublicUserSummary` chỉ có id, username, full_name, avatar_url, bio, role.\n')
-            for name, definition in sorted(schemas.items()):
-                out.append(f'### `{name}`\n')
-                if name == 'CreateCommentRequest':
-                    out.append('content được strip trước minLength=1; chuỗi chỉ có khoảng trắng bị 422 trước mọi ghi DB.\n')
-                if name == 'CreatePostRequest':
-                    out.append('title được strip trước minLength=5/maxLength=255; title quá ngắn sau trim bị 422 trước mọi ghi DB. content được trim khi service ghi nhưng không có minLength riêng.\n')
-                if name == 'UpdatePostRequest':
-                    out.append('Ràng buộc ngoài JSON Schema: ít nhất một key. Chỉ cover_image nullable; title/content/tags/status omittable nhưng không nhận explicit null. Extra field bị từ chối. title được strip trước minLength=5/maxLength=255.\n')
-                if name == 'UpdateProfileRequest':
-                    out.append('Ràng buộc ngoài JSON Schema: ít nhất một key; full_name/interest_tags không nullable; extra field bị từ chối.\n')
-                if definition.get('additionalProperties') is False:
-                    out.append('`additionalProperties=false`: không chấp nhận field lạ.\n')
-                out.append('| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |\n|---|---|---|---|---|---|\n')
-                for field, field_schema in definition.get('properties', {}).items():
-                    constraint = constraints(field_schema)
-                    if name == 'UpdatePostRequest' and field != 'cover_image':
-                        constraint += '; explicit null → 422'
-                    out.append(f'| `{field}` | `{type_name(field_schema)}` | {"Có" if field in definition.get("required", []) else "Không"} | {"Có" if nullable(field_schema) else "Không"} | {constraint} | {meaning(name, field)} |\n')
-                out.append('\n')
-        if number == 13:
-            out.append('Tất cả lỗi HTTP được handler chuẩn hóa về RFC 9457 `application/problem+json`. type/title/status luôn có; implementation hiện luôn thêm detail/instance/code/request_id; errors chỉ có khi validation. Lỗi >=500 chỉ trả `Internal server error.`; stack trace/SQL/credential chỉ ở log server, không trong payload. Validation bỏ input/context và chỉ trả vị trí, loại, thông điệp khử nhạy cảm.\n\n| Code | HTTP | Điều kiện |\n|---|---|---|\n| `BAD_REQUEST` | 400 | Quy tắc nghiệp vụ không hợp lệ: duplicate register/tag create, reset token sai, tự follow/ban, xóa bài có comment, xóa notification chưa đọc, cặp status/action moderation sai, MIME/signature ảnh sai. |\n| `UNAUTHORIZED` | 401 | Thiếu/sai/hết hạn JWT, sai password, refresh session/token sai; kèm WWW-Authenticate: Bearer. |\n| `FORBIDDEN` | 403 | Banned/inactive, chưa hoàn thành profile, thiếu role/ownership/visibility. |\n| `NOT_FOUND` | 404 | Resource thiếu/deleted, notification không thuộc recipient, parent/comment sai post; login với tài khoản thiếu hiện cũng dùng 404. |\n| `CONFLICT` | 409 | Report trùng, update tag trùng hoặc xung đột nghiệp vụ không có code riêng. |\n| `CONCURRENT_MODIFICATION` | 409 | Không lấy được SQL Server aggregate lock trong thời gian chờ; cân nhắc retry theo tính idempotent. |\n| `POST_ALREADY_MODERATED` | 409 | Post đã có trạng thái terminal khác quyết định yêu cầu. |\n| `REPORT_ALREADY_MODERATED` | 409 | Report đã rời pending và status/action khác quyết định cũ. |\n| `PAYLOAD_TOO_LARGE` | 413 | File ảnh >5 MiB hoặc request multipart >6 MiB. |\n| `VALIDATION_ERROR` | 422 | Sai kiểu, thiếu field, giới hạn/pattern/enum sai, empty PATCH, null/extra bị cấm. |\n| `RATE_LIMITED` | 429 | Dự phòng hợp đồng; chưa có limiter ứng dụng hoặc quota cụ thể. |\n| `METHOD_NOT_ALLOWED` | 405 | Dùng method chưa đăng ký. |\n| `INTERNAL_ERROR` | 500 | Lỗi không dự kiến, DB/storage/provider/config; detail đã che thông tin nội bộ. |\n\nSchema OpenAPI dự phòng nhiều status lỗi cho mỗi business operation; bảng lỗi cụ thể trong mục 4–11 nêu các nhánh thực sự có ý nghĩa. Không suy ra một endpoint tự có rate limiting chỉ vì OpenAPI khai báo 429. Framework có thể dùng HTTP_n cho status không có ánh xạ nêu trên.\n\nVí dụ lỗi validation, không echo password/nội dung request:\n\n' + block(problem_example()) + '\nVí dụ conflict moderation:\n\n' + block(problem_example(409, 'POST_ALREADY_MODERATED', '/api/v1/admin/posts/42/moderation', 'Post has already been moderated.')) + '\nVí dụ thiếu Bearer token:\n\n' + block(problem_example(401, 'UNAUTHORIZED', '/api/v1/users/me', 'Authentication credentials were not provided.')))
-        if number == 14:
-            out.append('| Nhãn | Endpoint/operation | Quyền bắt buộc |\n|---|---|---|\n')
-            for security in AUTH:
-                operations = ', '.join('`' + item['operation_id'] + '`' for item in endpoints if item['security'] == security)
-                out.append(f'| {security} | {operations} | {AUTH[security]} |\n')
-            out.append('\nOwnership bổ sung: users/me và bookmarks chỉ chính mình; notification chỉ recipient; post update chỉ tác giả; post delete tác giả/admin; membership me chỉ người gọi; post visibility V áp dụng interaction/comment; similar chỉ dùng nguồn active và trả rỗng nếu không đủ điều kiện. Profile công khai/author DTO không có email; auth/me/current profile chỉ chính mình; AdminUserResponse có email dành riêng admin. Role kiểm tra server-side, client ẩn nút không thay quyền.\n\nget_current_user không yêu cầu status=active cho mọi trường hợp ngoài banned/deleted; active_user mới bắt buộc active và completed profile. Không dùng is_verified làm gate hiện tại. Profile completion phải có Bearer nhưng không bắt user đã hoàn thành profile để gọi chính nó.\n')
-        if number == 15:
-            out.append('URL-based major version `/api/v1`. Thay field đang có, type/nullable/required, method/path, semantics/quyền, success status hoặc loại bỏ operation là breaking change cần cập nhật backend, frontend, frozen map/tests và tài liệu cùng release; khi cần phục vụ external consumers lâu dài phải lên kế hoạch major version thực sự. Thêm field response optional hoặc capability độc lập có thể tương thích nếu consumer bỏ qua field lạ; không tự tạo v2 chỉ vì đổi tên mỹ thuật. Không có compatibility alias được giữ lại trong migration này và không có external consumer nào trong repository cần alias.\n\nĐợt migration này là breaking change có phối hợp: namespace /api/v1; PUT update cũ → PATCH; toggle like/bookmark → PUT/DELETE state; follow POST → PUT; notification read POST → PUT; approve/reject gộp PUT moderation; private bookmarks thành users/me; feed có page/page_size/items/meta; public author loại bỏ dữ liệu riêng tư; lỗi ProblemDetails thay detail-only; create=201, queued reset=202, delete/logout=204; GET post không còn tự ghi view, client gọi POST views riêng. Chi tiết đầy đủ ở mapping mục 17. Không đổi JWT rotation/session model hoặc thuật toán recommendation.\n\n**OAuth deployment:** cập nhật Google provider và GOOGLE_REDIRECT_URI trước khi chuyển traffic tới callback v1; callback cũ không còn được đăng ký. Frontend/auth API origin và mọi consumer phải deploy tương thích cùng đợt. Không có DB migration schema mới cho việc đổi contract. Alembic vẫn chạy thành bước riêng; startup không chạy DDL/create_all. Docker Compose, Render và GitHub Actions giữ entrypoint `python -m app`, quy trình migrations không được nhập vào app startup.\n\nCode helper/DTO alias nội bộ không phải HTTP compatibility route. File tag_router cũ không từng được central factory đăng ký nên không phải endpoint public bị loại; danh mục tag hoạt động vẫn được bảo toàn qua tags_list và admin CRUD. Không có independent search/edit-delete-comment/R2 giả.\n')
-        if number == 16:
-            out.append('Nguồn sự thật: `app.factory.create_app().openapi()` và route đăng ký thực tế; `/openapi.json` dùng cùng schema. Không mở DB để export OpenAPI. Frozen migration inventory: `backend/tests/api_v1_contract.json` (58 legacy business → 60 v1 business); hạ tầng thêm 2, tổng 62. FastAPI/Pydantic dùng dependencies đã pin của backend; tránh export bằng môi trường Python khác version.\n\nTừ thư mục backend, dùng interpreter `.venv/Scripts/python.exe` trên Windows (hoặc `.venv/bin/python` trên POSIX) tương ứng cài requirements:\n\n```powershell\npython -m scripts.check_api_contract --export "$env:TEMP\\uitconnect-openapi-v1.json"\npython -m scripts.render_api_contract\npython -m scripts.check_api_contract --check-docs\npython -m pytest -q\n```\n\nTừ frontend:\n\n```powershell\nnpm run test:contract\nnpx tsc --noEmit\nnpm run lint\nnpm run build\n```\n\ncheck_api_contract kiểm tra OpenAPI 3.1, ref DTO, không trùng route/operation_id, namespace/mapping, success status, request/response DTO, auth, problem content type và field public. --check-docs kiểm tra coverage tất cả operation_id/method-path/schema/field cùng SHA-256 trên contract projection (parameters, body, response, security, components). Marker ở đầu tài liệu phải khớp; không sửa marker thủ công để bỏ qua drift. Renderer dùng schema trực tiếp cho bảng/constraints và behavior đã review trong cùng script, tự kiểm tra inventory/field coverage và ví dụ bằng Pydantic trước khi ghi tài liệu. Khi thay business rule cần review phần ghi chú behavior nữa; fingerprint không chứng minh tính đúng của câu văn. Tài liệu này là output duy nhất, không tạo thêm API reference thủ công.\n\nKiểm tra tích hợp cần SQL Server/migration/provider/email thật phải chạy trong môi trường có hạ tầng đó; unit/contract tests không tự chứng minh provider redirect registration, email delivery, live R2 (chưa triển khai) hoặc production persistence. Lệnh và kết quả thực tế của release phải được báo cáo từ lần chạy thật, không suy ra chỉ từ tài liệu.\n')
-            out.append('**Kết quả kiểm chứng đợt chuẩn hóa (19/11/2026):** bộ backend kết hợp chạy bằng môi trường pin đạt **354 passed, 39 warnings** (195.95 giây), gồm kiểm tra contract/nghiệp vụ và bộ HTTP security độc lập. Frontend đạt **13 contract tests**, TypeScript `tsc --noEmit`, lint (4 cảnh báo có từ trước) và Next production build **18 pages**. SQL Server thật đã kiểm tra baseline/adoption, expand-backfill-contract, Outbox, HTTP/private DTO, GET chỉ đọc, share atomic, concurrent likes/reports và migration/app locks; database thử nghiệm được xóa sau kiểm tra. Docker production image đã build và chạy entrypoint mặc định `python -m app`, HTTP health/OpenAPI 62 operations đạt; `docker compose config --quiet` đạt. Schema Linux container và môi trường pin local có cùng fingerprint. Đây là kết quả của đợt chạy cụ thể, không phải bảo đảm mọi môi trường. Browser E2E, cloud deployment, Google provider registration thực tế và email delivery thực tế chưa được kiểm tra; R2 vẫn chưa triển khai.\n')
-        if number == 17:
-            legacy = {}
-            for item in frozen['endpoints']:
-                for old in item['legacy']:
-                    legacy.setdefault(old, []).append(item)
-            assert len(legacy) == frozen['legacy_endpoint_count'] == 58
-            out.append('Đủ **58 method/path legacy duy nhất** từ inventory router đã đăng ký. Cột v1 có thể chứa hai method khi tách toggle; hai legacy approve/reject cùng trỏ một operation. Không có route alias cũ được giữ lại.\n\n| Legacy method/path | v1 method/path | Migration/semantics |\n|---|---|---|\n')
-            for old, targets in sorted(legacy.items()):
-                mapped = '<br>'.join(f'`{item["method"]} {item["path"]}`' for item in targets)
-                if len(targets) > 1:
-                    note = 'Bỏ toggle; PUT đặt có, DELETE đặt không; retry idempotent.'
-                elif old.endswith('/approve'):
-                    note = 'Gộp moderation, body {"status":"active"}; terminal trùng 200/khác 409.'
-                elif old.endswith('/reject'):
-                    note = 'Gộp moderation, body {"status":"rejected"}; terminal trùng 200/khác 409.'
-                elif '/bookmarks' in old:
-                    note = 'Chỉ dữ liệu chính mình, không nhận username của người khác.'
-                elif 'complete-profile' in old:
-                    note = 'Chuyển module/path và POST→PUT; authenticated, cho profile chưa hoàn thành.'
-                elif old.startswith('GET /auth/users'):
-                    note = 'PublicUserSummary không còn email/provider/status/is_verified.'
-                elif old == 'GET /api/posts/{post_id}':
-                    note = 'GET read-only; ghi view qua POST /api/v1/posts/{post_id}/views.'
-                elif old == 'POST /upload/image':
-                    note = 'Upload phải active/completed user; MIME+magic+5 MiB/6 MiB; 201; filesystem transitional.'
-                elif old.endswith('/forgot-password'):
-                    note = '202 queued Outbox, không trả token.'
-                elif old.endswith('/logout') or old.startswith('DELETE '):
-                    note = 'Success không body 204 (trừ unban có representation).'
-                else:
-                    note = 'Chuyển prefix/path/method theo bảng; DTO/error/status chuẩn hóa ở contract chi tiết.'
-                out.append(f'| `{old}` | {mapped} | {note} |\n')
-            out.append('\nOperation mới `POST /api/v1/posts/{post_id}/views` thay side effect cũ của GET, không làm mất capability. Phép đếm: 58 + 2 do tách hai toggle + 1 do tách view − 1 do gộp approve/reject = **60 business**. Tính cả `GET /` và `GET /health` giữ nguyên: **60 tổng legacy → 62 tổng v1**; chỉ tính nghiệp vụ: **58 → 60**. Các capability legacy còn lại được giữ; thay đổi ownership/schema bảo vệ dữ liệu riêng tư là thay đổi có chủ ý, không alias.\n')
     document = '\n'.join(out)
     # Markdown tables cannot contain blank lines between their rows.
     document = re.sub(r'(?m)(^\|[^\n]*\n)\n(?=\|)', r'\1', document)

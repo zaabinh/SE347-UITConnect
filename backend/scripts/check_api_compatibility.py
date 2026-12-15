@@ -29,13 +29,15 @@ def read_trusted_baseline(revision):
 
 
 def compare(baseline, current, *, binary=BINARY):
+    baseline = Path(baseline).resolve(strict=True)
+    current = Path(current).resolve(strict=True)
     if not Path(binary).is_file():
         raise RuntimeError('Install the pinned checker first: python -m scripts.install_oasdiff')
     version = subprocess.run([str(binary), '--version'], capture_output=True, text=True, check=True)
     if not re.search(rf'(?<![\d.])v?{re.escape(VERSION)}(?![\d.])', version.stdout + version.stderr):
         raise RuntimeError(f'Expected oasdiff {VERSION}, got {version.stdout.strip()} {version.stderr.strip()}')
     # Old requests must still be accepted; new responses must satisfy old consumers.
-    return subprocess.run([str(binary), 'breaking', str(baseline), str(current), '--fail-on', 'WARN', '--format', 'text'],
+    return subprocess.run([str(binary), 'breaking', '--fail-on', 'WARN', '--format', 'text', '--', str(baseline), str(current)],
                           capture_output=True, text=True)
 
 

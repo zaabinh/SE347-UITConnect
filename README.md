@@ -9,7 +9,7 @@ UITConnect là ứng dụng diễn đàn sinh viên dành cho cộng đồng UIT
 
 ## Công nghệ
 
-- Frontend: Next.js 15.5.19, React 19.0.4, TypeScript, Tailwind CSS
+- Frontend: Next.js 15.5.29, React 19.0.4, TypeScript, Tailwind CSS
 - Backend: FastAPI, SQLAlchemy 2.0, Uvicorn
 - Database: Microsoft SQL Server qua `pyodbc`
 - SQL driver: ODBC Driver 18 for SQL Server
@@ -67,7 +67,7 @@ PROJECT_SUMMARY_vi.md
 Giới hạn hiện tại:
 
 - Xác minh email đang tạm tắt.
-- Gửi email thật chưa hoàn thiện; backend đang in email ra log.
+- Password reset đã enqueue email vào Transactional Outbox và có Resend adapter; cần worker riêng, cấu hình sender/provider và kiểm chứng delivery thực tế. Không ghi nội dung email ra log.
 - Notification chưa realtime.
 - `/settings` vẫn là giao diện placeholder.
 

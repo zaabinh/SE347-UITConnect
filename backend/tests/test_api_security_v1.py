@@ -176,7 +176,8 @@ def test_resource_ownership_is_enforced_after_real_jwt_authentication(http_api):
         assert_problem(client.request(method, path, json=payload, headers=auth(viewer)), expected)
     db.refresh(post)
     db.refresh(notification)
-    assert post.title == 'Visible post' and post.status == 'active'
+    assert post.title == 'Visible post'
+    assert post.status == 'active'
     assert notification.is_read is False
     assert client.get('/api/v1/notifications', headers=auth(viewer)).json() == []
     assert client.get('/api/v1/notifications', headers=auth(owner)).json()[0]['id'] == notification.id
@@ -186,10 +187,12 @@ def test_patch_null_and_omission_cannot_mass_assign_private_fields(http_api):
     client, db, owner, _, _, post, *_ = http_api
     headers = auth(owner)
     response = client.patch('/api/v1/users/me', json={'bio': None}, headers=headers)
-    assert response.status_code == 200 and response.json()['full_name'] == owner.full_name
+    assert response.status_code == 200
+    assert response.json()['full_name'] == owner.full_name
     response = client.patch(f'/api/v1/posts/{post.id}', json={'cover_image': None}, headers=headers)
     assert response.status_code == 200, response.text
-    assert response.json()['cover_image'] is None and response.json()['title'] == 'Visible post'
+    assert response.json()['cover_image'] is None
+    assert response.json()['title'] == 'Visible post'
     for path, payload in [('/api/v1/users/me', {'full_name': None}),
                           ('/api/v1/users/me', {'role': 'admin'}),
                           ('/api/v1/users/me', {}),
@@ -206,7 +209,8 @@ def test_validation_problem_discards_sensitive_input_and_query_values(http_api):
     response = client.post('/api/v1/auth/register', json={'email': secret, 'password': secret})
     body = assert_problem(response, 422)
     assert secret not in response.text
-    assert body['errors'] and all(set(error) == {'loc', 'msg', 'type'} for error in body['errors'])
+    assert body['errors']
+    assert all(set(error) == {'loc', 'msg', 'type'} for error in body['errors'])
     response = client.get('/api/v1/feed?sort=' + secret, headers=auth(viewer))
     assert_problem(response, 422)
     assert secret not in response.text
@@ -221,7 +225,8 @@ def test_http_gets_are_read_only_and_desired_state_writes_are_repeatable(http_ap
     for path in (f'/api/v1/posts/{post.id}', '/api/v1/feed', '/api/v1/users/me',
                  '/api/v1/notifications', '/api/v1/users/by-username/owner/comments'):
         assert client.get(path, headers=headers).status_code == 200
-    assert commits == [] and db.query(PostView).count() == 0
+    assert commits == []
+    assert db.query(PostView).count() == 0
     for path, model in [(f'/api/v1/posts/{post.id}/likes/me', PostLike),
                         (f'/api/v1/posts/{post.id}/bookmarks/me', Bookmark),
                         (f'/api/v1/users/{owner.id}/followers/me', Follow)]:
@@ -231,10 +236,12 @@ def test_http_gets_are_read_only_and_desired_state_writes_are_repeatable(http_ap
         assert db.query(model).count() == 1
         for _ in range(2):
             response = client.delete(path, headers=headers)
-            assert response.status_code == 204 and response.content == b''
+            assert response.status_code == 204
+            assert response.content == b''
         assert db.query(model).count() == 0
     response = client.post(f'/api/v1/posts/{post.id}/views', headers=headers)
-    assert response.status_code == 204 and response.content == b''
+    assert response.status_code == 204
+    assert response.content == b''
     assert db.query(PostView).count() == 1
 
 
@@ -290,7 +297,8 @@ def test_actual_login_refresh_logout_lifecycle_and_bodyless_logout(http_api):
     }).status_code == 200
     for _ in range(2):
         response = client.post('/api/v1/auth/logout', json={'refresh_token': tokens['refresh_token']})
-        assert response.status_code == 204 and response.content == b''
+        assert response.status_code == 204
+        assert response.content == b''
     assert db.query(AuthSession).count() == 0
     assert_problem(client.post('/api/v1/auth/refresh', json={
         'refresh_token': tokens['refresh_token'],
@@ -303,11 +311,13 @@ def test_onboarding_allows_identity_and_completion_but_blocks_active_resources(h
     viewer.username = None
     db.commit()
     response = client.get('/api/v1/auth/me', headers=headers)
-    assert response.status_code == 200 and response.json()['profile_completed'] is False
+    assert response.status_code == 200
+    assert response.json()['profile_completed'] is False
     assert_problem(client.get('/api/v1/feed', headers=headers), 403)
     response = client.put('/api/v1/users/me/profile-completion', headers=headers,
                           json={'username': 'newviewer', 'full_name': 'New Viewer'})
-    assert response.status_code == 200 and response.json()['profile_completed'] is True
+    assert response.status_code == 200
+    assert response.json()['profile_completed'] is True
     assert client.get('/api/v1/feed', headers=headers).status_code == 200
 
 
@@ -328,15 +338,18 @@ def test_post_creation_terminal_moderation_and_remaining_bodyless_deletions(http
     assert_problem(client.put(path, headers=auth(admin), json={'status': 'rejected'}), 409)
     assert before == (db.query(AdminAuditLog).count(), db.query(Notification).count())
     response = client.delete(f'/api/v1/posts/{post_id}', headers=auth(owner))
-    assert response.status_code == 204 and response.content == b''
+    assert response.status_code == 204
+    assert response.content == b''
     response = client.post('/api/v1/admin/tags', headers=auth(admin), json={'name': 'testtag'})
     assert response.status_code == 201, response.text
     response = client.delete('/api/v1/admin/tags/' + str(response.json()['id']), headers=auth(admin))
-    assert response.status_code == 204 and response.content == b''
+    assert response.status_code == 204
+    assert response.content == b''
     assert_problem(client.delete(f'/api/v1/notifications/{notification.id}', headers=auth(owner)), 400)
     assert client.put(f'/api/v1/notifications/{notification.id}/read', headers=auth(owner)).status_code == 200
     response = client.delete(f'/api/v1/notifications/{notification.id}', headers=auth(owner))
-    assert response.status_code == 204 and response.content == b''
+    assert response.status_code == 204
+    assert response.content == b''
 
 
 def test_unhandled_server_error_is_sanitized_and_preserves_request_id_and_cors(http_api):
@@ -392,5 +405,6 @@ def test_http_feed_preserves_follow_filter_ranking_and_pagination_totals(http_ap
     assert [post['id'] for post in response.json()['items']] == [newer.id]
     assert response.json()['meta'] == {'page': 1, 'page_size': 1, 'total': 1, 'total_pages': 1}
     response = client.get('/api/v1/feed?search=does-not-exist', headers=headers)
-    assert response.status_code == 200 and response.json()['items'] == []
+    assert response.status_code == 200
+    assert response.json()['items'] == []
     assert response.json()['meta']['total_pages'] == response.json()['meta']['total'] == 0

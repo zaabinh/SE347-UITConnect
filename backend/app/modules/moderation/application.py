@@ -111,7 +111,9 @@ def moderate_report(db, current_user, report_id, payload):
         if report.status != "pending":
             previous = repo.latest_report_audit(report_id)
             match = re.search(r"(?:^|; )action=([^;]+)", previous.notes or "") if previous else None
-            previous_action = match.group(1) if match else ("none" if report.status != "resolved" else None)
+            previous_action = "none" if report.status != "resolved" else None
+            if match:
+                previous_action = match.group(1)
             if report.status == payload.status and previous_action == action:
                 return report
             raise ApplicationError(409, "Report has already been moderated.", "REPORT_ALREADY_MODERATED")

@@ -252,7 +252,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
             : post
         )
       );
-      import('@/lib/forumApi').then(({ togglePostLike }) => togglePostLike(postId, nextLiked)).catch(() => {
+      import('@/lib/forumApi').then(({ likePost, unlikePost }) => nextLiked ? likePost(postId) : unlikePost(postId)).catch(() => {
         setLikedPostIds((prev) => (nextLiked ? prev.filter((id) => id !== postId) : [...prev, postId]));
         setPosts((prev) =>
           prev.map((post) =>
@@ -275,7 +275,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
     (postId: number) => {
       const nextBookmarked = !bookmarkedPostIds.includes(postId);
       setBookmarkedPostIds((prev) => (nextBookmarked ? [...prev, postId] : prev.filter((id) => id !== postId)));
-      import('@/lib/forumApi').then(({ toggleBookmark }) => toggleBookmark(postId, nextBookmarked)).catch(() => {
+      import('@/lib/forumApi').then(({ bookmarkPost, unbookmarkPost }) => nextBookmarked ? bookmarkPost(postId) : unbookmarkPost(postId)).catch(() => {
         setBookmarkedPostIds((prev) => (nextBookmarked ? prev.filter((id) => id !== postId) : [...prev, postId]));
       });
       return nextBookmarked;

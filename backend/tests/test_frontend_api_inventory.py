@@ -9,7 +9,7 @@ import pytest
 
 from app.factory import create_app
 from scripts.api_baseline import ROOT
-from scripts.render_api_contract import validate_frontend_inventory
+from scripts.render_api_contract import has_frontend_invocation, validate_frontend_inventory
 
 
 @pytest.fixture(scope='module')
@@ -40,6 +40,18 @@ def test_inventory_covers_every_operation_with_truthful_status(schema):
     assert Counter(row['status'] for row in rows) == {
         'Integrated': 47, 'Planned': 2, 'No Consumer': 13,
     }
+
+
+@pytest.mark.parametrize(('source', 'expected'), [
+    ('const request = next ? bookmarkPost(id) : unbookmarkPost(id);', True),
+    ('bookmarkPost <string> (id);', True),
+    ('function bookmarkPost(id): Promise<void> {}', False),
+    ('bookmarkPost(id): Promise<void>;', False),
+    ('/* bookmarkPost(id) */ "bookmarkPost(id)"; // bookmarkPost(id)', False),
+    ('const text = `bookmarkPost(id)`;', False),
+])
+def test_invocation_detection_distinguishes_ternaries_from_declarations(source, expected):
+    assert has_frontend_invocation(source, 'bookmarkPost') == expected
 
 
 @pytest.mark.parametrize('change', [

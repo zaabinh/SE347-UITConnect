@@ -171,20 +171,20 @@ export async function deletePost(postId: number) {
   await api.delete<void>(`/posts/${postId}`);
 }
 
-export async function togglePostLike(postId: number, liked: boolean) {
-  if (liked) {
-    await api.put(`/posts/${postId}/likes/me`);
-  } else {
-    await api.delete<void>(`/posts/${postId}/likes/me`);
-  }
+export async function likePost(postId: number) {
+  await api.put(`/posts/${postId}/likes/me`);
 }
 
-export async function toggleBookmark(postId: number, bookmarked: boolean) {
-  if (bookmarked) {
-    await api.put(`/posts/${postId}/bookmarks/me`);
-  } else {
-    await api.delete<void>(`/posts/${postId}/bookmarks/me`);
-  }
+export async function unlikePost(postId: number) {
+  await api.delete<void>(`/posts/${postId}/likes/me`);
+}
+
+export async function bookmarkPost(postId: number) {
+  await api.put(`/posts/${postId}/bookmarks/me`);
+}
+
+export async function unbookmarkPost(postId: number) {
+  await api.delete<void>(`/posts/${postId}/bookmarks/me`);
 }
 
 export async function recordPostView(postId: number) {

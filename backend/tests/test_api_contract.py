@@ -1,6 +1,10 @@
 from fastapi.testclient import TestClient
+import argparse
+from pathlib import Path
+
+import pytest
 from app.factory import create_app
-from scripts.check_api_contract import frozen_contract, validate_implementation
+from scripts.check_api_contract import export_path, frozen_contract, validate_implementation
 
 
 def test_frozen_v1_inventory_dtos_security_and_openapi():
@@ -10,6 +14,14 @@ def test_frozen_v1_inventory_dtos_security_and_openapi():
     legacy = {old for endpoint in contract['endpoints'] for old in endpoint['legacy']}
     assert len(legacy) == contract['legacy_endpoint_count'] == 58
     assert len(contract['endpoints']) == 60
+
+
+def test_openapi_export_restricts_destinations(tmp_path):
+    assert export_path(tmp_path / 'openapi.json') == (tmp_path / 'openapi.json').resolve()
+    with pytest.raises(argparse.ArgumentTypeError):
+        export_path(tmp_path / 'config.py')
+    with pytest.raises(argparse.ArgumentTypeError):
+        export_path(Path.cwd().anchor + 'outside-repository/openapi.json')
 
 
 def test_all_legacy_rest_paths_are_removed_and_never_redirected():

@@ -8,12 +8,16 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
-def run_smoke(origin, token, request_json):
-    """A protected database-backed read proves more than the liveness endpoint alone."""
+def validate_origin(origin):
     parsed = urlsplit(origin)
     if parsed.scheme not in ('http', 'https') or not parsed.netloc or parsed.path not in ('', '/') or parsed.query or parsed.fragment or parsed.username or parsed.password:
         raise ValueError('Supply an API origin such as https://api.example.test, without /api/v1 or query/fragment')
-    base = origin.rstrip('/')
+    return origin.rstrip('/')
+
+
+def run_smoke(origin, token, request_json):
+    """A protected database-backed read proves more than the liveness endpoint alone."""
+    base = validate_origin(origin)
     checks = [('/health', False, dict), ('/api/v1/auth/me', True, dict),
               ('/api/v1/users/me', True, dict), ('/api/v1/tags', True, list),
               ('/api/v1/feed?page=1&page_size=1', True, dict)]

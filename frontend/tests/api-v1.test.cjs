@@ -142,9 +142,10 @@ test('forum clients send frozen paths, methods, bodies and preserve share IDs', 
 
 test('memberships send desired state idempotently and accept empty 204 responses', async () => {
   reset();
-  for (const [call, resource] of [[forum.togglePostLike, 'likes'], [forum.toggleBookmark, 'bookmarks']]) {
+  for (const [add, remove, resource] of [[forum.likePost, forum.unlikePost, 'likes'], [forum.bookmarkPost, forum.unbookmarkPost, 'bookmarks']]) {
     for (const desired of [true, true, false, false]) {
-      assert.equal(await call(42, desired), undefined);
+      const call = desired ? add : remove;
+      assert.equal(await call(42), undefined);
       assert.equal(requests.at(-1).method, desired ? 'put' : 'delete');
       assert.equal(requests.at(-1).url, `/posts/42/${resource}/me`);
     }

@@ -96,11 +96,14 @@ def test_detail_read_only_and_private_safe(api):
         response = client.get(f'/api/v1/posts/{post.id}')
         assert response.status_code == 200
         body = response.json()
-        assert body['views_count'] == 0 and body['created_at'].endswith('Z')
+        assert body['views_count'] == 0
+        assert body['created_at'].endswith('Z')
         assert set(body['author']) == {'id', 'username', 'full_name', 'avatar_url', 'bio', 'role'}
-    assert commits == [] and db.query(PostView).count() == 0
+    assert commits == []
+    assert db.query(PostView).count() == 0
     response = client.post(f'/api/v1/posts/{post.id}/views')
-    assert response.status_code == 204 and not response.content
+    assert response.status_code == 204
+    assert not response.content
     assert db.query(PostView).count() == len(commits) == 1
 
 
@@ -114,7 +117,8 @@ def test_membership_idempotency(api, membership, model, key):
     assert db.query(Notification).count() == (1 if membership == 'likes' else 0)
     for _ in range(2):
         response = client.delete(path)
-        assert response.status_code == 204 and not response.content
+        assert response.status_code == 204
+        assert not response.content
     assert db.query(model).count() == 0
     assert db.query(Notification).count() == (1 if membership == 'likes' else 0)
 
@@ -158,9 +162,11 @@ def test_patch_omission_and_null(api):
         assert client.patch(path, json=payload).status_code == 422
     response = client.patch(path, json={'title': 'Updated title'})
     assert response.status_code == 200
-    assert response.json()['cover_image'] == 'https://example.test/cover.png' and response.json()['content'] == 'Body'
+    assert response.json()['cover_image'] == 'https://example.test/cover.png'
+    assert response.json()['content'] == 'Body'
     response = client.patch(path, json={'cover_image': None})
-    assert response.status_code == 200 and response.json()['cover_image'] is None
+    assert response.status_code == 200
+    assert response.json()['cover_image'] is None
 
 
 def test_patch_schema_matches_omission_and_null_rules(api):
@@ -172,7 +178,7 @@ def test_patch_schema_matches_omission_and_null_rules(api):
         assert properties[field]['type'] == expected_type
         assert 'anyOf' not in properties[field]
     assert 'cover_image' not in schema.get('required', [])
-    assert {'string', 'null'} == {option['type'] for option in properties['cover_image']['anyOf']}
+    assert {option['type'] for option in properties['cover_image']['anyOf']} == {'string', 'null'}
 
 
 def test_patch_rejects_mixed_known_and_unknown_fields_without_persisting(api):
@@ -198,7 +204,8 @@ def test_whitespace_comment_rejected_before_writes_and_listing_stays_valid(api, 
     assert db.query(Comment).count() == db.query(Notification).count() == 0
     assert db.query(Post).count() == 1
     response = client.get(path)
-    assert response.status_code == 200 and response.json() == []
+    assert response.status_code == 200
+    assert response.json() == []
 
 
 @pytest.mark.parametrize('method', ['POST', 'PATCH'])
@@ -223,11 +230,14 @@ def test_valid_titles_and_comment_content_are_trimmed(api):
     client, _, post, _, _, admin, selected = api
     selected[0] = admin
     created = client.post('/api/v1/posts', json={'title': '  Valid title  ', 'content': 'Body'})
-    assert created.status_code == 201 and created.json()['title'] == 'Valid title'
+    assert created.status_code == 201
+    assert created.json()['title'] == 'Valid title'
     updated = client.patch(f"/api/v1/posts/{created.json()['id']}", json={'title': '  Edited title  '})
-    assert updated.status_code == 200 and updated.json()['title'] == 'Edited title'
+    assert updated.status_code == 200
+    assert updated.json()['title'] == 'Edited title'
     comment = client.post(f'/api/v1/posts/{post.id}/comments', json={'content': '  Valid comment  '})
-    assert comment.status_code == 201 and comment.json()['content'] == 'Valid comment'
+    assert comment.status_code == 201
+    assert comment.json()['content'] == 'Valid comment'
 
 
 def test_repeat_share_has_unique_slug_and_bounded_title(api):
@@ -243,7 +253,8 @@ def test_repeat_share_has_unique_slug_and_bounded_title(api):
         assert body['original_post_id'] == post.id
         assert response.headers['location'] == f"/api/v1/posts/{body['post_id']}"
         shared = db.get(Post, body['post_id'])
-        assert len(shared.title) <= 255 and len(shared.slug) <= 255
+        assert len(shared.title) <= 255
+        assert len(shared.slug) <= 255
     assert len({db.get(Post, id).slug for id in ids}) == db.query(PostShare).count() == 2
 
 
@@ -267,13 +278,16 @@ def test_post_terminal_decision_idempotency(api):
     db.commit()
     path = f'/api/v1/admin/posts/{post.id}/moderation'
     response = client.put(path, json={'status': 'active'})
-    assert response.status_code == 200 and response.json()['status'] == 'active'
+    assert response.status_code == 200
+    assert response.json()['status'] == 'active'
     assert response.json()['created_at'].endswith('Z')
     notices = db.query(Notification).count()
     assert client.put(path, json={'status': 'active'}).status_code == 200
     conflict = client.put(path, json={'status': 'rejected'})
-    assert conflict.status_code == 409 and conflict.json()['code'] == 'POST_ALREADY_MODERATED'
-    assert db.query(AdminAuditLog).count() == 1 and db.query(Notification).count() == notices
+    assert conflict.status_code == 409
+    assert conflict.json()['code'] == 'POST_ALREADY_MODERATED'
+    assert db.query(AdminAuditLog).count() == 1
+    assert db.query(Notification).count() == notices
     assert db.get(Post, post.id).status == 'active'
 
 
@@ -289,8 +303,10 @@ def test_report_terminal_decision_compares_action(api):
     assert client.put(path, json={**payload, 'notes': 'repeat'}).status_code == 200
     for payload in [{'status': 'dismissed'}, {'status': 'resolved', 'action': 'ban_author'}]:
         response = client.put(path, json=payload)
-        assert response.status_code == 409 and response.json()['code'] == 'REPORT_ALREADY_MODERATED'
-    assert db.query(AdminAuditLog).count() == 1 and db.query(Notification).count() == notices
+        assert response.status_code == 409
+        assert response.json()['code'] == 'REPORT_ALREADY_MODERATED'
+    assert db.query(AdminAuditLog).count() == 1
+    assert db.query(Notification).count() == notices
 
 
 def test_ban_unban_retry_and_deleted_user(api):
@@ -299,11 +315,13 @@ def test_ban_unban_retry_and_deleted_user(api):
     path = f'/api/v1/admin/users/{owner.id}/ban'
     for _ in range(2):
         response = client.put(path, json={'reason': 'spam'})
-        assert response.status_code == 200 and response.json()['status'] == 'banned'
+        assert response.status_code == 200
+        assert response.json()['status'] == 'banned'
     assert db.query(AdminAuditLog).count() == db.query(Notification).count() == 1
     for _ in range(2):
         response = client.delete(path)
-        assert response.status_code == 200 and response.json()['status'] == 'active'
+        assert response.status_code == 200
+        assert response.json()['status'] == 'active'
     assert db.query(AdminAuditLog).count() == db.query(Notification).count() == 2
     owner.status = 'deleted'
     db.commit()
@@ -316,14 +334,17 @@ def test_tag_routes_and_empty_pages(api):
     client, _, _, _, _, admin, selected = api
     selected[0] = admin
     created = client.post('/api/v1/admin/tags', json={'name': 'Python'})
-    assert created.status_code == 201 and created.json()['created_at'].endswith('Z')
+    assert created.status_code == 201
+    assert created.json()['created_at'].endswith('Z')
     tag_id = created.json()['id']
     assert client.get('/api/v1/tags').json() == [created.json()]
     assert client.patch(f'/api/v1/admin/tags/{tag_id}', json={}).status_code == 422
     updated = client.patch(f'/api/v1/admin/tags/{tag_id}', json={'name': 'Databases'})
-    assert updated.status_code == 200 and updated.json()['name'] == 'databases'
+    assert updated.status_code == 200
+    assert updated.json()['name'] == 'databases'
     deleted = client.delete(f'/api/v1/admin/tags/{tag_id}')
-    assert deleted.status_code == 204 and not deleted.content
+    assert deleted.status_code == 204
+    assert not deleted.content
     assert client.get('/api/v1/tags').json() == []
     assert client.get('/api/v1/admin/posts/pending').json()['meta']['total_pages'] == 0
 
@@ -346,12 +367,14 @@ def test_ranked_pagination_reports_only_servable_candidates(api):
                      created_at=post.created_at) for i in range(310)])
     db.commit()
     latest, latest_meta = paginate_latest_posts_fast(db, viewer.id, None, None, 'for-you', 4, 50)
-    assert latest_meta.total == 200 and latest_meta.total_pages == 4
+    assert latest_meta.total == 200
+    assert latest_meta.total_pages == 4
     assert len(latest) == 50
     assert [row[0].id for row in latest] == sorted([row[0].id for row in latest], reverse=True)
     assert paginate_latest_posts_fast(db, viewer.id, None, None, 'for-you', 5, 50)[0] == []
     trending, trending_meta = paginate_trending_posts_fast(db, viewer.id, None, None, 6, 50)
-    assert trending_meta.total == 300 and trending_meta.total_pages == 6
+    assert trending_meta.total == 300
+    assert trending_meta.total_pages == 6
     assert len(trending) == 50
     assert [row[0].id for row in trending] == sorted([row[0].id for row in trending], reverse=True)
     assert paginate_trending_posts_fast(db, viewer.id, None, None, 7, 50)[0] == []

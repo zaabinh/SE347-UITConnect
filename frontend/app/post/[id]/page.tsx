@@ -9,7 +9,7 @@ import AuthorCard from '@/components/post/AuthorCard';
 import PostDetail from '@/components/post/PostDetail';
 import RelatedPosts from '@/components/post/RelatedPosts';
 import { fetchCurrentUser } from '@/lib/axios';
-import { getFeed, getPost, toggleBookmark, togglePostLike, getSimilarPosts, recordPostView } from '@/lib/forumApi';
+import { getFeed, getPost, bookmarkPost, unbookmarkPost, likePost, unlikePost, getSimilarPosts, recordPostView } from '@/lib/forumApi';
 import { useI18n } from '@/lib/i18n';
 import { getUserProfile } from '@/lib/profileApi';
 import { useAuthGuard } from '@/lib/useAuthGuard';
@@ -80,7 +80,7 @@ export default function PostDetailPage() {
   const viewedPostId = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!post || post.id !== postId || viewedPostId.current === postId) return;
+    if (post?.id !== postId || viewedPostId.current === postId) return;
     viewedPostId.current = postId;
     void recordPostView(postId).catch(() => {});
   }, [post, postId]);
@@ -214,7 +214,8 @@ export default function PostDetailPage() {
       const next = !liked;
       setLiked(next);
       setPost((prev) => (prev ? { ...prev, likes: next ? prev.likes + 1 : Math.max(0, prev.likes - 1), trendingScore: next ? prev.trendingScore + 4 : Math.max(0, prev.trendingScore - 4) } : prev));
-      void togglePostLike(id, next).catch(() => {
+      const request = next ? likePost(id) : unlikePost(id);
+      void request.catch(() => {
         setLiked(!next);
         setPost((prev) => (prev ? { ...prev, likes: next ? Math.max(0, prev.likes - 1) : prev.likes + 1, trendingScore: next ? Math.max(0, prev.trendingScore - 4) : prev.trendingScore + 4 } : prev));
       });
@@ -227,7 +228,8 @@ export default function PostDetailPage() {
     (id: number) => {
       const next = !bookmarked;
       setBookmarked(next);
-      void toggleBookmark(id, next).catch(() => {
+      const request = next ? bookmarkPost(id) : unbookmarkPost(id);
+      void request.catch(() => {
         setBookmarked(!next);
       });
       return next;

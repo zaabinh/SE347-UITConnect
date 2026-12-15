@@ -28,7 +28,8 @@ def result_for(tmp_path, baseline, current):
 def test_candidate_matches_recorded_source_hash_and_current_api(tmp_path, baseline):
     path = ROOT / 'docs/openapi/candidate-v1.json'
     metadata = json.loads(path.with_name('candidate-v1.metadata.json').read_text(encoding='utf-8'))
-    assert metadata['status'] == 'candidate' and metadata['approval'] is None
+    assert metadata['status'] == 'candidate'
+    assert metadata['approval'] is None
     assert sha256(path.read_bytes()).hexdigest() == metadata['sha256']
     assert result_for(tmp_path, baseline, create_app().openapi()).returncode == 0
 
@@ -122,3 +123,23 @@ def test_candidate_is_not_an_approved_baseline(monkeypatch):
     monkeypatch.setattr(checker, 'git', lambda *args: canonical({'status': 'candidate'}))
     with pytest.raises(ValueError, match='approved status'):
         read_trusted_baseline('a' * 40)
+
+
+def test_checker_treats_option_like_filenames_as_local_files(tmp_path, monkeypatch):
+    from scripts import check_api_compatibility as checker
+    from subprocess import CompletedProcess
+
+    baseline = tmp_path / '--help.json'
+    current = tmp_path / '--format.json'
+    baseline.write_text('{}', encoding='utf-8')
+    current.write_text('{}', encoding='utf-8')
+    calls = []
+
+    def run(arguments, **kwargs):
+        calls.append(arguments)
+        return CompletedProcess(arguments, 0, stdout=f'oasdiff {checker.VERSION}', stderr='')
+
+    monkeypatch.setattr(checker.subprocess, 'run', run)
+    compare(baseline, current, binary=__file__)
+    assert calls[-1][-3] == '--'
+    assert calls[-1][-2:] == [str(baseline.resolve()), str(current.resolve())]

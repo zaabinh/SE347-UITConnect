@@ -27,6 +27,7 @@ async def root():
 
 
 def register_middleware(app: FastAPI) -> None:
+    app.add_middleware(RequestIdMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allowed_origins,
@@ -35,7 +36,6 @@ def register_middleware(app: FastAPI) -> None:
         allow_headers=["*"],
         expose_headers=['X-Request-ID', 'Location'],
     )
-    app.add_middleware(RequestIdMiddleware)
 
 
 def register_routers(app: FastAPI) -> None:
