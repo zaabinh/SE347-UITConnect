@@ -31,9 +31,23 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install dependencies
-        run: pip install -e ".[dev]"
+        run: |
+          python -m pip install --only-binary :all: --require-hashes -r requirements-ci.txt
+      - name: Install checksum-pinned OpenAPI compatibility checker
+        run: python -m scripts.install_oasdiff
       - name: Run tests
         run: python -m pytest -q
+      - name: Validate frozen API contract and documentation
+        env:
+          APP_ENV: test
+          DATABASE_URL: "sqlite+pysqlite:///:memory:"
+          FRONTEND_URL: http://localhost:3000
+          CORS_ALLOWED_ORIGINS: http://localhost:3000
+        run: python -m scripts.check_api_contract --check-docs --export "$RUNNER_TEMP/openapi.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: api-v1-openapi
+          path: ${{ runner.temp }}/openapi.json
       - name: Build backend image
         run: docker build --tag uitconnect-backend:ci .
       - name: Verify versioned SQL Server migrations
@@ -86,7 +100,13 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
         run: npm ci
+      - name: Audit dependencies
+        run: npm run audit
       - name: Lint
         run: npm run lint
+      - name: Type check
+        run: npm run typecheck
+      - name: API consumer contract tests
+        run: npm run test:contract
       - name: Build
         run: npm run build

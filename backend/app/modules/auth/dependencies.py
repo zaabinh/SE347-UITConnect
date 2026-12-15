@@ -41,9 +41,14 @@ def get_current_user(
     return user
 
 
-def require_active_verified_user(current_user: User = Depends(get_current_user)) -> User:
+def require_active_user(current_user: User = Depends(get_current_user)) -> User:
+    """Active account; profile completion not required (e.g. avatar upload during onboarding)."""
     if current_user.status.lower() != "active":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User account is inactive.")
+    return current_user
+
+
+def require_active_verified_user(current_user: User = Depends(require_active_user)) -> User:
     if not is_profile_completed(current_user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Please complete your profile")
     return current_user

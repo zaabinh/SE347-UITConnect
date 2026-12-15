@@ -54,7 +54,7 @@ The modular monolith organizes business capabilities into feature modules rather
 
 | Layer | Technologies |
 | --- | --- |
-| Frontend | Next.js, React, TypeScript, Tailwind CSS |
+| Frontend | Next.js 15.5.29, React 19.0.4, TypeScript, Tailwind CSS |
 | Backend | Python, FastAPI, SQLAlchemy, Uvicorn |
 | Database | Microsoft SQL Server, ODBC Driver 18, Alembic |
 | Infrastructure | Docker, Docker Compose, GitHub Actions |
@@ -126,7 +126,7 @@ docs/            Technical documentation
 - [Backend transactions and transactional outbox](docs/BACKEND_TRANSACTIONS.md)
 - [Database migration runbook](backend/alembic/README.md)
 - [Database schema](Database/database.md)
-- [API overview (partial; use Swagger for the current contract)](docs/API_ENDPOINTS.md)
+- [REST API contract v1 (single source of truth)](docs/API_CONTRACT.md)
 
 ## Current limitations
 
