@@ -71,13 +71,24 @@ def test_discovery_requires_authentication(path):
         assert response.json()['code'] == 'UNAUTHORIZED'
 
 
-@pytest.mark.parametrize('status,username', [('inactive', 'member'), ('active', '')])
-def test_upload_requires_an_active_completed_account(status, username):
+def test_upload_requires_an_active_account():
     app = create_discovery_app()
     app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
-        status=status, username=username, is_verified=True)
+        status='inactive', username='member', is_verified=True)
     with TestClient(app) as client:
         assert client.post('/api/v1/media/images', files={'file': ('x.png', PNG, 'image/png')}).status_code == 403
+
+
+def test_upload_allows_avatar_before_profile_completion(tmp_path, monkeypatch):
+    # /complete-profile uploads the avatar before the username exists.
+    monkeypatch.setattr(media, 'UPLOAD_DIR', str(tmp_path))
+    app = create_discovery_app()
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        status='active', username='', is_verified=True)
+    with TestClient(app) as client:
+        response = client.post('/api/v1/media/images', files={'file': ('x.png', PNG, 'image/png')})
+    assert response.status_code == 201
+    assert len(list(tmp_path.iterdir())) == 1
 
 
 def test_upload_requires_authentication():

@@ -347,7 +347,7 @@
       "response": "UploadImageResponse",
       "status": 201,
       "request": "multipart:file",
-      "security": "active_user"
+      "security": "authenticated"
     },
     {
       "legacy": [

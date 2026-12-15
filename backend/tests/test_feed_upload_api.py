@@ -13,7 +13,7 @@ from app.core.exceptions import register_exception_handlers
 from app.modules.feed.router import router as feed_router
 from app.modules.media.router import router as media_router
 from app.modules.notifications.router import router as notifications_router
-from app.modules.auth.dependencies import require_active_verified_user
+from app.modules.auth.dependencies import require_active_user, require_active_verified_user
 from app.modules.media import application as upload_application
 from app.modules.posts.models import Post, PostLike, PostTag
 from test_posts_transactions import posts_db  # noqa: F401 - reuse the real database fixture
@@ -140,7 +140,7 @@ def upload_client(tmp_path, monkeypatch):
     monkeypatch.setattr(upload_application, "UPLOAD_DIR", str(destination))
     monkeypatch.setattr(upload_application, "PUBLIC_API_URL", "")
     app = create_discovery_app()
-    app.dependency_overrides[require_active_verified_user] = lambda: object()
+    app.dependency_overrides[require_active_user] = lambda: object()
     client = TestClient(app)
     yield client, destination
     client.close()
