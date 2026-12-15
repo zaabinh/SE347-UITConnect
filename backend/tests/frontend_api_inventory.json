@@ -35,8 +35,10 @@
         }
       ],
       "notes": "Dashboard dùng analytics thật; StatsCards/ModernTable mẫu hiển thị riêng với nhãn dữ liệu mẫu.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "admin_moderate_post",
@@ -64,8 +66,10 @@
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "admin_list_pending_posts",
@@ -85,8 +89,10 @@
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "admin_list_reports",
@@ -106,8 +112,10 @@
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "admin_moderate_report",
@@ -127,8 +135,10 @@
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "admin_list_tags",
@@ -138,8 +148,10 @@
       "clients": [],
       "consumers": [],
       "notes": "Không tìm thấy luồng web gọi operation này.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "admin_create_tag",
@@ -149,8 +161,10 @@
       "clients": [],
       "consumers": [],
       "notes": "Không tìm thấy luồng web gọi operation này.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "admin_delete_tag",
@@ -160,8 +174,10 @@
       "clients": [],
       "consumers": [],
       "notes": "Không tìm thấy luồng web gọi operation này.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "admin_update_tag",
@@ -171,8 +187,10 @@
       "clients": [],
       "consumers": [],
       "notes": "Không tìm thấy luồng web gọi operation này.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "admin_list_users",
@@ -192,8 +210,10 @@
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "admin_unban_user",
@@ -213,8 +233,10 @@
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "admin_ban_user",
@@ -234,8 +256,10 @@
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "auth_forgot_password",
@@ -532,8 +556,10 @@
         }
       ],
       "notes": "Feed search/tag/mode/sort; chi tiết dùng fallback khi similar thất bại. Query tag URL chưa được khôi phục vào state.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
+      "maintainer_evidence": [
+        "user-assignment: Feed, Search & Recommendation"
+      ]
     },
     {
       "operation_id": "media_upload_image",
@@ -589,8 +615,9 @@
         }
       ],
       "notes": "Topbar polling/list, đọc và xóa notification đã đọc; không có websocket consumer.",
-      "maintainer": "hmhdang",
+      "maintainer": "Đăng (hmhdang)",
       "maintainer_evidence": [
+        "user-assignment: Notifications & Event Flows",
         "https://github.com/zaabinh/SE347-UITConnect/issues/8"
       ]
     },
@@ -612,8 +639,9 @@
         }
       ],
       "notes": "Topbar polling/list, đọc và xóa notification đã đọc; không có websocket consumer.",
-      "maintainer": "hmhdang",
+      "maintainer": "Đăng (hmhdang)",
       "maintainer_evidence": [
+        "user-assignment: Notifications & Event Flows",
         "https://github.com/zaabinh/SE347-UITConnect/issues/8"
       ]
     },
@@ -635,8 +663,9 @@
         }
       ],
       "notes": "Topbar polling/list, đọc và xóa notification đã đọc; không có websocket consumer.",
-      "maintainer": "hmhdang",
+      "maintainer": "Đăng (hmhdang)",
       "maintainer_evidence": [
+        "user-assignment: Notifications & Event Flows",
         "https://github.com/zaabinh/SE347-UITConnect/issues/8"
       ]
     },
@@ -662,8 +691,10 @@
         }
       ],
       "notes": "Tạo nhanh Feed và editor /create; /post/create re-export cùng page.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "posts_delete",
@@ -683,8 +714,10 @@
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "posts_get_by_id",
@@ -712,8 +745,10 @@
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "posts_update",
@@ -733,8 +768,10 @@
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "posts_unbookmark",
@@ -758,8 +795,10 @@
         }
       ],
       "notes": "Callback truyền PurePostActions; PUT/DELETE chọn theo trạng thái đích, optimistic UI rollback khi request lỗi.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "posts_bookmark",
@@ -783,8 +822,10 @@
         }
       ],
       "notes": "Callback truyền PurePostActions; PUT/DELETE chọn theo trạng thái đích, optimistic UI rollback khi request lỗi.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "comments_list",
@@ -804,8 +845,10 @@
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "comments_create",
@@ -825,8 +868,10 @@
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "comments_create_report",
@@ -846,8 +891,10 @@
         }
       ],
       "notes": "Không có API like/edit/delete comment; like cục bộ UI không đại diện contract operation.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "posts_unlike",
@@ -871,8 +918,10 @@
         }
       ],
       "notes": "Callback truyền PurePostActions; PUT/DELETE chọn theo trạng thái đích, optimistic UI rollback khi request lỗi.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "posts_like",
@@ -896,8 +945,10 @@
         }
       ],
       "notes": "Callback truyền PurePostActions; PUT/DELETE chọn theo trạng thái đích, optimistic UI rollback khi request lỗi.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "posts_create_report",
@@ -917,8 +968,10 @@
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "posts_share",
@@ -942,8 +995,10 @@
         }
       ],
       "notes": "PostActions mở trang chia sẻ, submit gọi sharePostWithEdit. Helper sharePost không có caller.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "posts_record_view",
@@ -963,8 +1018,10 @@
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "recommendations_list_collaborative",
@@ -979,8 +1036,10 @@
       ],
       "consumers": [],
       "notes": "Chỉ có client helper, không tìm thấy caller trong app/components/hooks; No Consumer.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
+      "maintainer_evidence": [
+        "user-assignment: Feed, Search & Recommendation"
+      ]
     },
     {
       "operation_id": "recommendations_list_similar",
@@ -1000,8 +1059,10 @@
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
+      "maintainer_evidence": [
+        "user-assignment: Feed, Search & Recommendation"
+      ]
     },
     {
       "operation_id": "recommendations_list_profile",
@@ -1016,8 +1077,10 @@
       ],
       "consumers": [],
       "notes": "Chỉ có client helper, không tìm thấy caller trong app/components/hooks; No Consumer.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
+      "maintainer_evidence": [
+        "user-assignment: Feed, Search & Recommendation"
+      ]
     },
     {
       "operation_id": "recommendations_get_profile_analysis",
@@ -1032,8 +1095,10 @@
       ],
       "consumers": [],
       "notes": "Chỉ có client helper, không tìm thấy caller trong app/components/hooks; No Consumer.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
+      "maintainer_evidence": [
+        "user-assignment: Feed, Search & Recommendation"
+      ]
     },
     {
       "operation_id": "recommendations_get_profile_summary",
@@ -1048,8 +1113,10 @@
       ],
       "consumers": [],
       "notes": "Chỉ có client helper, không tìm thấy caller trong app/components/hooks; No Consumer.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
+      "maintainer_evidence": [
+        "user-assignment: Feed, Search & Recommendation"
+      ]
     },
     {
       "operation_id": "recommendations_list_trending",
@@ -1059,8 +1126,10 @@
       "clients": [],
       "consumers": [],
       "notes": "Không tìm thấy luồng web gọi operation này.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
+      "maintainer_evidence": [
+        "user-assignment: Feed, Search & Recommendation"
+      ]
     },
     {
       "operation_id": "tags_list",
@@ -1092,8 +1161,10 @@
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
+      "maintainer_evidence": [
+        "user-assignment: Feed, Search & Recommendation"
+      ]
     },
     {
       "operation_id": "recommendations_list_trending_tags",
@@ -1103,8 +1174,10 @@
       "clients": [],
       "consumers": [],
       "notes": "Không tìm thấy luồng web gọi operation này.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
+      "maintainer_evidence": [
+        "user-assignment: Feed, Search & Recommendation"
+      ]
     },
     {
       "operation_id": "users_get_by_id",
@@ -1138,8 +1211,10 @@
         }
       ],
       "notes": "FollowButton trên ProfileHeader và AuthorCard trang chi tiết.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "users_follow",
@@ -1159,8 +1234,10 @@
         }
       ],
       "notes": "FollowButton trên ProfileHeader và AuthorCard trang chi tiết.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
     },
     {
       "operation_id": "users_get_profile",
@@ -1184,8 +1261,11 @@
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication & User Management",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
     },
     {
       "operation_id": "users_list_comments",
@@ -1205,8 +1285,11 @@
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication & User Management",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
     },
     {
       "operation_id": "users_list_posts",
@@ -1226,8 +1309,11 @@
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication & User Management",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
     },
     {
       "operation_id": "users_get_current",
@@ -1259,8 +1345,11 @@
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication & User Management",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
     },
     {
       "operation_id": "users_update_current",
@@ -1280,8 +1369,11 @@
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication & User Management",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
     },
     {
       "operation_id": "users_list_bookmarks",
@@ -1301,8 +1393,11 @@
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
-      "maintainer": "TBD",
-      "maintainer_evidence": []
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication & User Management",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
     },
     {
       "operation_id": "users_complete_profile",

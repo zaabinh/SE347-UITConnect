@@ -42,7 +42,7 @@ Quy ước: **Baseline** = có trên develop; **Branch** = code/tài liệu trê
 | [#8 NT-01](https://github.com/zaabinh/SE347-UITConnect/issues/8) | Đăng | Open | Baseline: persisted notifications; chưa tìm thấy deliverable trigger matrix/realtime design trong inventory | Matrix, template/channel contract với Thiện, preference/realtime design |
 | [#9 TG-01](https://github.com/zaabinh/SE347-UITConnect/issues/9) | Chiều + Na | Open | Branch: `NhatAnh` smart-tags feature và Next route; fallback lexical/deterministic có code, upstream optional | Verify semantic backend/model + interests, contract v1 compatibility, tag navigation/filter/hashtag UX, evaluation/build |
 
-Assignees đã xác minh từ GitHub issue listing. Đông dùng đúng username `QuangDong-2006`. Các issue trong backlog AU-02/03, FD-01/02/03, FE-02, MD-02, ST-01/02, NT-02, AI-02 chưa được tìm thấy trong listing; không gắn GitHub number giả.
+Assignees đã xác minh từ GitHub issue listing. Đông dùng đúng username `QuangDong-2006`. AU-03 đã có issue [#13](https://github.com/zaabinh/SE347-UITConnect/issues/13) (tạo 15/12/2026, gán Thiện). Các issue trong backlog AU-02, FD-01/02/03, FE-02, MD-02, ST-01/02, NT-02, AI-02 chưa được tìm thấy trong listing; không gắn GitHub number giả.
 
 ## 4. Baseline functionality trên develop
 
@@ -59,7 +59,7 @@ Assignees đã xác minh từ GitHub issue listing. Đông dùng đúng username
 
 ### API baseline vs candidate
 
-`develop/backend/app/factory.py` đăng ký các router với prefix legacy như `/auth` và `/api`; chưa áp dụng `/api/v1` thống nhất. `docs/API_ENDPOINTS.md` là overview partial, không phải canonical full contract.
+`develop/backend/app/factory.py` đăng ký các router với prefix legacy như `/auth` và `/api`; chưa áp dụng `/api/v1` thống nhất. `docs/API_ENDPOINTS.md` (overview partial) đã bị xóa trong PR #12; `docs/API_CONTRACT.md` là nguồn duy nhất.
 
 `refactor/api-standard` có `docs/API_CONTRACT.md` (3428 dòng tại lần đọc), frontend inventory, compatibility tests và v1 contract fixtures. Generated OpenAPI là nguồn machine-readable từ code; không tạo specification viết tay cạnh tranh. Candidate vẫn phải review/merge, không tự coi deployed.
 
@@ -111,8 +111,8 @@ Kiểm tra lại các cây Git tại đúng HEAD trong bảng branch inventory n
 |---|---|---|
 | `README.md`, `docs/BACKEND_TRANSACTIONS.md` | Có trên develop | Giữ; không nhân bản hướng dẫn setup/transaction |
 | `Database/database.md`, Alembic README / BASELINE_VERIFICATION | Có trên develop | Giữ, cập nhật khi schema đổi |
-| `docs/API_ENDPOINTS.md` | Partial legacy trên develop | Giữ cho baseline hiện tại; retire khi v1 contract được duyệt và merge |
-| `docs/API_CONTRACT.md` | Candidate trên refactor/api-standard | Review/integrate; không viết thêm spec cạnh tranh |
+| `docs/API_ENDPOINTS.md` | Đã xóa trong PR #12 | Không dùng; tham chiếu `docs/API_CONTRACT.md` |
+| `docs/API_CONTRACT.md` | Nguồn duy nhất cho REST API (sinh từ OpenAPI) | Cập nhật qua renderer; không viết thêm spec cạnh tranh. Baseline OpenAPI vẫn là candidate |
 | `AGENTS.MD` | Có trên refactor/api-standard | Nâng cấp thành root `AGENTS.md`, kế thừa quy tắc tối giản file/script, Graphify/Ponytail nếu có; không giữ hai tên chỉ khác case |
 | `docs/MEDIA_R2_DESIGN_vi.md` | Có trên feature/cloudflare-r2-media-upload | Giữ thiết kế chuyên biệt; cập nhật theo MD-01 |
 | `graphify-out/GRAPH_REPORT.md` | Có trên develop | Dùng hỗ trợ tìm code, kiểm tra độ mới trước khi tin |
@@ -183,6 +183,7 @@ Danh mục operation, DTO, parameters, sorting/pagination và consumer đầy đ
 Cần người dùng tự cấu hình origins Staging/VPS và test admin credentials trong private Postman environment; `run_catalog/run_disabled/run_external/run_media` mặc định false. Scenario A tạo user/peer credentials và IDs riêng mỗi lần. Các biến provider/database/JWT signing chỉ thuộc backend, tuyệt đối không đưa vào Postman. Chi tiết import, commands, prerequisites, cleanup limits và đồng bộ contract nằm trong `postman/README.md`.
 
 **Merge decision:** collection/local checks sẵn sàng review; chưa đủ bằng chứng phê duyệt v1 baseline hoặc phát hành production. PR đề xuất: `test(api): establish validated Postman collection and environment-based regression testing` (liên quan #1, target `develop` sau review integration; chưa tạo PR).
+| [#13 AU-03](https://github.com/zaabinh/SE347-UITConnect/issues/13) | Thiện | Open | Pending: rà soát auth 15/12 ghi nhận 16 mục (refresh rotation, token lưu dạng rõ, rate limit, user enumeration, localStorage, OAuth state/PKCE, verification tắt…) | Sửa mục 1–4 trước release; chốt với Na việc chuyển refresh token sang cookie (đổi API contract) |
 
 ## 2026-12-15 — PR #12 quality verification
 
@@ -195,3 +196,11 @@ Theo yêu cầu push và cập nhật [PR #12](https://github.com/zaabinh/SE347-
 - Compatibility workflow đã qua dependency install, contract consistency, candidate provenance và regression steps, rồi dừng đúng tại trusted-baseline gate: `API_CONTRACT_BASELINE_COMMIT` còn trống. Owner cần phê duyệt baseline riêng; không dùng candidate của PR để làm gate xanh. Review về avatar upload cho profile chưa hoàn thành vẫn cần xử lý trước quyết định merge.
 
 Không thêm migration, đổi cloud resources hoặc gửi email thật trong lượt này. Chưa kiểm tra staging/browser/live provider delivery.
+
+## 2026-12-15 — Phân công maintainer, runbook cutover và dọn tài liệu API
+
+- **Phân công API maintainer** theo bảng phân công nhóm: Bình (Architecture & DevOps), Thiện (Auth & User), Đông (Posts & Community, Admin & Moderation), Chiều + Duy (Feed, Search & Recommendation), Đăng (Notifications), Na (Frontend). Cập nhật mục 18, 19, 21 của `docs/API_CONTRACT.md` qua `backend/tests/frontend_api_inventory.json` và `scripts/render_api_contract.py`; không còn maintainer TBD.
+- **`docs/API_ENDPOINTS.md` đã bị xóa** trong PR #12; README, `AGENTS.md`, `PRODUCT_CONTEXT.md` chỉ tham chiếu `docs/API_CONTRACT.md` làm nguồn duy nhất.
+- **Runbook mới** [API_V1_CUTOVER_RUNBOOK.md](API_V1_CUTOVER_RUNBOOK.md): thứ tự cutover v1 (DB → backend → smoke → frontend rebuild → browser), rollback và hướng dẫn chuyển checklist mục 21 khỏi Pending. Ghi nhận: chưa có GitHub Environment nào cho workflow migration; `render.yaml` chưa có Outbox worker và `RESEND_API_KEY` nên email production chưa gửi được; upload trên Render free không bền.
+- **Auth review** đóng gói thành issue [#13](https://github.com/zaabinh/SE347-UITConnect/issues/13) gán Thiện.
+- Kiểm chứng local: `scripts.render_api_contract`, `scripts.check_api_contract --check-docs` pass (62 operations); `pytest tests/test_frontend_api_inventory.py` 11 passed; OpenAPI hiện tại trùng byte với `candidate-v1.json`.

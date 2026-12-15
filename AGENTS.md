@@ -10,7 +10,7 @@ Read only the context relevant to the assigned task. Do not preload all document
 1. Check `git status --short --branch`, current HEAD, task issue, related PRs and intended base branch. Preserve user changes; do not reset or switch branches blindly.
 2. Read [Product Context](docs/development/PRODUCT_CONTEXT.md), then the applicable section of [Project Status](docs/development/PROJECT_STATUS.md) and [Roadmap](docs/development/ROADMAP.md).
 3. Use [Architecture](docs/development/ARCHITECTURE.md) to find the module and dependency boundary. Read the actual code, call sites and tests before editing.
-4. For API work, read the contract on the intended branch and generated OpenAPI. The v1 candidate lives on `refactor/api-standard` until approved integration; `docs/API_ENDPOINTS.md` on `develop` is a partial legacy overview. Do not silently treat the candidate as the merged baseline.
+4. For API work, `docs/API_CONTRACT.md` is the single source of truth, generated from the app's OpenAPI by `backend/scripts/render_api_contract.py`; do not hand-edit it or create other API docs. The OpenAPI snapshot in `docs/openapi/` is still a candidate baseline until the team approves it.
 5. For verification, select commands from [Testing](docs/development/TESTING.md) and the current branch's CI configuration.
 
 ## 2. Task-specific reading map
@@ -18,7 +18,7 @@ Read only the context relevant to the assigned task. Do not preload all document
 | Task | Read next |
 | --- | --- |
 | Backend domain / transaction | `backend/app/modules/<domain>/`, `backend/app/db/`, [BACKEND_TRANSACTIONS](docs/BACKEND_TRANSACTIONS.md) |
-| API compatibility | `backend/app/factory.py`, registered routers, schemas, actual consumers, `docs/API_CONTRACT.md` on the API branch, generated OpenAPI, contract tests on that branch |
+| API compatibility | `backend/app/factory.py`, registered routers, schemas, actual consumers, `docs/API_CONTRACT.md`, generated OpenAPI, contract and compatibility tests |
 | Frontend | `frontend/app/`, `frontend/components/`, `frontend/lib/`; actual feature modules on target branch; FE-01/03 issues |
 | Schema / migration | [Database schema](Database/database.md), [Alembic runbook](backend/alembic/README.md), revisions, ORM models, `.github/workflows/database-migrations.yml` |
 | R2 / media | [MD-01 #5](https://github.com/zaabinh/SE347-UITConnect/issues/5), [Media design on feature branch](https://github.com/zaabinh/SE347-UITConnect/blob/feature/cloudflare-r2-media-upload/docs/MEDIA_R2_DESIGN_vi.md), adapter/policy/tests on that branch |
