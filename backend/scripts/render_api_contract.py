@@ -15,10 +15,10 @@ ROOT = Path(__file__).resolve().parents[2]
 MODELS = {}
 
 
-INFRA_FRONTEND_OWNERS = 'B?nh + Na'
-AUTH_FRONTEND_OWNERS = 'Thi?n + Na'
-USER_NOT_FOUND_ERROR = '404 NOT_FOUND: username kh?ng t?n t?i.'
-POST_VISIBILITY_ERROR = '404 NOT_FOUND: b?i thi?u/deleted; 403 FORBIDDEN: kh?ng c? quy?n xem.'
+INFRA_FRONTEND_OWNERS = 'Bình + Na'
+AUTH_FRONTEND_OWNERS = 'Thiện + Na'
+USER_NOT_FOUND_ERROR = '404 NOT_FOUND: username không tồn tại.'
+POST_VISIBILITY_ERROR = '404 NOT_FOUND: bài thiếu/deleted; 403 FORBIDDEN: không có quyền xem.'
 EXAMPLE_TIMESTAMP = '2026-11-19T12:00:00Z'
 
 
@@ -113,7 +113,8 @@ def has_frontend_invocation(source, symbol):
     lexical = strip_frontend_literals(source)
     pattern = r'(?<![\w$])' + re.escape(symbol) + r'\s*(?:<[^;{}()]*>\s*)?\('
     for match in re.finditer(pattern, lexical):
-        if re.search(r'\bfunction\s*\*?\s*$', lexical[:match.start()]):
+        declaration_prefix = lexical[:match.start()].rstrip().removesuffix('*').rstrip()
+        if re.search(r'\bfunction$', declaration_prefix):
             continue
         position = call_end(lexical, match.end())
         if position is None:
@@ -245,17 +246,17 @@ Sau khi có baseline, thay đổi API chính thức đi qua PR với lý do, con
 
 def render_deployment_checklist():
     checks = [
-        ('A — Local origin/base path', 'Bình + Na', 'Pending', 'frontend/lib/axios.ts; docker-compose.yml', 'NEXT_PUBLIC_API_URL là origin http://localhost:8000, client ghép /api/v1. Cần chạy local browser thật; production build bake biến NEXT_PUBLIC vào bundle.'),
-        ('A — Staging origin', 'Bình + Na', 'Pending', 'Chưa có staging URL/runtime evidence trong lượt này', 'Xác nhận origin, frontend build environment và backend PUBLIC_API_URL/FRONTEND_URL tại staging.'),
-        ('A — Production origin', 'Bình + Na', 'Pending', 'render.yaml: envVars sync:false; frontend/lib/axios.ts', 'Đối chiếu deployed frontend build với backend origin thực tế; không dùng URL localhost hoặc ghép /api/v1 hai lần.'),
+        ('A — Local origin/base path', INFRA_FRONTEND_OWNERS, 'Pending', 'frontend/lib/axios.ts; docker-compose.yml', 'NEXT_PUBLIC_API_URL là origin http://localhost:8000, client ghép /api/v1. Cần chạy local browser thật; production build bake biến NEXT_PUBLIC vào bundle.'),
+        ('A — Staging origin', INFRA_FRONTEND_OWNERS, 'Pending', 'Chưa có staging URL/runtime evidence trong lượt này', 'Xác nhận origin, frontend build environment và backend PUBLIC_API_URL/FRONTEND_URL tại staging.'),
+        ('A — Production origin', INFRA_FRONTEND_OWNERS, 'Pending', 'render.yaml: envVars sync:false; frontend/lib/axios.ts', 'Đối chiếu deployed frontend build với backend origin thực tế; không dùng URL localhost hoặc ghép /api/v1 hai lần.'),
         ('A — CORS theo environment', 'Bình', 'Pending', 'app/core/config.py; app/factory.py; render.yaml', 'Kiểm tra OPTIONS và request thật từ local/staging/production origin; expose X-Request-ID/Location. Không coi config tồn tại là đã verify live.'),
         ('A — HTTPS/reverse proxy', 'Bình', 'Pending', 'render.yaml; app/core/config.py', 'Xác nhận HTTPS public, header proxy, Location/upload URL và không mixed content trên môi trường thật.'),
-        ('B — Register/login', 'Thiện + Na', 'Pending', 'auth router; LoginForm/RegisterForm; frontend/tests/api-v1.test.cjs', 'Chạy account thử, kiểm tra profile-completion redirect, lỗi duplicate/password/banned và không lộ secret.'),
-        ('B — Access/refresh/logout', 'Thiện + Na', 'Pending', 'frontend/lib/axios.ts; auth application', 'Kiểm tra hết hạn access, refresh retry một lần, session hết hạn, logout xóa storage; account admin thử riêng.'),
-        ('B — Session restore/errors/redirects', 'Thiện + Na', 'Pending', 'frontend/lib/useAuthGuard.ts; app/complete-profile/page.tsx', 'Reload protected page, user chưa hoàn thành profile, 401/403 ProblemDetails, frontend redirect và profile-completion v1.'),
+        ('B — Register/login', AUTH_FRONTEND_OWNERS, 'Pending', 'auth router; LoginForm/RegisterForm; frontend/tests/api-v1.test.cjs', 'Chạy account thử, kiểm tra profile-completion redirect, lỗi duplicate/password/banned và không lộ secret.'),
+        ('B — Access/refresh/logout', AUTH_FRONTEND_OWNERS, 'Pending', 'frontend/lib/axios.ts; auth application', 'Kiểm tra hết hạn access, refresh retry một lần, session hết hạn, logout xóa storage; account admin thử riêng.'),
+        ('B — Session restore/errors/redirects', AUTH_FRONTEND_OWNERS, 'Pending', 'frontend/lib/useAuthGuard.ts; app/complete-profile/page.tsx', 'Reload protected page, user chưa hoàn thành profile, 401/403 ProblemDetails, frontend redirect và profile-completion v1.'),
         ('B — Google OAuth/callback v1', 'Thiện', 'N/A', 'Auth routes còn đăng ký; RegisterForm nút Google đang comment', 'N/A — Future Phase / Deferred. Không triển khai hoặc thêm callback; chỉ ghi actual legacy implementation ở mục 4; không chặn release vì chưa tích hợp Google.'),
-        ('C — Xác định frontend đã deploy', 'Bình + Na', 'Pending', 'Mục 17 legacy mapping; chưa có previous deployed frontend artifact', 'API v1 không giữ alias legacy. Nếu frontend production còn gọi route cũ, rollout backend trước sẽ breaking: cần kế hoạch cutover có kiểm soát cùng đợt release, không giả định tương thích.'),
-        ('C — DB → backend → smoke → frontend → E2E', 'Bình + Na', 'Pending', 'docker-compose.yml db-init dependency; render.yaml không có preDeployCommand', 'Chạy một migration job riêng, chờ thành công, deploy backend python -m app, smoke backend, deploy frontend đã build đúng origin, rồi E2E. Render phải thực thi migration riêng trước deploy; config hiện không tự đảm bảo bước đó.'),
+        ('C — Xác định frontend đã deploy', INFRA_FRONTEND_OWNERS, 'Pending', 'Mục 17 legacy mapping; chưa có previous deployed frontend artifact', 'API v1 không giữ alias legacy. Nếu frontend production còn gọi route cũ, rollout backend trước sẽ breaking: cần kế hoạch cutover có kiểm soát cùng đợt release, không giả định tương thích.'),
+        ('C — DB → backend → smoke → frontend → E2E', INFRA_FRONTEND_OWNERS, 'Pending', 'docker-compose.yml db-init dependency; render.yaml không có preDeployCommand', 'Chạy một migration job riêng, chờ thành công, deploy backend python -m app, smoke backend, deploy frontend đã build đúng origin, rồi E2E. Render phải thực thi migration riêng trước deploy; config hiện không tự đảm bảo bước đó.'),
         ('C — Backend phục vụ frontend trước rollout', 'Bình + Na + API maintainer TBD', 'Pending', 'Trusted baseline bootstrap còn thiếu; artifacts chưa được đối chiếu', 'Chạy smoke với frontend artifact trước và mới; chỉ tiếp tục nếu các request thực tế còn hợp lệ. Dừng rollout nếu thiếu baseline/cutover plan cho legacy routes.'),
         ('D — Migration job độc lập/single runner', 'Bình', 'Pending', 'backend/scripts/migrate.py; docker-compose.yml db-init', 'Không migrate trong startup. Một job chịu trách nhiệm migration, không để từng replica tự chạy; cần xác nhận runtime orchestration Render và khóa tránh hai pipeline triển khai đồng thời.'),
         ('D — Revision/history và SQL connectivity', 'Bình', 'Pending', 'backend/alembic; scripts.migrate status; scripts.db_schema', 'Trên DB đích: kiểm tra current/head và inventory thực tế. /health chỉ liveness, không thay SQL SELECT 1 hoặc query API cần DB.'),
@@ -263,13 +264,13 @@ def render_deployment_checklist():
         ('D — Migration failure handling', 'Bình', 'Pending', 'scripts.migrate upgrade; migration policy', 'Migration lỗi: dừng backend/frontend deployment, giữ app cũ nếu schema còn tương thích; xác định revision/catalog thực tế trước retry. Không stamp hoặc down mù để bỏ qua lỗi.'),
         ('E — HTTP integration tự động cục bộ', 'Bình', 'Passed', 'pytest -q tests/test_deployment_smoke.py: 8 passed, 3 warnings, 45.13s; isolated SQLite', 'Đã chạy HTTP register/login/completion, admin tag, pending post → moderation → feed tag, like, refresh/logout và smoke đọc; kiểm tra transport 302/307 không theo redirect hoặc forward bearer, từ chối origin sai. Đây là test app/transport cục bộ, không phải browser hoặc deployed SQL Server.'),
         ('E — Health và database readiness', 'Bình', 'Pending', 'GET /health; scripts.migrate status; DB-backed /api/v1/tags và /api/v1/feed', 'Chạy smoke trên local/staging/production sau deploy; health thành công chưa chứng minh DB truy cập được.'),
-        ('E — Auth/current user', 'Thiện + Na', 'Pending', 'POST /api/v1/auth/login; GET /api/v1/auth/me; GET /api/v1/users/me', 'Dùng test account/profile hoàn thành; kiểm tra response shape và token handling. Không ghi token/password vào logs hoặc artifacts.'),
+        ('E — Auth/current user', AUTH_FRONTEND_OWNERS, 'Pending', 'POST /api/v1/auth/login; GET /api/v1/auth/me; GET /api/v1/users/me', 'Dùng test account/profile hoàn thành; kiểm tra response shape và token handling. Không ghi token/password vào logs hoặc artifacts.'),
         ('E — Create post/feed/tags/interactions', 'Na + API maintainer TBD', 'Pending', 'posts/feed/tags contract; smoke command của repository', 'Tạo bài có title >=5, trạng thái user thường pending; admin/moderation trước khi kỳ vọng bài ở feed. Like/bookmark PUT/DELETE, comments và report dùng resource thử riêng; không suy ra pending post phải xuất hiện public.'),
         ('E — Browser E2E', 'Na', 'Pending', 'Chưa chạy browser trong checklist này', 'Login → complete profile nếu cần → feed/tag filter → post/detail/comment/like/bookmark → notifications; dashboard mẫu phải có nhãn, không dùng làm bằng chứng analytics.'),
         ('F — Previous backend artifact', 'Bình', 'Pending', 'Chưa có release/image digest và redeploy evidence', 'Lưu previous commit/image digest cùng env; thử redeploy vào environment thử nghiệm trước khi coi rollback sẵn sàng.'),
         ('F — Previous frontend artifact', 'Na + Bình', 'Pending', 'Chưa có previous build ID và restore evidence', 'Giữ build tương ứng NEXT_PUBLIC_API_URL cũ; phục hồi origin/env bằng rebuild nếu cần, không chỉ đổi runtime env của bundle đã bake.'),
         ('F — Schema/config rollback safety', 'Bình + API maintainer TBD', 'Pending', 'migration policy expand/contract; env configuration', 'Ưu tiên rollback app trên schema expanded tương thích. Sau destructive/data migration cần recovery riêng; không mặc định alembic downgrade an toàn. Lưu previous env references, không lưu secret trong tài liệu.'),
-        ('F — Recovery và post-rollback smoke', 'Bình + Na', 'Pending', 'Quy trình ngay dưới bảng; cần rehearsal evidence', 'Chỉ xác nhận Passed khi đã thử restore artifact và kiểm tra health, SQL, login/current user, feed/tags và chức năng trọng yếu.'),
+        ('F — Recovery và post-rollback smoke', INFRA_FRONTEND_OWNERS, 'Pending', 'Quy trình ngay dưới bảng; cần rehearsal evidence', 'Chỉ xác nhận Passed khi đã thử restore artifact và kiểm tra health, SQL, login/current user, feed/tags và chức năng trọng yếu.'),
     ]
     out = ['Checklist này tách bằng chứng mã nguồn khỏi xác minh môi trường. **Pending** không đồng nghĩa Failed; không đánh Passed chỉ vì có config hoặc tests cục bộ. Mỗi environment chưa được kiểm tra giữ Pending. Các test tự động và smoke thực sự đã chạy phải ghi output/CI run hoặc artifact riêng vào Evidence khi cập nhật.\n',
            '| Check | Responsible | Status | Evidence | Notes |\n|---|---|---|---|---|\n']
@@ -301,21 +302,21 @@ OPERATIONS = {
     'users_get_by_id': ('Đọc user công khai theo ID', 'auth/users', 'Chỉ đọc PublicUserSummary với đúng sáu trường công khai. Người gọi chỉ cần authenticated; user đích phải active.', '404 NOT_FOUND: user đích thiếu hoặc không active.'),
     'users_get_current': ('Đọc hồ sơ đầy đủ của mình', 'users', 'Chỉ đọc hồ sơ cá nhân cùng email, role, status, created_at và số followers/following/posts. is_current_user=true, is_following=false trong tình huống thông thường.', ''),
     'users_update_current': ('Cập nhật một phần hồ sơ của mình', 'users', 'Chỉ thay các trường thực sự xuất hiện. Trim chuỗi; chuỗi tùy chọn rỗng được lưu null; interest_tags trim/lowercase/deduplicate và [] xóa sở thích. full_name và interest_tags không nhận null. {} hoặc field lạ bị 422. Một transaction, không notification.', ''),
-    'users_get_profile': ('Đọc hồ sơ theo username', 'users', 'Chỉ đọc public profile; không có email/provider/status. posts_count chỉ tính active với người xem thường; chủ hồ sơ/admin tính cả pending/rejected, loại deleted. Không tự thêm filter trạng thái user đích ngoài lookup username hiện hành.', '404 NOT_FOUND: username không tồn tại.'),
-    'users_list_posts': ('Liệt kê bài của user', 'users', 'Mảng không phân trang; created_at DESC, id DESC. Loại deleted; chỉ chủ hồ sơ/admin thấy pending/rejected, người khác chỉ active. title có tiền tố trạng thái cho pending/rejected theo hiện trạng. Không có filter/query.', '404 NOT_FOUND: username không tồn tại.'),
-    'users_list_comments': ('Liệt kê bình luận của user', 'users', 'Mảng không phân trang; created_at DESC, id DESC. Chỉ comment active và post chưa deleted; người xem thường chỉ thấy post active hoặc post do chính người xem sở hữu, admin thấy các trạng thái còn lại. Không có filter/query.', '404 NOT_FOUND: username không tồn tại.'),
+    'users_get_profile': ('Đọc hồ sơ theo username', 'users', 'Chỉ đọc public profile; không có email/provider/status. posts_count chỉ tính active với người xem thường; chủ hồ sơ/admin tính cả pending/rejected, loại deleted. Không tự thêm filter trạng thái user đích ngoài lookup username hiện hành.', USER_NOT_FOUND_ERROR),
+    'users_list_posts': ('Liệt kê bài của user', 'users', 'Mảng không phân trang; created_at DESC, id DESC. Loại deleted; chỉ chủ hồ sơ/admin thấy pending/rejected, người khác chỉ active. title có tiền tố trạng thái cho pending/rejected theo hiện trạng. Không có filter/query.', USER_NOT_FOUND_ERROR),
+    'users_list_comments': ('Liệt kê bình luận của user', 'users', 'Mảng không phân trang; created_at DESC, id DESC. Chỉ comment active và post chưa deleted; người xem thường chỉ thấy post active hoặc post do chính người xem sở hữu, admin thấy các trạng thái còn lại. Không có filter/query.', USER_NOT_FOUND_ERROR),
     'users_list_bookmarks': ('Liệt kê bookmark của mình', 'users', 'Chỉ bookmark của user hiện tại, không nhận username của người khác. Mảng không phân trang; thời gian bookmark DESC, post.id DESC. Loại post deleted; post không active chỉ hiện cho chủ post hoặc admin.', ''),
     'users_follow': ('Thiết lập đang follow', 'users', 'PUT thiết lập membership của chính người gọi. Lặp trả 200 following=true; chỉ lần tạo membership mới gửi notification follow. Khóa cặp follower/target trong Unit of Work; xử lý duplicate insert do tranh chấp. User đích được tra theo ID, không áp thêm điều kiện active trong service hiện tại.', '400 BAD_REQUEST: tự follow; 404 NOT_FOUND: user đích không tồn tại.'),
     'users_unfollow': ('Thiết lập không follow', 'users', 'DELETE membership của chính người gọi; absent membership vẫn 204 (kể cả ID đích không tồn tại). Không body, không notification. Không cần đọc user đích. Idempotent.', ''),
     'posts_create': ('Tạo bài viết', 'posts', 'Trim title trước validation minLength=5/maxLength=255; title chỉ có khoảng trắng hoặc quá ngắn sau trim bị 422 trước khi ghi DB. Trim content khi ghi; chuẩn hóa tags. User thường tạo pending, tag chưa biết được giữ ở requested_new_tags để admin duyệt; admin tạo active và có thể tạo tag. Notification cho admin khi pending hoặc followers khi active, cùng transaction với bài. Trả Location: /api/v1/posts/{id}. POST lặp tạo bài mới.', ''),
     'posts_get_by_id': ('Đọc chi tiết bài viết', 'posts', 'GET chỉ đọc, không tăng views_count và không thêm PostView. Quyền hiển thị V ở mục 2 áp dụng.', '404 NOT_FOUND: bài thiếu/deleted; 403 FORBIDDEN: bài pending/rejected của người khác với user thường.'),
-    'posts_record_view': ('Ghi nhận một lượt xem', 'posts', 'Sau khi kiểm tra quyền hiển thị V, thêm một PostView trong Unit of Work; 204 không body. Mỗi POST là một sự kiện mới, không deduplicate theo user và không idempotent. Client gọi riêng sau GET khi thực sự muốn ghi nhận lượt xem.', '404 NOT_FOUND: bài thiếu/deleted; 403 FORBIDDEN: không có quyền xem.'),
+    'posts_record_view': ('Ghi nhận một lượt xem', 'posts', 'Sau khi kiểm tra quyền hiển thị V, thêm một PostView trong Unit of Work; 204 không body. Mỗi POST là một sự kiện mới, không deduplicate theo user và không idempotent. Client gọi riêng sau GET khi thực sự muốn ghi nhận lượt xem.', POST_VISIBILITY_ERROR),
     'posts_update': ('Cập nhật một phần bài viết', 'posts', 'Chỉ tác giả được sửa, kể cả admin cũng không sửa bài người khác qua endpoint này. title được trim trước validation minLength=5/maxLength=255; title rỗng/quá ngắn sau trim bị 422 trước khi ghi DB. Omitted giữ nguyên, cover_image=null xóa ảnh; null của title/content/tags/status và {} bị 422. User thường sửa sẽ đưa bài về pending; status được gửi không trao quyền duyệt. Admin tác giả có thể đặt pending/active/rejected. Đồng bộ tags nếu có, trong cùng transaction. PUT moderation là luồng admin duyệt riêng.', '403 FORBIDDEN: không phải tác giả hoặc không có quyền hiển thị; 404 NOT_FOUND: thiếu/deleted.'),
     'posts_delete': ('Xóa mềm bài viết', 'posts', 'Tác giả hoặc admin đặt status=deleted. User thường không xóa bài đã có comment active; admin được phép và thông báo tác giả khi xóa bài người khác. Một transaction. Gọi lại khi đã deleted trả 404; không có body thành công.', '400 BAD_REQUEST: user thường xóa bài đã có comment active; 403 FORBIDDEN: không phải tác giả/admin; 404 NOT_FOUND: thiếu/deleted.'),
-    'posts_like': ('Thiết lập đã like', 'posts', 'Quyền hiển thị V. PUT membership của chính user; gọi lại vẫn liked=true, không thêm hàng/notification. Lần tạo mới thông báo tác giả nếu khác người gọi. Khóa post trong Unit of Work.', '404 NOT_FOUND: bài thiếu/deleted; 403 FORBIDDEN: không có quyền xem.'),
-    'posts_unlike': ('Thiết lập chưa like', 'posts', 'Quyền hiển thị V. Xóa membership của chính user; absent membership vẫn 204, không body/notification. Khóa post trong Unit of Work, idempotent với bài còn truy cập được.', '404 NOT_FOUND: bài thiếu/deleted; 403 FORBIDDEN: không có quyền xem.'),
-    'posts_bookmark': ('Thiết lập đã bookmark', 'posts', 'Quyền hiển thị V. PUT membership riêng tư của chính user; lặp vẫn bookmarked=true, không thêm hàng; không notification. Khóa post trong Unit of Work.', '404 NOT_FOUND: bài thiếu/deleted; 403 FORBIDDEN: không có quyền xem.'),
-    'posts_unbookmark': ('Thiết lập chưa bookmark', 'posts', 'Quyền hiển thị V. Xóa bookmark của chính user; absent membership vẫn 204. Khóa post trong Unit of Work; không body/notification, idempotent với bài còn truy cập được.', '404 NOT_FOUND: bài thiếu/deleted; 403 FORBIDDEN: không có quyền xem.'),
+    'posts_like': ('Thiết lập đã like', 'posts', 'Quyền hiển thị V. PUT membership của chính user; gọi lại vẫn liked=true, không thêm hàng/notification. Lần tạo mới thông báo tác giả nếu khác người gọi. Khóa post trong Unit of Work.', POST_VISIBILITY_ERROR),
+    'posts_unlike': ('Thiết lập chưa like', 'posts', 'Quyền hiển thị V. Xóa membership của chính user; absent membership vẫn 204, không body/notification. Khóa post trong Unit of Work, idempotent với bài còn truy cập được.', POST_VISIBILITY_ERROR),
+    'posts_bookmark': ('Thiết lập đã bookmark', 'posts', 'Quyền hiển thị V. PUT membership riêng tư của chính user; lặp vẫn bookmarked=true, không thêm hàng; không notification. Khóa post trong Unit of Work.', POST_VISIBILITY_ERROR),
+    'posts_unbookmark': ('Thiết lập chưa bookmark', 'posts', 'Quyền hiển thị V. Xóa bookmark của chính user; absent membership vẫn 204. Khóa post trong Unit of Work; không body/notification, idempotent với bài còn truy cập được.', POST_VISIBILITY_ERROR),
     'posts_share': ('Tạo bài chia sẻ', 'posts', 'Quyền hiển thị V. Body có thể bỏ hẳn hoặc null. Tạo PostShare và một bài mới có original_post_id, share_caption, nội dung/ảnh/tag từ nguồn; user thường pending, admin active. Notification cho tác giả nguồn và followers nếu bài mới active. Location trỏ bài chia sẻ mới. Hai POST giống nhau tạo hai bài khác nhau, không idempotent.', '404 NOT_FOUND: nguồn thiếu/deleted; 403 FORBIDDEN: không có quyền xem.'),
     'posts_create_report': ('Báo cáo bài viết', 'posts/moderation', 'Quyền hiển thị V. Tạo Report pending, trim details, thông báo admin và tác giả nếu khác người gọi. Report và notification cùng Unit of Work. Mỗi user chỉ một report cho cùng post theo kiểm tra hiện tại; không Idempotency-Key.', '409 CONFLICT: đã report bài này; 404 NOT_FOUND: thiếu/deleted; 403 FORBIDDEN: không có quyền xem.'),
     'comments_list': ('Đọc cây bình luận', 'comments', 'Quyền hiển thị V của post. Mảng gốc và replies đệ quy chỉ chứa comment active; mỗi nhóm anh em theo created_at ASC, id ASC. Không phân trang/filter; comment active có parent bị ẩn không tự được nâng thành gốc. GET không ghi dữ liệu.', '404 NOT_FOUND: post thiếu/deleted; 403 FORBIDDEN: không có quyền xem post.'),
@@ -642,6 +643,20 @@ def render_endpoint_parameters(parts, operation):
         parts.append('Không có path/query parameter.\n')
 
 
+def render_endpoint_body(parts, identifier, request, schema):
+    content_type, content = next(iter(request['content'].items()))
+    body_schema = content['schema']
+    parts.append(f'Body {"bắt buộc" if request.get("required") else "không bắt buộc"}: `{type_name(body_schema)}`; toàn bộ field/type/nullability/validation ở mục 12.\n')
+    if content_type == 'multipart/form-data':
+        parts.append('Ví dụ request (binary, không phải JSON):\n\n```http\nPOST /api/v1/media/images HTTP/1.1\nAuthorization: Bearer <access_token>\nContent-Type: multipart/form-data; boundary=UITBoundary\n\n--UITBoundary\nContent-Disposition: form-data; name="file"; filename="example.png"\nContent-Type: image/png\n\n<binary PNG bytes>\n--UITBoundary--\n```\n')
+    else:
+        request_sample = example(body_schema, schema['components']['schemas'])
+        if identifier == 'admin_moderate_report':
+            request_sample = {'status': 'resolved', 'action': 'hide_post', 'notes': 'Đã xác nhận nội dung vi phạm.'}
+        validate_example(body_schema, request_sample)
+        parts.append('Ví dụ JSON request:\n\n' + block(request_sample))
+
+
 def render_endpoint_request(parts, identifier, method, path, operation, schema):
     if identifier in {'auth_login', 'auth_google_callback'}:
         parts.append('Header `User-Agent` tùy chọn và IP từ request được ghi vào AuthSession; không cần client tự gửi IP trong JSON.\n')
@@ -649,17 +664,7 @@ def render_endpoint_request(parts, identifier, method, path, operation, schema):
     params = operation.get('parameters', [])
     request = operation.get('requestBody')
     if request:
-        content_type, content = next(iter(request['content'].items()))
-        body_schema = content['schema']
-        parts.append(f'Body {"bắt buộc" if request.get("required") else "không bắt buộc"}: `{type_name(body_schema)}`; toàn bộ field/type/nullability/validation ở mục 12.\n')
-        if content_type == 'multipart/form-data':
-            parts.append('Ví dụ request (binary, không phải JSON):\n\n```http\nPOST /api/v1/media/images HTTP/1.1\nAuthorization: Bearer <access_token>\nContent-Type: multipart/form-data; boundary=UITBoundary\n\n--UITBoundary\nContent-Disposition: form-data; name="file"; filename="example.png"\nContent-Type: image/png\n\n<binary PNG bytes>\n--UITBoundary--\n```\n')
-        else:
-            request_sample = example(body_schema, schema['components']['schemas'])
-            if identifier == 'admin_moderate_report':
-                request_sample = {'status': 'resolved', 'action': 'hide_post', 'notes': 'Đã xác nhận nội dung vi phạm.'}
-            validate_example(body_schema, request_sample)
-            parts.append('Ví dụ JSON request:\n\n' + block(request_sample))
+        render_endpoint_body(parts, identifier, request, schema)
     else:
         concrete = path
         for param in params:

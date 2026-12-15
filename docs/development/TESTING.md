@@ -34,6 +34,7 @@ Backend from `backend/`, in an isolated virtual environment:
 
 ```bash
 pip install -e '.[dev]'
+python -m scripts.install_oasdiff
 python -m pytest -q
 ```
 
@@ -50,6 +51,10 @@ npm run build
 These are configured CI commands. `npm run build` checks production compilation; optionally run `npx --no-install tsc --noEmit` when the installed toolchain supports it. `develop` does not declare a general `npm test` script; do not assume one exists or install new test dependencies merely for a status check. If lint/build fails, report actual error and distinguish pre-existing failures from regressions.
 
 ## 3. Existing CI and database verification
+
+On `refactor/api-standard`, backend CI installs `backend/requirements-ci.txt` with `--only-binary :all: --require-hashes`. This Python 3.12/Linux lock includes runtime and test dependencies; modules run directly from the backend checkout. Regenerate intentionally from `backend/` with `uv pip compile pyproject.toml --extra dev --python-version 3.12 --python-platform x86_64-unknown-linux-gnu --generate-hashes --no-header --no-annotate --quiet -o requirements-ci.txt`, then review version changes and run CI. Frontend CI uses `npm ci`, dependency audit, `npm run typecheck`, lint, contract tests and build.
+
+`python -m scripts.check_api_contract --export <path>` creates a new `.json` file inside the repository or system/runner temporary directory. Existing files are rejected; choose a fresh output path for repeated exports. This limits accidental overwrites and traversal through CLI arguments.
 
 GitHub Actions `ci.yml` runs on pushes and PRs: backend dependency install/pytest, Docker image build, SQL Server migration verification in a disposable database, default-entrypoint container health smoke; frontend npm ci/lint/build. The health smoke uses SQLite and does not establish real SQL Server/provider connectivity. Verify actual workflow results for the PR/commit rather than claiming success from the YAML.
 

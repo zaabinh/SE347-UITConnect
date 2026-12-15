@@ -49,7 +49,7 @@ def problem(request, status, detail, code=None, errors=None, headers=None):
                         media_type='application/problem+json', headers=response_headers)
 
 
-async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
+def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
     return problem(request, exc.status_code, exc.detail if isinstance(exc.detail, str) else 'Request failed.', headers=exc.headers)
 
 
@@ -57,7 +57,7 @@ def application_exception_handler(request: Request, exc: ApplicationError) -> JS
     return problem(request, exc.status_code, exc.detail, exc.code)
 
 
-async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
     # Input and validation context may contain passwords or other private values.
     errors = [{'loc': list(error['loc']), 'type': error['type'],
                'msg': 'Field required.' if error['type'] == 'missing' else 'Invalid value.'} for error in exc.errors()]
@@ -75,7 +75,7 @@ def apply_error_cors(request, response):
     return response
 
 
-async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     logger.error(
         "Unhandled error during %s %s",
         request.method,

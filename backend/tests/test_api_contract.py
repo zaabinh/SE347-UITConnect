@@ -1,8 +1,9 @@
-from fastapi.testclient import TestClient
 import argparse
 from pathlib import Path
 
+from fastapi.testclient import TestClient
 import pytest
+
 from app.factory import create_app
 from scripts.check_api_contract import export_path, frozen_contract, validate_implementation
 
@@ -18,10 +19,12 @@ def test_frozen_v1_inventory_dtos_security_and_openapi():
 
 def test_openapi_export_restricts_destinations(tmp_path):
     assert export_path(tmp_path / 'openapi.json') == (tmp_path / 'openapi.json').resolve()
+    invalid_extension = tmp_path / 'config.py'
+    outside_repository = Path.cwd().anchor + 'outside-repository/openapi.json'
     with pytest.raises(argparse.ArgumentTypeError):
-        export_path(tmp_path / 'config.py')
+        export_path(invalid_extension)
     with pytest.raises(argparse.ArgumentTypeError):
-        export_path(Path.cwd().anchor + 'outside-repository/openapi.json')
+        export_path(outside_repository)
 
 
 def test_all_legacy_rest_paths_are_removed_and_never_redirected():

@@ -15,6 +15,15 @@ def validate_origin(origin):
     return origin.rstrip('/')
 
 
+def validate_smoke_body(path, body):
+    if path == '/health' and body.get('status') != 'healthy':
+        raise RuntimeError('Health response is not healthy')
+    if path.endswith('/me') and not body.get('id'):
+        raise RuntimeError('Current user response has no identity')
+    if path.startswith('/api/v1/feed') and not (isinstance(body.get('items'), list) and isinstance(body.get('meta'), dict)):
+        raise RuntimeError('Feed response lacks items/meta')
+
+
 def run_smoke(origin, token, request_json):
     """A protected database-backed read proves more than the liveness endpoint alone."""
     base = validate_origin(origin)
@@ -27,12 +36,7 @@ def run_smoke(origin, token, request_json):
         status, body = request_json(base + path, {'Authorization': f'Bearer {token}'} if protected else {})
         if status != 200 or not isinstance(body, expected):
             raise RuntimeError(f'Smoke check failed at {path}: HTTP {status} or invalid JSON representation')
-        if path == '/health' and body.get('status') != 'healthy':
-            raise RuntimeError('Health response is not healthy')
-        if path.endswith('/me') and not body.get('id'):
-            raise RuntimeError('Current user response has no identity')
-        if path.startswith('/api/v1/feed') and not (isinstance(body.get('items'), list) and isinstance(body.get('meta'), dict)):
-            raise RuntimeError('Feed response lacks items/meta')
+        validate_smoke_body(path, body)
         print(f'PASS GET {path}')
 
 

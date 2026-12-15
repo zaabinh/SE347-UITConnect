@@ -68,7 +68,7 @@ Use `graphify-out/GRAPH_REPORT.md` and Graphify to navigate dependencies when av
 
 ## 5. Ownership and GitHub workflow
 
-See [PRODUCT_CONTEXT.md](docs/PRODUCT_CONTEXT.md#5-ownership) for the team map. Work on the requested issue; keep the issue ID in PR description and use the suggested PR name or a clear Conventional Commit title. PR target is `develop` unless the lead specifies otherwise. Do not create issues, push, merge, close, assign or modify remote configuration without authorization.
+See [PRODUCT_CONTEXT.md](docs/development/PRODUCT_CONTEXT.md#5-ownership) for the team map. Work on the requested issue; keep the issue ID in PR description and use the suggested PR name or a clear Conventional Commit title. PR target is `develop` unless the lead specifies otherwise. Do not create issues, push, merge, close, assign or modify remote configuration without authorization.
 
 For PR review: distinguish blocker, major and minor; cite file/line, evidence, impact, proposed fix and merge decision. Do not assert CI passed or a feature works without verification. Check DoD item by item and distinguish local tests, SQL Server integration and staging smoke tests.
 
