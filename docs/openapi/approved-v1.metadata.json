@@ -1,0 +1,16 @@
+{
+  "approval": {
+    "approved_by": "Bình (zaabinh)",
+    "approved_on": "2026-12-15",
+    "reference": "https://github.com/zaabinh/SE347-UITConnect/pull/12"
+  },
+  "dependencies": {
+    "fastapi": "0.116.1",
+    "pydantic": "2.11.7"
+  },
+  "generator": "FastAPI create_app().openapi(), sorted JSON, UTF-8, LF",
+  "notes": "Initial API v1 baseline, accepted by the API governance owner (#1). Identical to candidate-v1.json; no API change in the approval commit.",
+  "sha256": "b84b41f737fb5ad4afacf7cc728b58a6e8758abb6245f22a87a320781e8fd44d",
+  "source_commit": "fa33563a353ff183d1962e4cfcad368c40eb1005",
+  "status": "approved"
+}

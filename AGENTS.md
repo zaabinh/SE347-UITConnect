@@ -10,7 +10,7 @@ Read only the context relevant to the assigned task. Do not preload all document
 1. Check `git status --short --branch`, current HEAD, task issue, related PRs and intended base branch. Preserve user changes; do not reset or switch branches blindly.
 2. Read [Product Context](docs/development/PRODUCT_CONTEXT.md), then the applicable section of [Project Status](docs/development/PROJECT_STATUS.md) and [Roadmap](docs/development/ROADMAP.md).
 3. Use [Architecture](docs/development/ARCHITECTURE.md) to find the module and dependency boundary. Read the actual code, call sites and tests before editing.
-4. For API work, `docs/API_CONTRACT.md` is the single source of truth, generated from the app's OpenAPI by `backend/scripts/render_api_contract.py`; do not hand-edit it or create other API docs. The OpenAPI snapshot in `docs/openapi/` is still a candidate baseline until the team approves it.
+4. For API work, `docs/API_CONTRACT.md` is the single source of truth, generated from the app's OpenAPI by `backend/scripts/render_api_contract.py`; do not hand-edit it or create other API docs. `docs/openapi/approved-v1.json` is the approved compatibility baseline (approved by Bình); never replace it just to make a breaking PR pass.
 5. For verification, select commands from [Testing](docs/development/TESTING.md) and the current branch's CI configuration.
 
 ## 2. Task-specific reading map

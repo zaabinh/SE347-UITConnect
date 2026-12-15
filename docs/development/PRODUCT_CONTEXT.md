@@ -110,7 +110,7 @@ Chưa có product KPI định lượng hoặc SLO được phê duyệt. Các th
 | Implementation | [AGENTS.md](../AGENTS.md), PROJECT_STATUS, issue, branch/diff thực tế, router/DTO/domain/tests |
 | Architecture | [ARCHITECTURE.md](ARCHITECTURE.md) (baseline và target diagrams) |
 | Tests / release | [TESTING.md](TESTING.md), CI workflow và DoD của issue |
-| API | [API_CONTRACT.md](../API_CONTRACT.md) là nguồn duy nhất (sinh từ OpenAPI của app); `docs/openapi/` chứa baseline candidate |
+| API | [API_CONTRACT.md](../API_CONTRACT.md) là nguồn duy nhất (sinh từ OpenAPI của app); `docs/openapi/approved-v1.json` là baseline tương thích đã duyệt |
 | DB / async | `Database/database.md`, `backend/alembic/README.md`, `backend/alembic/BASELINE_VERIFICATION.md`, `docs/BACKEND_TRANSACTIONS.md` |
 | Media | [MD-01 #5](https://github.com/zaabinh/SE347-UITConnect/issues/5), [design trên feature branch](https://github.com/zaabinh/SE347-UITConnect/blob/feature/cloudflare-r2-media-upload/docs/MEDIA_R2_DESIGN_vi.md) |
 | Setup / deployment | `README.md`, `docker-compose.yml`, `render.yaml`, `.github/workflows/`, env examples |

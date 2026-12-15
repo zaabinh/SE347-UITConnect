@@ -112,7 +112,7 @@ Kiểm tra lại các cây Git tại đúng HEAD trong bảng branch inventory n
 | `README.md`, `docs/BACKEND_TRANSACTIONS.md` | Có trên develop | Giữ; không nhân bản hướng dẫn setup/transaction |
 | `Database/database.md`, Alembic README / BASELINE_VERIFICATION | Có trên develop | Giữ, cập nhật khi schema đổi |
 | `docs/API_ENDPOINTS.md` | Đã xóa trong PR #12 | Không dùng; tham chiếu `docs/API_CONTRACT.md` |
-| `docs/API_CONTRACT.md` | Nguồn duy nhất cho REST API (sinh từ OpenAPI) | Cập nhật qua renderer; không viết thêm spec cạnh tranh. Baseline OpenAPI vẫn là candidate |
+| `docs/API_CONTRACT.md` | Nguồn duy nhất cho REST API (sinh từ OpenAPI) | Cập nhật qua renderer; không viết thêm spec cạnh tranh. Baseline OpenAPI `approved-v1` đã duyệt 15/12/2026 |
 | `AGENTS.MD` | Có trên refactor/api-standard | Nâng cấp thành root `AGENTS.md`, kế thừa quy tắc tối giản file/script, Graphify/Ponytail nếu có; không giữ hai tên chỉ khác case |
 | `docs/MEDIA_R2_DESIGN_vi.md` | Có trên feature/cloudflare-r2-media-upload | Giữ thiết kế chuyên biệt; cập nhật theo MD-01 |
 | `graphify-out/GRAPH_REPORT.md` | Có trên develop | Dùng hỗ trợ tìm code, kiểm tra độ mới trước khi tin |
@@ -202,5 +202,6 @@ Không thêm migration, đổi cloud resources hoặc gửi email thật trong l
 - **Phân công API maintainer** theo bảng phân công nhóm: Bình (Architecture & DevOps), Thiện (Auth & User), Đông (Posts & Community, Admin & Moderation), Chiều + Duy (Feed, Search & Recommendation), Đăng (Notifications), Na (Frontend). Cập nhật mục 18, 19, 21 của `docs/API_CONTRACT.md` qua `backend/tests/frontend_api_inventory.json` và `scripts/render_api_contract.py`; không còn maintainer TBD.
 - **`docs/API_ENDPOINTS.md` đã bị xóa** trong PR #12; README, `AGENTS.md`, `PRODUCT_CONTEXT.md` chỉ tham chiếu `docs/API_CONTRACT.md` làm nguồn duy nhất.
 - **Runbook mới** [API_V1_CUTOVER_RUNBOOK.md](API_V1_CUTOVER_RUNBOOK.md): thứ tự cutover v1 (DB → backend → smoke → frontend rebuild → browser), rollback và hướng dẫn chuyển checklist mục 21 khỏi Pending. Ghi nhận: chưa có GitHub Environment nào cho workflow migration; `render.yaml` chưa có Outbox worker và `RESEND_API_KEY` nên email production chưa gửi được; upload trên Render free không bền.
+- **Baseline OpenAPI v1 đã duyệt:** Bình (owner API governance #1) duyệt `docs/openapi/approved-v1.json` từ commit `fa33563` (trùng byte với candidate, không đổi API). Repository variable `API_CONTRACT_BASELINE_COMMIT` trỏ tới commit chứa snapshot đã duyệt. Mục "Blocker — release evidence" ở section 9 (07/12) không còn áp dụng.
 - **Auth review** đóng gói thành issue [#13](https://github.com/zaabinh/SE347-UITConnect/issues/13) gán Thiện.
 - Kiểm chứng local: `scripts.render_api_contract`, `scripts.check_api_contract --check-docs` pass (62 operations); `pytest tests/test_frontend_api_inventory.py` 11 passed; OpenAPI hiện tại trùng byte với `candidate-v1.json`.

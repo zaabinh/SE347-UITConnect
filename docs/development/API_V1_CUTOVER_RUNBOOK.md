@@ -19,7 +19,7 @@ Tài liệu gồm hai việc:
 | Frontend | `NEXT_PUBLIC_API_URL` là origin, không kèm `/api/v1`. Client tự ghép `/api/v1`. Biến này bị gắn cứng vào bundle lúc build | Phải **build lại** frontend sau khi đặt biến; đổi env runtime không có tác dụng. |
 | [render.yaml](../../render.yaml) | Chỉ có web service (plan `free`). Không có `preDeployCommand`, không có service Outbox worker, chưa khai báo `RESEND_API_KEY` và `MAIL_FROM` | Migration phải chạy riêng. Email quên mật khẩu được đưa vào Outbox nhưng **không có worker gửi** trên Render. |
 | [database-migrations.yml](../../.github/workflows/database-migrations.yml) | Chạy tay (`workflow_dispatch`) với environment `staging` hoặc `production`; chỉ hỗ trợ lệnh `upgrade` | Repo **chưa có GitHub Environment nào**, nên workflow chưa có secret `DATABASE_URL` để chạy. |
-| Baseline OpenAPI | Biến `API_CONTRACT_BASELINE_COMMIT` chưa được đặt | Release gate trong `api-contract.yml` fail có chủ đích cho tới khi bootstrap baseline. |
+| Baseline OpenAPI | `docs/openapi/approved-v1.json` đã được Bình duyệt (15/12/2026); biến `API_CONTRACT_BASELINE_COMMIT` trỏ tới commit chứa snapshot | Release gate so mọi PR với baseline này. Nếu PR #12 được squash khi merge, phải trỏ lại biến sang commit trên `develop`. |
 | Upload | Ảnh lưu trên ổ đĩa container (`UPLOAD_DIR=uploads`) | Render free không có ổ đĩa lưu bền: ảnh **mất sau mỗi lần deploy hoặc restart**. Chỉ giải quyết được khi làm MD-01 (R2). |
 | Tài liệu cũ | PR #12 xóa `docs/API_ENDPOINTS.md` | Đã chuyển mọi tham chiếu sang `docs/API_CONTRACT.md`. |
 
@@ -171,5 +171,4 @@ Mục 21 được sinh từ script, nên **không sửa tay** `docs/API_CONTRACT
 
 - **Email production:** không có Outbox worker và chưa có `RESEND_API_KEY` trên Render. Forgot-password trả 202 nhưng email không được gửi.
 - **Ảnh upload mất** sau mỗi lần deploy trên Render free. Chỉ giải quyết được khi làm R2 (MD-01 #5).
-- **Baseline OpenAPI chưa được duyệt:** release gate fail cho tới khi bootstrap `approved-v1.json` và đặt `API_CONTRACT_BASELINE_COMMIT`. Bootstrap này là PR riêng, không gộp vào cutover.
 - **Cold start trên Render free** có thể làm request đầu tiên của frontend bị timeout. Đây không phải lỗi API.
