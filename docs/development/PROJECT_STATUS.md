@@ -183,3 +183,15 @@ Danh mục operation, DTO, parameters, sorting/pagination và consumer đầy đ
 Cần người dùng tự cấu hình origins Staging/VPS và test admin credentials trong private Postman environment; `run_catalog/run_disabled/run_external/run_media` mặc định false. Scenario A tạo user/peer credentials và IDs riêng mỗi lần. Các biến provider/database/JWT signing chỉ thuộc backend, tuyệt đối không đưa vào Postman. Chi tiết import, commands, prerequisites, cleanup limits và đồng bộ contract nằm trong `postman/README.md`.
 
 **Merge decision:** collection/local checks sẵn sàng review; chưa đủ bằng chứng phê duyệt v1 baseline hoặc phát hành production. PR đề xuất: `test(api): establish validated Postman collection and environment-based regression testing` (liên quan #1, target `develop` sau review integration; chưa tạo PR).
+
+## 2026-12-15 — PR #12 quality verification
+
+Theo yêu cầu push và cập nhật [PR #12](https://github.com/zaabinh/SE347-UITConnect/pull/12), bộ context/Postman và các graph artifacts có sẵn đã được đưa lên `refactor/api-standard`; giữ README mới từ remote, chuẩn hóa một root `AGENTS.md` và sửa các link context. PR target là `develop`, liên quan #1; chưa merge hoặc deploy.
+
+- SonarQube Cloud tại code commit `31dd388f93e442dec0be3ee5b8cc1d9779361980`: **Quality Gate OK; 0 bugs, 0 vulnerabilities, 0 code smells**. Sửa CLI argument/path handling, dependency installation trong CI, renderer complexity/regex, assertions và frontend API helpers; không đổi HTTP schema/auth policy hoặc phê duyệt baseline.
+- `backend/requirements-ci.txt` là lock Python 3.12/Linux có hash cho runtime/test dependencies, cần để CI chỉ cài wheel đã xác minh. Frontend lock cập nhật `cross-spawn` 7.1.2 và `minimatch` 11.0.13 sau audit failure; không thêm direct dependency.
+- Local: `scripts.render_api_contract` và `scripts.check_api_contract --check-docs` pass với 62 operations. Full pytest có **397 passed, 1 failed** (401 sau khi máy tạm ngưng dài); chạy lại test đó cùng compatibility, contract, frontend inventory, deployment smoke, Postman và app tests đạt **62 passed**. Không ghi nhận full run bị gián đoạn là all-pass.
+- Frontend local: typecheck và 14 consumer contract tests pass; production build tạo 18 static pages. Lint không có error, còn 4 warning sẵn có. CI trên commit mới cần xem kết quả run thực tế; các kết quả local không thay SQL Server integration hoặc staging smoke.
+- Compatibility workflow đã qua dependency install, contract consistency, candidate provenance và regression steps, rồi dừng đúng tại trusted-baseline gate: `API_CONTRACT_BASELINE_COMMIT` còn trống. Owner cần phê duyệt baseline riêng; không dùng candidate của PR để làm gate xanh. Review về avatar upload cho profile chưa hoàn thành vẫn cần xử lý trước quyết định merge.
+
+Không thêm migration, đổi cloud resources hoặc gửi email thật trong lượt này. Chưa kiểm tra staging/browser/live provider delivery.
