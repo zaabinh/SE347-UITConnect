@@ -1,5 +1,1 @@
-import Profile from '@/components/profile/Profile';
-
-export default function ProfilePage() {
-  return <Profile />;
-}
+export { default } from '@/features/users/screens/ProfilePage';
