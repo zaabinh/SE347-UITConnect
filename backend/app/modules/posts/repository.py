@@ -86,19 +86,8 @@ def build_post_query(current_user_id: str | None, search: str | None, tag: str |
         .outerjoin(PostShare, PostShare.post_id == Post.id)
         .outerjoin(Bookmark, Bookmark.post_id == Post.id)
         .where(Post.status == "active")
-        .group_by(
-            Post.id,
-            Post.user_id,
-            Post.title,
-            Post.slug,
-            Post.content,
-            Post.cover_image,
-            Post.status,
-            Post.original_post_id,
-            Post.share_caption,
-            Post.requested_new_tags,
-            Post.created_at,
-        )
+        # SQL Server requires every selected Post column in GROUP BY; derive it from the model.
+        .group_by(*Post.__table__.columns)
     )
 
     if search:
