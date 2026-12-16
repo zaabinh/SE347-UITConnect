@@ -8,11 +8,11 @@ import Topbar from '@/features/navigation/Topbar';
 import AuthorCard from '@/components/post/AuthorCard';
 import PostDetail from '@/components/post/PostDetail';
 import RelatedPosts from '@/components/post/RelatedPosts';
-import { fetchCurrentUser } from '@/shared/api/axios';
+import { fetchCurrentUser } from '@/features/auth/api';
 import { getFeed, getPost, bookmarkPost, unbookmarkPost, likePost, unlikePost, getSimilarPosts, recordPostView } from '@/lib/forumApi';
 import { useI18n } from '@/shared/i18n';
-import { getUserProfile } from '@/lib/profileApi';
-import { useAuthGuard } from '@/lib/useAuthGuard';
+import { getUserProfile } from '@/features/users/api';
+import { useAuthGuard } from '@/features/auth/useAuthGuard';
 import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
 import { Post, UserProfile } from '@/lib/types';
 

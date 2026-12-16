@@ -5,7 +5,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { FormEvent, useMemo, useState } from 'react';
 import Button from '@/shared/ui/Button';
 import Input from '@/shared/ui/Input';
-import { api, fetchCurrentUser, saveAuthSession, saveStoredUser } from '@/shared/api/axios';
+import { fetchCurrentUser, login } from '@/features/auth/api';
+import { saveAuthSession, saveStoredUser } from '@/shared/api/axios';
 
 export default function LoginForm() {
   const router = useRouter();
@@ -26,10 +27,7 @@ export default function LoginForm() {
     setError('');
     setLoading(true);
     try {
-      const tokenResponse = await api.post('/auth/login', {
-        identifier: identifier.trim(),
-        password,
-      });
+      const tokenResponse = await login(identifier.trim(), password);
       saveAuthSession(tokenResponse.data);
       const currentUser = await fetchCurrentUser();
       saveStoredUser(currentUser);

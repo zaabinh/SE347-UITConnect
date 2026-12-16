@@ -14,7 +14,8 @@ import {
   FiTrendingUp,
   FiUsers
 } from 'react-icons/fi';
-import { getStoredUser, logout } from '@/shared/api/axios';
+import { getStoredUser } from '@/shared/api/axios';
+import { logout } from '@/features/auth/api';
 import { useI18n } from '@/shared/i18n';
 
 type SidebarProps = {

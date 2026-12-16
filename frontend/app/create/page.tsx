@@ -7,7 +7,7 @@ import Topbar from '@/features/navigation/Topbar';
 import PostEditor from '@/components/post/PostEditor';
 import { useToast } from '@/shared/ui/Toast';
 import { createPost } from '@/lib/forumApi';
-import { useAuthGuard } from '@/lib/useAuthGuard';
+import { useAuthGuard } from '@/features/auth/useAuthGuard';
 import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
 
 export default function CreatePostPage() {

@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import { startTransition, useEffect, useMemo, useState } from 'react';
 import Button from '@/shared/ui/Button';
 import Input from '@/shared/ui/Input';
-import { api, API_BASE_URL } from '@/shared/api/axios';
+import { register } from '@/features/auth/api';
+import { API_BASE_URL } from '@/shared/api/axios';
 import { useI18n } from '@/shared/i18n';
 
 export default function RegisterForm() {
@@ -47,7 +48,7 @@ export default function RegisterForm() {
     setLoading(true);
 
     try {
-      const response = await api.post('/auth/register', {
+      const response = await register({
         username: form.username,
         email: form.email,
         full_name: form.fullName,

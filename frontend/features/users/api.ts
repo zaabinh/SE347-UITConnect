@@ -1,6 +1,7 @@
 'use client';
 
-import { api, AuthUser, fetchCurrentUser, saveStoredUser } from '@/shared/api/axios';
+import { api, AuthUser, saveStoredUser } from '@/shared/api/axios';
+import { fetchCurrentUser } from '@/features/auth/api';
 
 export type CompleteProfilePayload = {
   username: string;

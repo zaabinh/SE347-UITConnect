@@ -47,10 +47,12 @@ function loader(mocks = {}) {
 
 const load = loader();
 const auth = load('shared/api/axios.ts');
+const authApi = load('features/auth/api.ts');
+const tags = load('features/tags/api.ts');
 const forum = load('lib/forumApi.ts');
-const profile = load('lib/profileApi.ts');
+const profile = load('features/users/api.ts');
 const notifications = load('features/notifications/api.ts');
-const admin = load('lib/adminApi.ts');
+const admin = load('features/admin/api.ts');
 const media = load('features/media/api.ts');
 const tokens = { access_token: 'access-old', refresh_token: 'refresh-token', token_type: 'bearer', expires_in: 3600 };
 const identity = { id: 'user-id', username: 'student', email: 'student@example.test', profile_completed: true };
@@ -114,7 +116,7 @@ test('forum clients send frozen paths, methods, bodies and preserve share IDs', 
     [() => forum.createComment(42, { content: 'Reply', parent_id: 3 }), 'post', '/posts/42/comments', { content: 'Reply', parent_id: 3 }],
     [() => forum.reportPost(42, { reason: 'spam' }), 'post', '/posts/42/reports', { reason: 'spam', details: null }],
     [() => forum.reportComment(42, 3, { reason: 'other', details: 'Explanation' }), 'post', '/posts/42/comments/3/reports', { reason: 'other', details: 'Explanation' }],
-    [() => forum.getTags(), 'get', '/tags'],
+    [() => tags.getTags(), 'get', '/tags'],
     [() => forum.getSimilarPosts(42), 'get', '/recommendations/posts/42/similar'],
     [() => forum.getCollaborativeRecommendations(), 'get', '/recommendations/collaborative'],
     [() => forum.getProfileBasedRecommendations(), 'get', '/recommendations/profile'],
@@ -159,7 +161,7 @@ test('memberships send desired state idempotently and accept empty 204 responses
   assert.equal(requests.at(-1).url, '/users/user-id/followers/me');
   assert.equal(await notifications.deleteReadNotification(7), undefined);
   assert.equal(await forum.deletePost(42), undefined);
-  await auth.logout();
+  await authApi.logout();
   assert.equal(requests.at(-1).url, '/auth/logout');
   assert.equal(localStorage.getItem('access_token'), null);
 });
@@ -207,6 +209,28 @@ test('profile, notification and moderation clients preserve omitted PATCH fields
   assert.deepEqual(body(), { status: 'resolved', action: 'hide_post', notes: 'spam' });
 });
 
+test('auth forms use the original anonymous POST resources and payloads', async () => {
+  reset();
+  const { username, email } = identity;
+  const password = 'fixture';
+  const registration = { username, email, full_name: 'Test Student', password };
+  for (const [call, resource, payload] of [
+    [() => authApi.login(username, password), 'login', { identifier: username, password }],
+    [() => authApi.register(registration), 'register', registration],
+    [() => authApi.requestPasswordReset(email), 'forgot-password', { email }],
+    [() => authApi.resetPassword('fixture', password), 'reset-password', { token: 'fixture', password }],
+    [() => authApi.verifyEmail('fixture'), 'verify-email', { token: 'fixture' }],
+    [() => authApi.resendVerification(email), 'resend-verification', { email }],
+  ]) {
+    await call();
+    const request = requests.at(-1);
+    assert.equal(request.method, 'post');
+    assert.equal(request.url, `/auth/${resource}`);
+    assert.deepEqual(body(), payload);
+    assert.equal(request.headers.get('Authorization'), undefined);
+  }
+});
+
 test('anonymous auth requests carry no bearer and never trigger token refresh', async () => {
   reset();
   for (const name of ['login', 'register', 'refresh', 'logout', 'forgot-password', 'reset-password', 'verify-email', 'resend-verification']) {
@@ -234,12 +258,12 @@ test('private 401 retries once with rotated tokens; failed refresh clears sessio
     if (config.headers.get('Authorization') === 'Bearer access-old') throw problem(config);
     return { data: identity };
   };
-  assert.deepEqual(await auth.fetchCurrentUser(), identity);
+  assert.deepEqual(await authApi.fetchCurrentUser(), identity);
   assert.deepEqual(requests.map((r) => r.url), ['/auth/me', '/auth/refresh', '/auth/me']);
   assert.equal(requests.at(-1).headers.get('Authorization'), 'Bearer access-new');
   reset();
   reply = (config) => { throw problem(config); };
-  await assert.rejects(auth.fetchCurrentUser());
+  await assert.rejects(authApi.fetchCurrentUser());
   assert.deepEqual(requests.map((r) => r.url), ['/auth/me', '/auth/refresh']);
   assert.equal(auth.getAccessToken(), null);
 });
@@ -304,10 +328,11 @@ function componentHarness(file, initialState, additionalMocks = {}) {
     'next/link': { __esModule: true, default: () => null },
     'next/navigation': { useRouter: () => ({}), useParams: () => ({ id: '42' }) },
     '@/shared/api/axios': auth,
+    '@/features/auth/api': authApi,
     '@/lib/forumApi': forum,
-    '@/lib/profileApi': profile,
+    '@/features/users/api': profile,
     '@/shared/i18n': { useI18n: () => ({ t: (key) => key }) },
-    '@/lib/useAuthGuard': { useAuthGuard: () => ({ isCheckingAuth: false }) },
+    '@/features/auth/useAuthGuard': { useAuthGuard: () => ({ isCheckingAuth: false }) },
     '@/features/navigation/useResponsiveSidebar': { useResponsiveSidebar: () => ({}) },
     '@/shared/ui/Toast': { useToast: () => ({ pushToast() {} }) },
     ...additionalMocks,
@@ -380,7 +405,7 @@ test('follow button accepts unfollow 204 and passes intended state to parent', a
   reset();
   for (const isFollowing of [false, true]) {
     let changed;
-    const harness = componentHarness('components/profile/FollowButton.tsx', []);
+    const harness = componentHarness('features/users/FollowButton.tsx', []);
     const button = findProps(harness.render({ userId: 'author', isFollowing, onToggle: (value) => { changed = value; } }), (props) => props.onClick);
     await button.onClick();
     assert.equal(changed, !isFollowing);
@@ -430,7 +455,7 @@ test('production API consumers use frozen resources without legacy mock imports'
 });
 
 test('OAuth next target permits local paths and rejects external navigation', () => {
-  const { getLocalRedirectPath } = load('lib/authRedirect.ts');
+  const { getLocalRedirectPath } = load('features/auth/authRedirect.ts');
   for (const target of ['/feed', '/post/42?tab=comments#reply']) assert.equal(getLocalRedirectPath(target), target);
   for (const target of [null, '', '//evil.test', 'https://evil.test', 'javascript:alert(1)', '/\\evil.test', '\\evil.test', '/%2fevil.test', '/%5cevil.test', '/\nevil.test', '/%']) {
     assert.equal(getLocalRedirectPath(target), '/feed');

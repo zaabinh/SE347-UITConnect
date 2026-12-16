@@ -176,16 +176,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           onCloseMobile={closeMobileSidebar}
         />
       </Suspense>
-      
+
       <div className={`transition-all duration-200 ${isSidebarCollapsed ? 'md:ml-16' : 'md:ml-60'}`}>
-        <Topbar 
+        <Topbar
           isSidebarCollapsed={isSidebarCollapsed}
           onOpenMobileSidebar={toggleMobileSidebar}
           userEmail={userEmail}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
         />
-        
+
         <main className="p-8 space-y-8">
           <div className="space-y-8">{children}</div>
         </main>
@@ -193,5 +193,3 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     </div>
   );
 }
-
-

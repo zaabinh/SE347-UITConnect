@@ -5,7 +5,7 @@ import Sidebar from '@/features/navigation/Sidebar';
 import Topbar from '@/features/navigation/Topbar';
 import PostList from '@/components/post/PostList';
 import { useI18n } from '@/shared/i18n';
-import { useAuthGuard } from '@/lib/useAuthGuard';
+import { useAuthGuard } from '@/features/auth/useAuthGuard';
 import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
 import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
 import { Suspense, useCallback, useState } from 'react';

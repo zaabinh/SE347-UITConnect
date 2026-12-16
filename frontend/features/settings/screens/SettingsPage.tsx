@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Sidebar from '@/features/navigation/Sidebar';
 import Topbar from '@/features/navigation/Topbar';
-import { useAuthGuard } from '@/lib/useAuthGuard';
+import { useAuthGuard } from '@/features/auth/useAuthGuard';
 import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
 
 export default function SettingsPage() {

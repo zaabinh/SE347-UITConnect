@@ -7,10 +7,10 @@ import Topbar from '@/features/navigation/Topbar';
 import PostEditor from '@/components/post/PostEditor';
 import Modal from '@/shared/ui/Modal';
 import { useToast } from '@/shared/ui/Toast';
-import { fetchCurrentUser } from '@/shared/api/axios';
+import { fetchCurrentUser } from '@/features/auth/api';
 import { deletePost, getPost, updatePost } from '@/lib/forumApi';
 import { EditorPostDraft } from '@/lib/types';
-import { useAuthGuard } from '@/lib/useAuthGuard';
+import { useAuthGuard } from '@/features/auth/useAuthGuard';
 import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
 
 export default function EditPostPage() {

@@ -149,12 +149,6 @@ export function clearAuthSession() {
   localStorage.removeItem(USER_KEY);
 }
 
-export async function fetchCurrentUser() {
-  const response = await api.get<AuthUser>('/auth/me');
-  saveStoredUser(response.data);
-  return response.data;
-}
-
 export async function refreshAccessToken(): Promise<string | null> {
   const refreshToken = getRefreshToken();
   if (!refreshToken) {
@@ -226,16 +220,3 @@ api.interceptors.response.use(
     return Promise.reject(error);
   }
 );
-
-export async function logout() {
-  const refreshToken = getRefreshToken();
-  if (refreshToken) {
-    try {
-      await api.post('/auth/logout', { refresh_token: refreshToken });
-    } catch {
-      // The client must still remove local tokens if the server session is already gone.
-    }
-  }
-
-  clearAuthSession();
-}

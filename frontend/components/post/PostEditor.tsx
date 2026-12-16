@@ -7,7 +7,7 @@ import Input from '@/shared/ui/Input';
 import Tag from '@/shared/ui/Tag';
 import { getErrorDetail, getStoredUser } from '@/shared/api/axios';
 import { uploadImage } from '@/features/media/api';
-import { getTags } from '@/lib/forumApi';
+import { getTags } from '@/features/tags/api';
 import { EditorPostDraft } from '@/lib/types';
 
 

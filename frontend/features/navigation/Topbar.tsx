@@ -5,7 +5,8 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { FiCommand, FiGrid, FiMenu, FiSearch } from 'react-icons/fi';
 import Avatar from '@/shared/ui/Avatar';
-import { getStoredUser, logout } from '@/shared/api/axios';
+import { getStoredUser } from '@/shared/api/axios';
+import { logout } from '@/features/auth/api';
 import { useI18n } from '@/shared/i18n';
 import NotificationMenu from '@/features/notifications/NotificationMenu';
 

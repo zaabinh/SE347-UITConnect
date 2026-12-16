@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Avatar from '@/shared/ui/Avatar';
-import FollowButton from '@/components/profile/FollowButton';
+import FollowButton from '@/features/users/FollowButton';
 import { UserProfile } from '@/lib/types';
 import { useI18n } from '@/shared/i18n';
 import { useToast } from '@/shared/ui/Toast';

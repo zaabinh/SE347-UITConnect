@@ -7,7 +7,7 @@ import Topbar from '@/features/navigation/Topbar';
 import Button from '@/shared/ui/Button';
 import { useToast } from '@/shared/ui/Toast';
 import { getPost, sharePostWithEdit } from '@/lib/forumApi';
-import { useAuthGuard } from '@/lib/useAuthGuard';
+import { useAuthGuard } from '@/features/auth/useAuthGuard';
 import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
 
 export default function SharePostPage() {

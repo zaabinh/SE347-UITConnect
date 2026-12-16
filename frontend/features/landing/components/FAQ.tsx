@@ -39,7 +39,7 @@ export default function FAQ() {
             Everything you need to know before joining the future of student collaboration
           </p>
         </div>
-        
+
         <div className="space-y-4">
           {faqs.map((faq, index) => (
             <div

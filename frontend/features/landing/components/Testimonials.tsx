@@ -52,10 +52,10 @@ export default function Testimonials() {
               </div>
               <div className="flex items-center justify-center gap-3">
                 <div className="h-12 w-12 overflow-hidden rounded-2xl bg-gradient-to-br from-blue-100 to-purple-100">
-                  <Image 
-                    src={testimonial.avatar} 
-                    alt={testimonial.name} 
-                    width={48} 
+                  <Image
+                    src={testimonial.avatar}
+                    alt={testimonial.name}
+                    width={48}
                     height={48}
                     className="h-full w-full object-cover"
                   />

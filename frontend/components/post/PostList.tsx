@@ -12,9 +12,10 @@ import Button from '@/shared/ui/Button';
 import Skeleton from '@/shared/ui/Skeleton';
 import { useToast } from '@/shared/ui/Toast';
 import { getStoredUser } from '@/shared/api/axios';
-import { createPost, getFeed, getTags as getAllTags } from '@/lib/forumApi';
+import { getTags as getAllTags } from '@/features/tags/api';
+import { createPost, getFeed } from '@/lib/forumApi';
 import { useI18n } from '@/shared/i18n';
-import { getMyProfile } from '@/lib/profileApi';
+import { getMyProfile } from '@/features/users/api';
 import { FeedMode, SortOption, Post, UserProfile } from '@/lib/types';
 
 type PostListProps = {

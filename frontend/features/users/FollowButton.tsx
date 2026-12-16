@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Button from '@/shared/ui/Button';
-import { followUser, unfollowUser } from '@/lib/profileApi';
+import { followUser, unfollowUser } from '@/features/users/api';
 
 type FollowButtonProps = {
   userId?: string;

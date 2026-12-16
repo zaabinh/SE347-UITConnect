@@ -249,11 +249,6 @@ export async function reportComment(postId: number, commentId: number, payload: 
   return response.data;
 }
 
-export async function getTags() {
-  const response = await api.get<Array<{ id: number; name: string; slug: string }>>('/tags');
-  return response.data;
-}
-
 export async function getSimilarPosts(postId: number, params?: {
   limit?: number;
   min_similarity?: number;

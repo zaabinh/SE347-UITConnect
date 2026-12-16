@@ -5,13 +5,13 @@ import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import Sidebar from '@/features/navigation/Sidebar';
 import Topbar from '@/features/navigation/Topbar';
-import ProfileHeader from '@/components/profile/ProfileHeader';
-import ProfileTabs, { ProfileTab } from '@/components/profile/ProfileTabs';
+import ProfileHeader from '@/features/users/components/ProfileHeader';
+import ProfileTabs, { ProfileTab } from '@/features/users/components/ProfileTabs';
 import { useToast } from '@/shared/ui/Toast';
 import { getStoredUser } from '@/shared/api/axios';
 import { useI18n } from '@/shared/i18n';
-import { getMyProfile, getUserBookmarks, getUserComments, getUserPosts, getUserProfile, ProfileComment, ProfilePost, ProfileSummary } from '@/lib/profileApi';
-import { useAuthGuard } from '@/lib/useAuthGuard';
+import { getMyProfile, getUserBookmarks, getUserComments, getUserPosts, getUserProfile, ProfileComment, ProfilePost, ProfileSummary } from '@/features/users/api';
+import { useAuthGuard } from '@/features/auth/useAuthGuard';
 import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
 
 type ProfileHeaderData = ProfileSummary & {
@@ -296,10 +296,3 @@ export default function Profile() {
     </main>
   );
 }
-
-
-
-
-
-
-
