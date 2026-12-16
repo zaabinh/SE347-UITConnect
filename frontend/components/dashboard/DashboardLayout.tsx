@@ -152,9 +152,9 @@
 // * If possible, generate React + Tailwind components
 'use client';
 
-import Sidebar from '../layout/Sidebar';
-import Topbar from '../layout/Topbar';
-import { useResponsiveSidebar } from '@/lib/useResponsiveSidebar';
+import Sidebar from '@/features/navigation/Sidebar';
+import Topbar from '@/features/navigation/Topbar';
+import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
 import { Suspense, useState } from 'react';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {

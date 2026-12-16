@@ -1,12 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import Avatar from '@/components/ui/Avatar';
+import Avatar from '@/shared/ui/Avatar';
 import ReportDialog from '@/components/report/ReportDialog';
-import { formatRelativeTime } from '@/lib/dateTime';
+import { formatRelativeTime } from '@/shared/dateTime';
 import { reportComment } from '@/lib/forumApi';
 import { CommentNode, UserProfile } from '@/lib/types';
-import { useToast } from '@/components/ui/Toast';
+import { useToast } from '@/shared/ui/Toast';
 
 type CommentItemProps = {
   comment: CommentNode;

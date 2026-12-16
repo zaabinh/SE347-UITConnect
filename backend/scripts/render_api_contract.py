@@ -42,7 +42,7 @@ def frontend_import_graph(root=ROOT):
     call sites in frontend_api_inventory.json distinguish live calls from unused helpers.
     """
     sources = {}
-    for directory in ('app', 'components', 'lib'):
+    for directory in ('app', 'components', 'lib', 'features', 'shared'):
         for path in (root / 'frontend' / directory).rglob('*'):
             if path.suffix in ('.ts', '.tsx'):
                 text = path.read_text(encoding='utf-8')
@@ -245,13 +245,13 @@ Sau khi có baseline, thay đổi API chính thức đi qua PR với lý do, con
 
 def render_deployment_checklist():
     checks = [
-        ('A — Local origin/base path', INFRA_FRONTEND_OWNERS, 'Pending', 'frontend/lib/axios.ts; docker-compose.yml', 'NEXT_PUBLIC_API_URL là origin http://localhost:8000, client ghép /api/v1. Cần chạy local browser thật; production build bake biến NEXT_PUBLIC vào bundle.'),
+        ('A — Local origin/base path', INFRA_FRONTEND_OWNERS, 'Pending', 'frontend/shared/api/axios.ts; docker-compose.yml', 'NEXT_PUBLIC_API_URL là origin http://localhost:8000, client ghép /api/v1. Cần chạy local browser thật; production build bake biến NEXT_PUBLIC vào bundle.'),
         ('A — Staging origin', INFRA_FRONTEND_OWNERS, 'Pending', 'Chưa có staging URL/runtime evidence trong lượt này', 'Xác nhận origin, frontend build environment và backend PUBLIC_API_URL/FRONTEND_URL tại staging.'),
-        ('A — Production origin', INFRA_FRONTEND_OWNERS, 'Pending', 'render.yaml: envVars sync:false; frontend/lib/axios.ts', 'Đối chiếu deployed frontend build với backend origin thực tế; không dùng URL localhost hoặc ghép /api/v1 hai lần.'),
+        ('A — Production origin', INFRA_FRONTEND_OWNERS, 'Pending', 'render.yaml: envVars sync:false; frontend/shared/api/axios.ts', 'Đối chiếu deployed frontend build với backend origin thực tế; không dùng URL localhost hoặc ghép /api/v1 hai lần.'),
         ('A — CORS theo environment', 'Bình', 'Pending', 'app/core/config.py; app/factory.py; render.yaml', 'Kiểm tra OPTIONS và request thật từ local/staging/production origin; expose X-Request-ID/Location. Không coi config tồn tại là đã verify live.'),
         ('A — HTTPS/reverse proxy', 'Bình', 'Pending', 'render.yaml; app/core/config.py', 'Xác nhận HTTPS public, header proxy, Location/upload URL và không mixed content trên môi trường thật.'),
         ('B — Register/login', AUTH_FRONTEND_OWNERS, 'Pending', 'auth router; LoginForm/RegisterForm; frontend/tests/api-v1.test.cjs', 'Chạy account thử, kiểm tra profile-completion redirect, lỗi duplicate/password/banned và không lộ secret.'),
-        ('B — Access/refresh/logout', AUTH_FRONTEND_OWNERS, 'Pending', 'frontend/lib/axios.ts; auth application', 'Kiểm tra hết hạn access, refresh retry một lần, session hết hạn, logout xóa storage; account admin thử riêng.'),
+        ('B — Access/refresh/logout', AUTH_FRONTEND_OWNERS, 'Pending', 'frontend/shared/api/axios.ts; auth application', 'Kiểm tra hết hạn access, refresh retry một lần, session hết hạn, logout xóa storage; account admin thử riêng.'),
         ('B — Session restore/errors/redirects', AUTH_FRONTEND_OWNERS, 'Pending', 'frontend/lib/useAuthGuard.ts; app/complete-profile/page.tsx', 'Reload protected page, user chưa hoàn thành profile, 401/403 ProblemDetails, frontend redirect và profile-completion v1.'),
         ('B — Google OAuth/callback v1', 'Thiện', 'N/A', 'Auth routes còn đăng ký; RegisterForm nút Google đang comment', 'N/A — Future Phase / Deferred. Không triển khai hoặc thêm callback; chỉ ghi actual legacy implementation ở mục 4; không chặn release vì chưa tích hợp Google.'),
         ('C — Xác định frontend đã deploy', INFRA_FRONTEND_OWNERS, 'Pending', 'Mục 17 legacy mapping; chưa có previous deployed frontend artifact', 'API v1 không giữ alias legacy. Nếu frontend production còn gọi route cũ, rollout backend trước sẽ breaking: cần kế hoạch cutover có kiểm soát cùng đợt release, không giả định tương thích.'),

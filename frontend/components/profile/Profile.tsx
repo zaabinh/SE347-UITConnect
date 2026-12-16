@@ -3,16 +3,16 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import Sidebar from '@/components/layout/Sidebar';
-import Topbar from '@/components/layout/Topbar';
+import Sidebar from '@/features/navigation/Sidebar';
+import Topbar from '@/features/navigation/Topbar';
 import ProfileHeader from '@/components/profile/ProfileHeader';
 import ProfileTabs, { ProfileTab } from '@/components/profile/ProfileTabs';
-import { useToast } from '@/components/ui/Toast';
-import { getStoredUser } from '@/lib/axios';
-import { useI18n } from '@/lib/i18n';
+import { useToast } from '@/shared/ui/Toast';
+import { getStoredUser } from '@/shared/api/axios';
+import { useI18n } from '@/shared/i18n';
 import { getMyProfile, getUserBookmarks, getUserComments, getUserPosts, getUserProfile, ProfileComment, ProfilePost, ProfileSummary } from '@/lib/profileApi';
 import { useAuthGuard } from '@/lib/useAuthGuard';
-import { useResponsiveSidebar } from '@/lib/useResponsiveSidebar';
+import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
 
 type ProfileHeaderData = ProfileSummary & {
   id?: string;

@@ -3,10 +3,10 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { startTransition, useEffect, useMemo, useState } from 'react';
-import Button from '@/components/ui/Button';
-import Input from '@/components/ui/Input';
-import { api, API_BASE_URL } from '@/lib/axios';
-import { useI18n } from '@/lib/i18n';
+import Button from '@/shared/ui/Button';
+import Input from '@/shared/ui/Input';
+import { api, API_BASE_URL } from '@/shared/api/axios';
+import { useI18n } from '@/shared/i18n';
 
 export default function RegisterForm() {
   const router = useRouter();

@@ -1,7 +1,7 @@
 'use client';
 
-import Tag from '@/components/ui/Tag';
-import { useI18n } from '@/lib/i18n';
+import Tag from '@/shared/ui/Tag';
+import { useI18n } from '@/shared/i18n';
 
 type FeedFilterProps = {
   tags: string[];

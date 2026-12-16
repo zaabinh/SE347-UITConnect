@@ -2,13 +2,13 @@
 
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import Sidebar from '@/components/layout/Sidebar';
-import Topbar from '@/components/layout/Topbar';
-import Button from '@/components/ui/Button';
-import { useToast } from '@/components/ui/Toast';
+import Sidebar from '@/features/navigation/Sidebar';
+import Topbar from '@/features/navigation/Topbar';
+import Button from '@/shared/ui/Button';
+import { useToast } from '@/shared/ui/Toast';
 import { getPost, sharePostWithEdit } from '@/lib/forumApi';
 import { useAuthGuard } from '@/lib/useAuthGuard';
-import { useResponsiveSidebar } from '@/lib/useResponsiveSidebar';
+import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
 
 export default function SharePostPage() {
   const params = useParams<{ id: string }>();

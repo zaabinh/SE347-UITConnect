@@ -3,9 +3,9 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { FormEvent, useMemo, useState } from 'react';
-import Button from '@/components/ui/Button';
-import Input from '@/components/ui/Input';
-import { api, fetchCurrentUser, saveAuthSession, saveStoredUser } from '@/lib/axios';
+import Button from '@/shared/ui/Button';
+import Input from '@/shared/ui/Input';
+import { api, fetchCurrentUser, saveAuthSession, saveStoredUser } from '@/shared/api/axios';
 
 export default function LoginForm() {
   const router = useRouter();

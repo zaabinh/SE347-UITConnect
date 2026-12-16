@@ -1,8 +1,8 @@
 'use client';
 
 import { useMemo } from 'react';
-import Dropdown from '@/components/ui/Dropdown';
-import { useI18n } from '@/lib/i18n';
+import Dropdown from '@/shared/ui/Dropdown';
+import { useI18n } from '@/shared/i18n';
 import { SortOption } from '@/lib/types';
 
 type FeedSortProps = {

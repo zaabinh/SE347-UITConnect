@@ -9,7 +9,7 @@ import { FiFlag, FiShare2 } from 'react-icons/fi';
 import ReportDialog from '@/components/report/ReportDialog';
 import { reportPost } from '@/lib/forumApi';
 import { Post } from '@/lib/types';
-import { useToast } from '@/components/ui/Toast';
+import { useToast } from '@/shared/ui/Toast';
 import { useState } from 'react';
 
 type PostActionsProps = {

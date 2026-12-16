@@ -2,16 +2,16 @@
 
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import Sidebar from '@/components/layout/Sidebar';
-import Topbar from '@/components/layout/Topbar';
+import Sidebar from '@/features/navigation/Sidebar';
+import Topbar from '@/features/navigation/Topbar';
 import PostEditor from '@/components/post/PostEditor';
-import Modal from '@/components/ui/Modal';
-import { useToast } from '@/components/ui/Toast';
-import { fetchCurrentUser } from '@/lib/axios';
+import Modal from '@/shared/ui/Modal';
+import { useToast } from '@/shared/ui/Toast';
+import { fetchCurrentUser } from '@/shared/api/axios';
 import { deletePost, getPost, updatePost } from '@/lib/forumApi';
 import { EditorPostDraft } from '@/lib/types';
 import { useAuthGuard } from '@/lib/useAuthGuard';
-import { useResponsiveSidebar } from '@/lib/useResponsiveSidebar';
+import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
 
 export default function EditPostPage() {
   const params = useParams<{ id: string }>();

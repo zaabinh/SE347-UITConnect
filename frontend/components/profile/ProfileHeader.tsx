@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { FiBookOpen, FiCalendar, FiEdit3, FiMapPin, FiTarget, FiZap } from 'react-icons/fi';
-import Avatar from '@/components/ui/Avatar';
-import Button from '@/components/ui/Button';
+import Avatar from '@/shared/ui/Avatar';
+import Button from '@/shared/ui/Button';
 import FollowButton from '@/components/profile/FollowButton';
 import { ProfileSummary } from '@/lib/profileApi';
 

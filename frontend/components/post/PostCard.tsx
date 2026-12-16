@@ -5,8 +5,8 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { FiEye, FiTrendingUp } from 'react-icons/fi';
 import { PurePostActions } from '@/components/post/PostActions';
-import Tag from '@/components/ui/Tag';
-import { formatRelativeTime } from '@/lib/dateTime';
+import Tag from '@/shared/ui/Tag';
+import { formatRelativeTime } from '@/shared/dateTime';
 import { Post, UserProfile } from '@/lib/types';
 
 type PostCardProps = {

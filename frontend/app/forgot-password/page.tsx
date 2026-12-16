@@ -2,9 +2,9 @@
 export const dynamic = 'force-dynamic';
 
 import { useState } from 'react';
-import Button from '@/components/ui/Button';
-import Input from '@/components/ui/Input';
-import { api } from '@/lib/axios';
+import Button from '@/shared/ui/Button';
+import Input from '@/shared/ui/Input';
+import { api } from '@/shared/api/axios';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');

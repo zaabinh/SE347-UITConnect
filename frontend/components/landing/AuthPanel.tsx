@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import { useState } from 'react';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@/shared/i18n';
 
 const LoginForm = dynamic(() => import('@/components/auth/LoginForm'), {
   loading: () => <div className="min-h-[420px] animate-pulse rounded-[24px] bg-slate-100/80" />,

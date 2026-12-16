@@ -2,13 +2,13 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import Sidebar from '@/components/layout/Sidebar';
-import Topbar from '@/components/layout/Topbar';
+import Sidebar from '@/features/navigation/Sidebar';
+import Topbar from '@/features/navigation/Topbar';
 import PostEditor from '@/components/post/PostEditor';
-import { useToast } from '@/components/ui/Toast';
+import { useToast } from '@/shared/ui/Toast';
 import { createPost } from '@/lib/forumApi';
 import { useAuthGuard } from '@/lib/useAuthGuard';
-import { useResponsiveSidebar } from '@/lib/useResponsiveSidebar';
+import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
 
 export default function CreatePostPage() {
   const router = useRouter();

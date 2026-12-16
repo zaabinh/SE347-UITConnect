@@ -2,8 +2,8 @@
 
 import { useRef, useState } from 'react';
 import { FiUpload, FiX, FiCamera } from 'react-icons/fi';
-import { getErrorDetail } from '@/lib/axios';
-import { uploadImage } from '@/lib/mediaApi';
+import { getErrorDetail } from '@/shared/api/axios';
+import { uploadImage } from '@/features/media/api';
 
 interface AvatarPickerProps {
   value: string;

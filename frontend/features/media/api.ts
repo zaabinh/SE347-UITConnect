@@ -1,6 +1,6 @@
 'use client';
 
-import { api } from '@/lib/axios';
+import { api } from '@/shared/api/axios';
 
 export async function uploadImage(file: File) {
   if (file.size > 5 * 1024 * 1024) throw new Error('Image must be 5 MiB or smaller.');

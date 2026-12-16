@@ -1,7 +1,7 @@
 'use client';
 
-import { LanguageProvider } from '@/lib/i18n';
-import { ToastProvider } from '@/components/ui/Toast';
+import { LanguageProvider } from '@/shared/i18n';
+import { ToastProvider } from '@/shared/ui/Toast';
 
 export default function Providers({ children }: { children: React.ReactNode }) {
   return (

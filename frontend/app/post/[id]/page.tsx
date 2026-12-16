@@ -3,17 +3,17 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Sidebar from '@/components/layout/Sidebar';
-import Topbar from '@/components/layout/Topbar';
+import Sidebar from '@/features/navigation/Sidebar';
+import Topbar from '@/features/navigation/Topbar';
 import AuthorCard from '@/components/post/AuthorCard';
 import PostDetail from '@/components/post/PostDetail';
 import RelatedPosts from '@/components/post/RelatedPosts';
-import { fetchCurrentUser } from '@/lib/axios';
+import { fetchCurrentUser } from '@/shared/api/axios';
 import { getFeed, getPost, bookmarkPost, unbookmarkPost, likePost, unlikePost, getSimilarPosts, recordPostView } from '@/lib/forumApi';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@/shared/i18n';
 import { getUserProfile } from '@/lib/profileApi';
 import { useAuthGuard } from '@/lib/useAuthGuard';
-import { useResponsiveSidebar } from '@/lib/useResponsiveSidebar';
+import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
 import { Post, UserProfile } from '@/lib/types';
 
 const FALLBACK_AVATAR = '/images/uit.png';

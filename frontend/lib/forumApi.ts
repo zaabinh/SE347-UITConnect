@@ -1,6 +1,6 @@
 'use client';
 
-import { api } from '@/lib/axios';
+import { api } from '@/shared/api/axios';
 
 export type ApiAuthor = {
   id: string;

@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic';
 
 import { Suspense, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { saveAuthSession, saveStoredUser } from '@/lib/axios';
+import { saveAuthSession, saveStoredUser } from '@/shared/api/axios';
 import { getLocalRedirectPath } from '@/lib/authRedirect';
 
 function AuthCallbackContent() {

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import CommentItem from '@/components/post/CommentItem';
-import { useToast } from '@/components/ui/Toast';
+import { useToast } from '@/shared/ui/Toast';
 import { ApiComment, createComment, getComments } from '@/lib/forumApi';
 import { CommentNode, UserProfile } from '@/lib/types';
 

@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import AuthPanel from '@/components/landing/AuthPanel';
 import LandingCollage from '@/components/landing/LandingCollage';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@/shared/i18n';
 
 export default function LandingPage() {
   const { t } = useI18n();

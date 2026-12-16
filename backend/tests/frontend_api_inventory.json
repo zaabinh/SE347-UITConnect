@@ -349,17 +349,17 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/axios.ts",
+          "file": "frontend/shared/api/axios.ts",
           "symbol": "logout"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/layout/Sidebar.tsx",
+          "file": "frontend/features/navigation/Sidebar.tsx",
           "symbol": "logout"
         },
         {
-          "file": "frontend/components/layout/Topbar.tsx",
+          "file": "frontend/features/navigation/Topbar.tsx",
           "symbol": "logout"
         }
       ],
@@ -377,7 +377,7 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/axios.ts",
+          "file": "frontend/shared/api/axios.ts",
           "symbol": "fetchCurrentUser"
         }
       ],
@@ -421,13 +421,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/axios.ts",
+          "file": "frontend/shared/api/axios.ts",
           "symbol": "refreshAccessToken"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/lib/axios.ts",
+          "file": "frontend/shared/api/axios.ts",
           "symbol": "refreshAccessToken"
         }
       ],
@@ -568,7 +568,7 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/mediaApi.ts",
+          "file": "frontend/features/media/api.ts",
           "symbol": "uploadImage"
         }
       ],
@@ -578,7 +578,7 @@
           "symbol": "uploadImage"
         },
         {
-          "file": "frontend/components/ui/AvatarPicker.tsx",
+          "file": "frontend/features/media/AvatarPicker.tsx",
           "symbol": "uploadImage"
         },
         {
@@ -604,13 +604,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/profileApi.ts",
+          "file": "frontend/features/notifications/api.ts",
           "symbol": "getMyNotifications"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/layout/Topbar.tsx",
+          "file": "frontend/features/notifications/NotificationMenu.tsx",
           "symbol": "getMyNotifications"
         }
       ],
@@ -628,13 +628,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/profileApi.ts",
+          "file": "frontend/features/notifications/api.ts",
           "symbol": "deleteReadNotification"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/layout/Topbar.tsx",
+          "file": "frontend/features/notifications/NotificationMenu.tsx",
           "symbol": "deleteReadNotification"
         }
       ],
@@ -652,13 +652,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/profileApi.ts",
+          "file": "frontend/features/notifications/api.ts",
           "symbol": "markNotificationRead"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/layout/Topbar.tsx",
+          "file": "frontend/features/notifications/NotificationMenu.tsx",
           "symbol": "markNotificationRead"
         }
       ],

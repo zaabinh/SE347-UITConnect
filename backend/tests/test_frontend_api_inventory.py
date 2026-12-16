@@ -19,7 +19,7 @@ def schema():
 
 @pytest.fixture
 def inventory_root(tmp_path):
-    for directory in ('app', 'components', 'lib'):
+    for directory in ('app', 'components', 'lib', 'features', 'shared'):
         shutil.copytree(ROOT / 'frontend' / directory, tmp_path / 'frontend' / directory)
     target = tmp_path / 'backend/tests/frontend_api_inventory.json'
     target.parent.mkdir(parents=True)

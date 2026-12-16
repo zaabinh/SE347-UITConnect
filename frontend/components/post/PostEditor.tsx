@@ -2,11 +2,11 @@
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
-import Button from '@/components/ui/Button';
-import Input from '@/components/ui/Input';
-import Tag from '@/components/ui/Tag';
-import { getErrorDetail, getStoredUser } from '@/lib/axios';
-import { uploadImage } from '@/lib/mediaApi';
+import Button from '@/shared/ui/Button';
+import Input from '@/shared/ui/Input';
+import Tag from '@/shared/ui/Tag';
+import { getErrorDetail, getStoredUser } from '@/shared/api/axios';
+import { uploadImage } from '@/features/media/api';
 import { getTags } from '@/lib/forumApi';
 import { EditorPostDraft } from '@/lib/types';
 

@@ -1,6 +1,6 @@
 'use client';
 
-import Tabs from '@/components/ui/Tabs';
+import Tabs from '@/shared/ui/Tabs';
 
 export type ProfileTab = 'posts' | 'about' | 'activity' | 'bookmarks';
 

@@ -1,8 +1,8 @@
 'use client';
 
 import { useMemo } from 'react';
-import Tabs from '@/components/ui/Tabs';
-import { useI18n } from '@/lib/i18n';
+import Tabs from '@/shared/ui/Tabs';
+import { useI18n } from '@/shared/i18n';
 import { FeedMode } from '@/lib/types';
 
 type FeedTabsProps = {

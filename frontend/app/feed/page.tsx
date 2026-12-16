@@ -1,13 +1,13 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
-import Sidebar from '@/components/layout/Sidebar';
-import Topbar from '@/components/layout/Topbar';
+import Sidebar from '@/features/navigation/Sidebar';
+import Topbar from '@/features/navigation/Topbar';
 import PostList from '@/components/post/PostList';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@/shared/i18n';
 import { useAuthGuard } from '@/lib/useAuthGuard';
-import { useDebouncedValue } from '@/lib/useDebouncedValue';
-import { useResponsiveSidebar } from '@/lib/useResponsiveSidebar';
+import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
+import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
 import { Suspense, useCallback, useState } from 'react';
 
 export default function FeedPage() {

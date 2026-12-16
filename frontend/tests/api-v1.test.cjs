@@ -32,7 +32,7 @@ function loader(mocks = {}) {
     const nativeRequire = Module.createRequire(file);
     function requireSource(name) {
       if (name in mocks) return mocks[name];
-      if (mocks.__components && name.startsWith('@/components/')) return { __esModule: true, default: () => null };
+      if (mocks.__components && (name.startsWith('@/components/') || name.startsWith('@/shared/ui/') || name.startsWith('@/features/navigation/'))) return { __esModule: true, default: () => null };
       if (name.startsWith('@/')) {
         const target = path.resolve(root, name.slice(2));
         return load(fs.existsSync(`${target}.ts`) ? `${target}.ts` : `${target}.tsx`);
@@ -46,11 +46,12 @@ function loader(mocks = {}) {
 }
 
 const load = loader();
-const auth = load('lib/axios.ts');
+const auth = load('shared/api/axios.ts');
 const forum = load('lib/forumApi.ts');
 const profile = load('lib/profileApi.ts');
+const notifications = load('features/notifications/api.ts');
 const admin = load('lib/adminApi.ts');
-const media = load('lib/mediaApi.ts');
+const media = load('features/media/api.ts');
 const tokens = { access_token: 'access-old', refresh_token: 'refresh-token', token_type: 'bearer', expires_in: 3600 };
 const identity = { id: 'user-id', username: 'student', email: 'student@example.test', profile_completed: true };
 const requests = [];
@@ -156,7 +157,7 @@ test('memberships send desired state idempotently and accept empty 204 responses
   assert.equal(await profile.unfollowUser('user-id'), undefined);
   assert.equal(requests.at(-1).method, 'delete');
   assert.equal(requests.at(-1).url, '/users/user-id/followers/me');
-  assert.equal(await profile.deleteReadNotification(7), undefined);
+  assert.equal(await notifications.deleteReadNotification(7), undefined);
   assert.equal(await forum.deletePost(42), undefined);
   await auth.logout();
   assert.equal(requests.at(-1).url, '/auth/logout');
@@ -171,8 +172,8 @@ test('profile, notification and moderation clients preserve omitted PATCH fields
     [() => profile.getUserPosts('student'), 'get', '/users/by-username/student/posts'],
     [() => profile.getUserComments('student'), 'get', '/users/by-username/student/comments'],
     [() => profile.getUserBookmarks(), 'get', '/users/me/bookmarks'],
-    [() => profile.getMyNotifications(true), 'get', '/notifications'],
-    [() => profile.markNotificationRead(7), 'put', '/notifications/7/read'],
+    [() => notifications.getMyNotifications(true), 'get', '/notifications'],
+    [() => notifications.markNotificationRead(7), 'put', '/notifications/7/read'],
     [() => admin.getAdminOverview(), 'get', '/admin/analytics/overview'],
     [() => admin.getAdminUsers({}), 'get', '/admin/users'],
     [() => admin.getAdminReports({}), 'get', '/admin/reports'],
@@ -302,13 +303,13 @@ function componentHarness(file, initialState, additionalMocks = {}) {
     react: hooks,
     'next/link': { __esModule: true, default: () => null },
     'next/navigation': { useRouter: () => ({}), useParams: () => ({ id: '42' }) },
-    '@/lib/axios': auth,
+    '@/shared/api/axios': auth,
     '@/lib/forumApi': forum,
     '@/lib/profileApi': profile,
-    '@/lib/i18n': { useI18n: () => ({ t: (key) => key }) },
+    '@/shared/i18n': { useI18n: () => ({ t: (key) => key }) },
     '@/lib/useAuthGuard': { useAuthGuard: () => ({ isCheckingAuth: false }) },
-    '@/lib/useResponsiveSidebar': { useResponsiveSidebar: () => ({}) },
-    '@/components/ui/Toast': { useToast: () => ({ pushToast() {} }) },
+    '@/features/navigation/useResponsiveSidebar': { useResponsiveSidebar: () => ({}) },
+    '@/shared/ui/Toast': { useToast: () => ({ pushToast() {} }) },
     ...additionalMocks,
   })(file).default;
   return {
@@ -398,7 +399,7 @@ test('public author type contains exactly the frozen fields and permits null use
 
 test('production API consumers use frozen resources without legacy mock imports', () => {
   let checked = 0;
-  for (const folder of ['app', 'components', 'lib']) {
+  for (const folder of ['app', 'components', 'lib', 'features', 'shared']) {
     for (const file of fs.readdirSync(path.resolve(root, folder), { recursive: true })) {
       if (!/\.tsx?$/.test(file)) continue;
       const source = ts.createSourceFile(file, fs.readFileSync(path.resolve(root, folder, file), 'utf8'), ts.ScriptTarget.Latest, true);

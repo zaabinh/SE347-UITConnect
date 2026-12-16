@@ -2,9 +2,9 @@
 
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import Button from '@/components/ui/Button';
-import Input from '@/components/ui/Input';
-import { api } from '@/lib/axios';
+import Button from '@/shared/ui/Button';
+import Input from '@/shared/ui/Input';
+import { api } from '@/shared/api/axios';
 
 function VerifyEmailContent() {
   const router = useRouter();

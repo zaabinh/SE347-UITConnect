@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Avatar from '@/components/ui/Avatar';
+import Avatar from '@/shared/ui/Avatar';
 import FollowButton from '@/components/profile/FollowButton';
 import { UserProfile } from '@/lib/types';
-import { useI18n } from '@/lib/i18n';
-import { useToast } from '@/components/ui/Toast';
+import { useI18n } from '@/shared/i18n';
+import { useToast } from '@/shared/ui/Toast';
 
 type AuthorCardProps = {
   author: UserProfile;

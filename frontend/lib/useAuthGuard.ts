@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { clearAuthSession, fetchCurrentUser, getStoredUser } from '@/lib/axios';
+import { clearAuthSession, fetchCurrentUser, getStoredUser } from '@/shared/api/axios';
 
 function resolveProtectedDestination(currentPath: string, user: { status: string; is_verified: boolean; profile_completed: boolean; email: string }) {
   if (user.status === 'deleted') {

@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Button from '@/components/ui/Button';
-import Input from '@/components/ui/Input';
+import Button from '@/shared/ui/Button';
+import Input from '@/shared/ui/Input';
 import { getMyProfile, updateMyProfile } from '@/lib/profileApi';
 import { getTags } from '@/lib/forumApi';
-import { getErrorDetail } from '@/lib/axios';
-import { uploadImage } from '@/lib/mediaApi';
+import { getErrorDetail } from '@/shared/api/axios';
+import { uploadImage } from '@/features/media/api';
 
 const MAJORS = [
   'Computer Science',

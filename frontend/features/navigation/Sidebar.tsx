@@ -14,8 +14,8 @@ import {
   FiTrendingUp,
   FiUsers
 } from 'react-icons/fi';
-import { getStoredUser, logout } from '@/lib/axios';
-import { useI18n } from '@/lib/i18n';
+import { getStoredUser, logout } from '@/shared/api/axios';
+import { useI18n } from '@/shared/i18n';
 
 type SidebarProps = {
   isCollapsed: boolean;
