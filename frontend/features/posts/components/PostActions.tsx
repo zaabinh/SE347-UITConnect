@@ -6,9 +6,9 @@ import { BiUpvote } from 'react-icons/bi';
 import { BsBookmark, BsBookmarkFill } from 'react-icons/bs';
 import { FaRegComment } from 'react-icons/fa';
 import { FiFlag, FiShare2 } from 'react-icons/fi';
-import ReportDialog from '@/components/report/ReportDialog';
-import { reportPost } from '@/lib/forumApi';
-import { Post } from '@/lib/types';
+import ReportDialog from '@/features/posts/components/ReportDialog';
+import { reportPost } from '@/features/posts/api';
+import type { Post } from '@/features/posts/types';
 import { useToast } from '@/shared/ui/Toast';
 import { useState } from 'react';
 
@@ -149,4 +149,3 @@ export function PurePostActions(props: PostActionsProps) {
 }
 
 export default PurePostActions;
-

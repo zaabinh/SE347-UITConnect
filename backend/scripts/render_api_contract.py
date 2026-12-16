@@ -42,7 +42,7 @@ def frontend_import_graph(root=ROOT):
     call sites in frontend_api_inventory.json distinguish live calls from unused helpers.
     """
     sources = {}
-    for directory in ('app', 'components', 'lib', 'features', 'shared'):
+    for directory in ('app', 'features', 'shared'):
         for path in (root / 'frontend' / directory).rglob('*'):
             if path.suffix in ('.ts', '.tsx'):
                 text = path.read_text(encoding='utf-8')

@@ -1,6 +1,6 @@
 'use client';
 
-import RegisterForm from '@/features/auth/components/RegisterForm';
+import RegisterForm from '@/features/auth/RegisterForm';
 import { useI18n } from '@/shared/i18n';
 
 export default function RegisterPage() {

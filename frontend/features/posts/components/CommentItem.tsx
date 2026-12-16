@@ -2,10 +2,11 @@
 
 import { useState } from 'react';
 import Avatar from '@/shared/ui/Avatar';
-import ReportDialog from '@/components/report/ReportDialog';
+import ReportDialog from '@/features/posts/components/ReportDialog';
 import { formatRelativeTime } from '@/shared/dateTime';
-import { reportComment } from '@/lib/forumApi';
-import { CommentNode, UserProfile } from '@/lib/types';
+import { reportComment } from '@/features/posts/api';
+import type { CommentNode } from '@/features/posts/types';
+import type { UserProfile } from '@/features/users/types';
 import { useToast } from '@/shared/ui/Toast';
 
 type CommentItemProps = {

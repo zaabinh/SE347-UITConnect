@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import Tabs from '@/shared/ui/Tabs';
 import { useI18n } from '@/shared/i18n';
-import { FeedMode } from '@/lib/types';
+import type { FeedMode } from '@/features/feed/types';
 
 type FeedTabsProps = {
   value: FeedMode;

@@ -306,7 +306,7 @@
       "status": "Planned",
       "clients": [
         {
-          "file": "frontend/features/auth/components/RegisterForm.tsx",
+          "file": "frontend/features/auth/RegisterForm.tsx",
           "symbol": "googleLoginUrl"
         }
       ],
@@ -331,7 +331,7 @@
       ],
       "consumers": [
         {
-          "file": "frontend/features/auth/components/LoginForm.tsx",
+          "file": "frontend/features/auth/LoginForm.tsx",
           "symbol": "login"
         }
       ],
@@ -387,7 +387,7 @@
           "symbol": "fetchCurrentUser"
         },
         {
-          "file": "frontend/features/auth/components/LoginForm.tsx",
+          "file": "frontend/features/auth/LoginForm.tsx",
           "symbol": "fetchCurrentUser"
         },
         {
@@ -395,11 +395,11 @@
           "symbol": "fetchCurrentUser"
         },
         {
-          "file": "frontend/app/post/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
           "symbol": "fetchCurrentUser"
         },
         {
-          "file": "frontend/app/edit/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/EditPostPage.tsx",
           "symbol": "fetchCurrentUser"
         },
         {
@@ -451,7 +451,7 @@
       ],
       "consumers": [
         {
-          "file": "frontend/features/auth/components/RegisterForm.tsx",
+          "file": "frontend/features/auth/RegisterForm.tsx",
           "symbol": "register"
         }
       ],
@@ -541,17 +541,17 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/feed/api.ts",
           "symbol": "getFeed"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/post/PostList.tsx",
+          "file": "frontend/features/feed/components/PostList.tsx",
           "symbol": "getFeed"
         },
         {
-          "file": "frontend/app/post/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
           "symbol": "getFeed"
         }
       ],
@@ -574,7 +574,7 @@
       ],
       "consumers": [
         {
-          "file": "frontend/components/post/PostEditor.tsx",
+          "file": "frontend/features/posts/components/PostEditor.tsx",
           "symbol": "uploadImage"
         },
         {
@@ -676,17 +676,17 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "createPost"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/post/PostList.tsx",
+          "file": "frontend/features/feed/components/PostList.tsx",
           "symbol": "createPost"
         },
         {
-          "file": "frontend/app/create/page.tsx",
+          "file": "frontend/features/posts/screens/CreatePostPage.tsx",
           "symbol": "createPost"
         }
       ],
@@ -703,13 +703,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "deletePost"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/app/edit/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/EditPostPage.tsx",
           "symbol": "deletePost"
         }
       ],
@@ -726,21 +726,21 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "getPost"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/app/post/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
           "symbol": "getPost"
         },
         {
-          "file": "frontend/app/post/[id]/share/page.tsx",
+          "file": "frontend/features/posts/screens/SharePostPage.tsx",
           "symbol": "getPost"
         },
         {
-          "file": "frontend/app/edit/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/EditPostPage.tsx",
           "symbol": "getPost"
         }
       ],
@@ -757,13 +757,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "updatePost"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/app/edit/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/EditPostPage.tsx",
           "symbol": "updatePost"
         }
       ],
@@ -780,17 +780,17 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "unbookmarkPost"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/post/PostList.tsx",
+          "file": "frontend/features/feed/components/PostList.tsx",
           "symbol": "unbookmarkPost"
         },
         {
-          "file": "frontend/app/post/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
           "symbol": "unbookmarkPost"
         }
       ],
@@ -807,17 +807,17 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "bookmarkPost"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/post/PostList.tsx",
+          "file": "frontend/features/feed/components/PostList.tsx",
           "symbol": "bookmarkPost"
         },
         {
-          "file": "frontend/app/post/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
           "symbol": "bookmarkPost"
         }
       ],
@@ -834,13 +834,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "getComments"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/post/CommentSection.tsx",
+          "file": "frontend/features/posts/components/CommentSection.tsx",
           "symbol": "getComments"
         }
       ],
@@ -857,13 +857,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "createComment"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/post/CommentSection.tsx",
+          "file": "frontend/features/posts/components/CommentSection.tsx",
           "symbol": "createComment"
         }
       ],
@@ -880,13 +880,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "reportComment"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/post/CommentItem.tsx",
+          "file": "frontend/features/posts/components/CommentItem.tsx",
           "symbol": "reportComment"
         }
       ],
@@ -903,17 +903,17 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "unlikePost"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/post/PostList.tsx",
+          "file": "frontend/features/feed/components/PostList.tsx",
           "symbol": "unlikePost"
         },
         {
-          "file": "frontend/app/post/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
           "symbol": "unlikePost"
         }
       ],
@@ -930,17 +930,17 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "likePost"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/post/PostList.tsx",
+          "file": "frontend/features/feed/components/PostList.tsx",
           "symbol": "likePost"
         },
         {
-          "file": "frontend/app/post/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
           "symbol": "likePost"
         }
       ],
@@ -957,13 +957,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "reportPost"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/post/PostActions.tsx",
+          "file": "frontend/features/posts/components/PostActions.tsx",
           "symbol": "reportPost"
         }
       ],
@@ -980,17 +980,17 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "sharePostWithEdit"
         },
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "sharePost"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/app/post/[id]/share/page.tsx",
+          "file": "frontend/features/posts/screens/SharePostPage.tsx",
           "symbol": "sharePostWithEdit"
         }
       ],
@@ -1007,13 +1007,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "recordPostView"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/app/post/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
           "symbol": "recordPostView"
         }
       ],
@@ -1030,7 +1030,7 @@
       "status": "No Consumer",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/feed/api.ts",
           "symbol": "getCollaborativeRecommendations"
         }
       ],
@@ -1048,13 +1048,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/feed/api.ts",
           "symbol": "getSimilarPosts"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/app/post/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
           "symbol": "getSimilarPosts"
         }
       ],
@@ -1071,7 +1071,7 @@
       "status": "No Consumer",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/feed/api.ts",
           "symbol": "getProfileBasedRecommendations"
         }
       ],
@@ -1089,7 +1089,7 @@
       "status": "No Consumer",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/feed/api.ts",
           "symbol": "getProfileAnalysis"
         }
       ],
@@ -1107,7 +1107,7 @@
       "status": "No Consumer",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/feed/api.ts",
           "symbol": "getUserProfileSummary"
         }
       ],
@@ -1144,11 +1144,11 @@
       ],
       "consumers": [
         {
-          "file": "frontend/components/post/PostList.tsx",
+          "file": "frontend/features/feed/components/PostList.tsx",
           "symbol": "getAllTags"
         },
         {
-          "file": "frontend/components/post/PostEditor.tsx",
+          "file": "frontend/features/posts/components/PostEditor.tsx",
           "symbol": "getTags"
         },
         {
@@ -1256,7 +1256,7 @@
           "symbol": "getUserProfile"
         },
         {
-          "file": "frontend/app/post/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
           "symbol": "getUserProfile"
         }
       ],
@@ -1332,7 +1332,7 @@
           "symbol": "getMyProfile"
         },
         {
-          "file": "frontend/components/post/PostList.tsx",
+          "file": "frontend/features/feed/components/PostList.tsx",
           "symbol": "getMyProfile"
         },
         {

@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import Dropdown from '@/shared/ui/Dropdown';
 import { useI18n } from '@/shared/i18n';
-import { SortOption } from '@/lib/types';
+import type { SortOption } from '@/features/feed/types';
 
 type FeedSortProps = {
   value: SortOption;

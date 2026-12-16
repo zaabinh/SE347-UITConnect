@@ -5,11 +5,11 @@ import Image from 'next/image';
 import { useState } from 'react';
 import { useI18n } from '@/shared/i18n';
 
-const LoginForm = dynamic(() => import('@/features/auth/components/LoginForm'), {
+const LoginForm = dynamic(() => import('@/features/auth/LoginForm'), {
   loading: () => <div className="min-h-[420px] animate-pulse rounded-[24px] bg-slate-100/80" />,
 });
 
-const RegisterForm = dynamic(() => import('@/features/auth/components/RegisterForm'), {
+const RegisterForm = dynamic(() => import('@/features/auth/RegisterForm'), {
   loading: () => <div className="min-h-[420px] animate-pulse rounded-[24px] bg-slate-100/80" />,
 });
 

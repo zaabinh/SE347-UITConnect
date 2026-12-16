@@ -4,10 +4,11 @@ import { memo, useCallback } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { FiEye, FiTrendingUp } from 'react-icons/fi';
-import { PurePostActions } from '@/components/post/PostActions';
+import { PurePostActions } from '@/features/posts/components/PostActions';
 import Tag from '@/shared/ui/Tag';
 import { formatRelativeTime } from '@/shared/dateTime';
-import { Post, UserProfile } from '@/lib/types';
+import type { Post } from '@/features/posts/types';
+import type { UserProfile } from '@/features/users/types';
 
 type PostCardProps = {
   post: Post;

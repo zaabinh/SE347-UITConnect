@@ -8,7 +8,7 @@ import Tag from '@/shared/ui/Tag';
 import { getErrorDetail, getStoredUser } from '@/shared/api/axios';
 import { uploadImage } from '@/features/media/api';
 import { getTags } from '@/features/tags/api';
-import { EditorPostDraft } from '@/lib/types';
+import type { EditorPostDraft } from '@/features/posts/types';
 
 
 type PostEditorProps = {

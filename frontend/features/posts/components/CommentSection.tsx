@@ -1,10 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import CommentItem from '@/components/post/CommentItem';
+import CommentItem from '@/features/posts/components/CommentItem';
 import { useToast } from '@/shared/ui/Toast';
-import { ApiComment, createComment, getComments } from '@/lib/forumApi';
-import { CommentNode, UserProfile } from '@/lib/types';
+import { createComment, getComments } from '@/features/posts/api';
+import { mapAuthor } from '@/features/posts/mappers';
+import type { ApiComment, CommentNode } from '@/features/posts/types';
+import type { UserProfile } from '@/features/users/types';
 
 type CommentSectionProps = {
   postId: number;
@@ -20,20 +22,7 @@ function mapCommentNode(comment: ApiComment): CommentNode {
     content: comment.content,
     createdAt: comment.created_at,
     likes: 0,
-    author: {
-      id: comment.author.id,
-      name: comment.author.full_name || comment.author.username || comment.author.id,
-      username: comment.author.username || comment.author.id,
-      avatar: comment.author.avatar_url || '/images/uit.png',
-      bio: comment.author.bio || '',
-      role: comment.author.role || 'Student',
-      followers: 0,
-      following: 0,
-      followingIds: [],
-      likedPostIds: [],
-      bookmarkedPostIds: [],
-      likedCommentIds: [],
-    },
+    author: mapAuthor(comment.author),
     replies: (comment.replies || []).map(mapCommentNode),
   };
 }

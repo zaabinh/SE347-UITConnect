@@ -2,11 +2,12 @@
 
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { PurePostActions } from '@/components/post/PostActions';
-import CommentSection from '@/components/post/CommentSection';
+import { PurePostActions } from '@/features/posts/components/PostActions';
+import CommentSection from '@/features/posts/components/CommentSection';
 import Avatar from '@/shared/ui/Avatar';
 import { formatRelativeTime } from '@/shared/dateTime';
-import { Post, UserProfile } from '@/lib/types';
+import type { Post } from '@/features/posts/types';
+import type { UserProfile } from '@/features/users/types';
 
 type PostDetailProps = {
   post: Post;

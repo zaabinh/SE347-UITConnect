@@ -1,7 +1,7 @@
 'use client';
 
 import { Suspense } from 'react';
-import LoginForm from '@/features/auth/components/LoginForm';
+import LoginForm from '@/features/auth/LoginForm';
 
 function LoginPageContent() {
   return (

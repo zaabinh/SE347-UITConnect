@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FiAlertTriangle, FiX } from 'react-icons/fi';
-import { ReportReason } from '@/lib/forumApi';
+import type { ReportReason } from '@/features/posts/api';
 
 type ReportDialogProps = {
   targetLabel: string;

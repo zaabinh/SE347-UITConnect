@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import PostStorageCleanup from '@/components/app/PostStorageCleanup';
+import PostStorageCleanup from '@/features/posts/PostStorageCleanup';
 import './globals.css';
 import Providers from '@/shared/ui/Providers';
 

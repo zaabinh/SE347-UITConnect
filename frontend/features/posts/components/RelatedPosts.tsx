@@ -4,7 +4,8 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/shared/i18n';
 import { formatRelativeTime } from '@/shared/dateTime';
-import { Post, UserProfile } from '@/lib/types';
+import type { Post } from '@/features/posts/types';
+import type { UserProfile } from '@/features/users/types';
 
 type RelatedPostsProps = {
   posts: Array<{
@@ -78,4 +79,3 @@ export default function RelatedPosts({ posts }: RelatedPostsProps) {
     </section>
   );
 }
-

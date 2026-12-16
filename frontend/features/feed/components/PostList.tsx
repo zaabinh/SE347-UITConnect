@@ -3,27 +3,30 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { FiImage, FiPlusCircle, FiSend, FiZap } from 'react-icons/fi';
-import FeedFilter from '@/components/feed/FeedFilter';
-import FeedSort from '@/components/feed/FeedSort';
-import FeedTabs from '@/components/feed/FeedTabs';
-import PostCard from '@/components/post/PostCard';
+import FeedFilter from '@/features/feed/components/FeedFilter';
+import FeedSort from '@/features/feed/components/FeedSort';
+import FeedTabs from '@/features/feed/components/FeedTabs';
+import PostCard from '@/features/posts/PostCard';
 import Avatar from '@/shared/ui/Avatar';
 import Button from '@/shared/ui/Button';
 import Skeleton from '@/shared/ui/Skeleton';
 import { useToast } from '@/shared/ui/Toast';
 import { getStoredUser } from '@/shared/api/axios';
 import { getTags as getAllTags } from '@/features/tags/api';
-import { createPost, getFeed } from '@/lib/forumApi';
+import { createPost } from '@/features/posts/api';
+import { getFeed } from '@/features/feed/api';
 import { useI18n } from '@/shared/i18n';
 import { getMyProfile } from '@/features/users/api';
-import { FeedMode, SortOption, Post, UserProfile } from '@/lib/types';
+import type { FeedMode, SortOption } from '@/features/feed/types';
+import type { Post } from '@/features/posts/types';
+import type { UserProfile } from '@/features/users/types';
+import { FALLBACK_AVATAR, mapAuthor, mapPost } from '@/features/posts/mappers';
 
 type PostListProps = {
   searchQuery?: string;
   initialFeedMode?: FeedMode;
 };
 
-const FALLBACK_AVATAR = '/images/uit.png';
 const INITIAL_FEED_PAGE_SIZE = 16;
 const QUICK_TAG_LIMIT = 5;
 let cachedTags: string[] | null = null;
@@ -36,49 +39,6 @@ function parseInterestTags(raw: unknown): string[] {
     return raw.split(',').map((item) => item.trim().toLowerCase()).filter(Boolean);
   }
   return [];
-}
-
-function mapAuthor(author: {
-  id: string;
-  username: string | null;
-  full_name: string;
-  avatar_url: string | null;
-  bio: string | null;
-  role: string;
-}): UserProfile {
-  const resolvedUsername = author.username || author.id;
-  return {
-    id: author.id,
-    name: author.full_name || resolvedUsername,
-    username: resolvedUsername,
-    avatar: author.avatar_url || FALLBACK_AVATAR,
-    bio: author.bio || '',
-    role: author.role || 'Student',
-    followers: 0,
-    following: 0,
-    followingIds: [],
-    likedPostIds: [],
-    bookmarkedPostIds: [],
-    likedCommentIds: [],
-  };
-}
-
-function mapPost(post: any): Post {
-  return {
-    id: post.id,
-    authorId: post.user_id,
-    title: post.title,
-    content: post.content,
-    excerpt: `${post.content.slice(0, 120)}${post.content.length > 120 ? '...' : ''}`,
-    tags: post.tags || [],
-    image: post.cover_image || '',
-    createdAt: post.created_at,
-    likes: post.likes_count || 0,
-    comments: post.comments_count || 0,
-    shares: post.shares_count || 0,
-    views: post.views_count || 0,
-    trendingScore: post.trending_score || 0,
-  };
 }
 
 export default function PostList({ searchQuery = '', initialFeedMode = 'for-you' }: PostListProps) {
@@ -253,7 +213,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
             : post
         )
       );
-      import('@/lib/forumApi').then(({ likePost, unlikePost }) => nextLiked ? likePost(postId) : unlikePost(postId)).catch(() => {
+      import('@/features/posts/api').then(({ likePost, unlikePost }) => nextLiked ? likePost(postId) : unlikePost(postId)).catch(() => {
         setLikedPostIds((prev) => (nextLiked ? prev.filter((id) => id !== postId) : [...prev, postId]));
         setPosts((prev) =>
           prev.map((post) =>
@@ -276,7 +236,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
     (postId: number) => {
       const nextBookmarked = !bookmarkedPostIds.includes(postId);
       setBookmarkedPostIds((prev) => (nextBookmarked ? [...prev, postId] : prev.filter((id) => id !== postId)));
-      import('@/lib/forumApi').then(({ bookmarkPost, unbookmarkPost }) => nextBookmarked ? bookmarkPost(postId) : unbookmarkPost(postId)).catch(() => {
+      import('@/features/posts/api').then(({ bookmarkPost, unbookmarkPost }) => nextBookmarked ? bookmarkPost(postId) : unbookmarkPost(postId)).catch(() => {
         setBookmarkedPostIds((prev) => (nextBookmarked ? prev.filter((id) => id !== postId) : [...prev, postId]));
       });
       return nextBookmarked;
