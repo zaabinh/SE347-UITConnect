@@ -51,12 +51,15 @@ def frontend_import_graph(root=ROOT):
                 sources[path.relative_to(root).as_posix()] = text
     edges = {}
     for file, text in sources.items():
-        imports = re.findall(r'\bfrom\s+[\'"]([^\'"]+)[\'"]|\bimport\s*\(\s*[\'"]([^\'"]+)[\'"]\s*\)', text)
+        imports = re.findall(
+            r'\bfrom\s+[\'"]([^\'"]+)[\'"]|\bimport\s*\(\s*[\'"]([^\'"]+)[\'"]\s*\)'
+            r'|(?:^|;)\s*import\s*[\'"]([^\'"]+)[\'"]', text, re.MULTILINE,
+        )
         targets = set()
-        for pair in imports:
-            specifier = next(part for part in pair if part)
+        for match in imports:
+            specifier = next(part for part in match if part)
             target = resolve_frontend_import(root, file, specifier)
-            if target:
+            if target and target.endswith(('.ts', '.tsx')):
                 targets.add(target)
         edges[file] = targets
     return sources, edges

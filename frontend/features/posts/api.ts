@@ -89,7 +89,7 @@ export type ReportResponse = {
   reporter_id: string | null;
   post_id: number | null;
   comment_id: number | null;
-  reason: ReportReason | string;
+  reason: string;
   details: string | null;
   status: 'pending' | 'reviewed' | 'dismissed' | 'resolved';
   reviewed_by: string | null;

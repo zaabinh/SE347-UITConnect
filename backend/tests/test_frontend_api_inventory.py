@@ -35,6 +35,21 @@ def rewrite_inventory(root: Path, change):
     path.write_text(json.dumps(inventory, ensure_ascii=False), encoding='utf-8')
 
 
+def test_side_effect_imports_are_included_in_boundary_checks(tmp_path):
+    source = 'frontend/shared/setup.ts'
+    target = 'frontend/features/auth/components/private.tsx'
+    for name in (source, target, 'frontend/shared/styles.css'):
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    (tmp_path / source).write_text(
+        "import './styles.css';\nimport '@/features/auth/components/private';\n", encoding='utf-8',
+    )
+    (tmp_path / target).write_text('import "../../../shared/setup"', encoding='utf-8')
+    _, edges = frontend_import_graph(tmp_path)
+    assert edges == {source: {target}, target: {source}}
+
+
 def test_frontend_imports_respect_feature_boundaries():
     sources, edges = frontend_import_graph()
     # Include re-exports and dynamic imports, even on screens without an API call.

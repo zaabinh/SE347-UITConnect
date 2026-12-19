@@ -406,6 +406,28 @@ test('detail callbacks send desired state and record one view per mount', async 
   }
 });
 
+test('post detail keeps the embedded author and falls back to other feed posts when optional requests fail', async () => {
+  reset();
+  const post = { ...postFixture, user_id: authorFixture.id, author: authorFixture };
+  reply = ({ url }) => {
+    if (url === '/posts/42') return { data: post };
+    if (url === '/auth/me') return { data: identity };
+    if (url === '/feed') return { data: { items: [post, { ...post, id: 43 }] } };
+    throw new Error('Optional data unavailable');
+  };
+  const harness = componentHarness('features/posts/screens/PostDetailPage.tsx', []);
+  harness.render();
+  const cleanup = harness.effects[1]();
+  await new Promise(setImmediate);
+  const detail = harness.render();
+  assert.equal(findProps(detail, (props) => props.onLikeToggle).author.id, authorFixture.id);
+  assert.deepEqual(findProps(detail, (props) => props.posts).posts.map(({ post }) => post.id), [43]);
+  assert.deepEqual(requests.slice(-3).map(({ url }) => url), [
+    '/users/by-username/author', '/recommendations/posts/42/similar', '/feed',
+  ]);
+  cleanup();
+});
+
 test('follow button accepts unfollow 204 and passes intended state to parent', async () => {
   reset();
   for (const isFollowing of [false, true]) {

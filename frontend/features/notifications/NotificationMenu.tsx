@@ -22,11 +22,12 @@ type NotificationMenuProps = {
   onToggle: () => void;
 };
 
-export default function NotificationMenu({ isNotificationOpen, onToggle }: NotificationMenuProps) {
+export default function NotificationMenu({ isNotificationOpen, onToggle }: Readonly<NotificationMenuProps>) {
   const { locale, t } = useI18n();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [isLoadingNotifications, setIsLoadingNotifications] = useState(false);
   const [notificationError, setNotificationError] = useState('');
+  const showNotifications = !isLoadingNotifications && !notificationError;
   const unreadCount = notifications.filter((notification) => !notification.is_read).length;
 
   useEffect(() => {
@@ -84,6 +85,7 @@ export default function NotificationMenu({ isNotificationOpen, onToggle }: Notif
     }
   };
 
+  const badgeCount = unreadCount > 9 ? '9+' : unreadCount;
   return (
     <div className="relative">
       <button
@@ -93,26 +95,26 @@ export default function NotificationMenu({ isNotificationOpen, onToggle }: Notif
         onClick={onToggle}
       >
         <FiBell className="h-5 w-5" />
-        {unreadCount > 0 ? (
+        {unreadCount > 0 && (
           <span className="absolute right-1.5 top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-ai-mint px-1 text-[10px] font-bold text-ink-900">
-            {unreadCount > 9 ? '9+' : unreadCount}
+            {badgeCount}
           </span>
-        ) : null}
+        )}
       </button>
-      {isNotificationOpen ? (
+      {isNotificationOpen && (
         <div className="absolute right-0 top-14 w-[22rem] max-w-[calc(100vw-2rem)] rounded-[24px] border border-slate-200/80 bg-white p-2 shadow-dashboard">
           <div className="flex items-center justify-between px-3 py-2">
             <p className="text-sm font-semibold text-ink-900">{t('topbarNotifications')}</p>
-            {unreadCount > 0 ? <span className="rounded-full bg-uit-50 px-2 py-0.5 text-xs font-semibold text-uit-700">{unreadCount}</span> : null}
+            {unreadCount > 0 && <span className="rounded-full bg-uit-50 px-2 py-0.5 text-xs font-semibold text-uit-700">{unreadCount}</span>}
           </div>
 
-          {isLoadingNotifications ? <p className="px-3 py-6 text-sm text-ink-500">{t('topbarNotificationsLoading')}</p> : null}
-          {!isLoadingNotifications && notificationError ? <p className="px-3 py-6 text-sm text-rose-500">{notificationError}</p> : null}
-          {!isLoadingNotifications && !notificationError && notifications.length === 0 ? (
+          {isLoadingNotifications && <p className="px-3 py-6 text-sm text-ink-500">{t('topbarNotificationsLoading')}</p>}
+          {!isLoadingNotifications && notificationError && <p className="px-3 py-6 text-sm text-rose-500">{notificationError}</p>}
+          {showNotifications && notifications.length === 0 && (
             <p className="px-3 py-6 text-sm text-ink-500">{t('topbarNotificationsEmpty')}</p>
-          ) : null}
+          )}
 
-          {!isLoadingNotifications && !notificationError && notifications.length > 0 ? (
+          {showNotifications && notifications.length > 0 && (
             <div className="max-h-[24rem] overflow-y-auto pr-1">
               {notifications.map((notification) => (
                 <div
@@ -143,9 +145,9 @@ export default function NotificationMenu({ isNotificationOpen, onToggle }: Notif
                 </div>
               ))}
             </div>
-          ) : null}
+          )}
         </div>
-      ) : null}
+      )}
     </div>
   );
 }

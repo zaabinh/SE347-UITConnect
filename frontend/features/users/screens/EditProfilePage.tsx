@@ -65,7 +65,7 @@ export default function EditProfilePage() {
   }, [form.career_goal, goalOptions]);
 
   useEffect(() => {
-    (async () => {
+    void (async () => {
       try {
         const [profile, tags] = await Promise.all([getMyProfile(), getTags()]);
         setAvailableTags((tags || []).map((t) => t.name));

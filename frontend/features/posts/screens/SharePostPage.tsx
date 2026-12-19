@@ -25,7 +25,7 @@ export default function SharePostPage() {
   useEffect(() => {
     if (!Number.isFinite(postId)) return;
     let mounted = true;
-    (async () => {
+    void (async () => {
       try {
         const post = await getPost(postId);
         if (!mounted) return;
@@ -72,8 +72,9 @@ export default function SharePostPage() {
         <div className="mx-auto max-w-3xl space-y-4">
           <h1 className="text-3xl font-bold text-slate-900">Share post</h1>
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-card">
-            <label className="mb-2 block text-sm font-semibold text-slate-700">Say something about this post</label>
+            <label htmlFor="share-caption" className="mb-2 block text-sm font-semibold text-slate-700">Say something about this post</label>
             <textarea
+              id="share-caption"
               value={caption}
               onChange={(e) => setCaption(e.target.value)}
               className="min-h-28 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-forum-primary"

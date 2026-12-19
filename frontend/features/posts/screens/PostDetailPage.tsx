@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import PageLoading from '@/shared/ui/PageLoading';
 import Sidebar from '@/features/navigation/Sidebar';
 import Topbar from '@/features/navigation/Topbar';
 import AuthorCard from '@/features/posts/components/AuthorCard';
@@ -21,6 +22,38 @@ import { FALLBACK_AVATAR, mapAuthor, mapPost } from '@/features/posts/mappers';
 
 function mapPostDetail(post: ApiPost): Post {
   return { ...mapPost(post), status: post.status };
+}
+
+async function loadAuthor(author: UserProfile) {
+  try {
+    const profile = await getUserProfile(author.username.replace(/^@/, ''));
+    return { ...author, followers: profile.followers_count, isFollowing: profile.is_following };
+  } catch {
+    return author;
+  }
+}
+
+async function loadRelatedPosts(postId: number) {
+  try {
+    const similar = await getSimilarPosts(postId, { limit: 5, min_similarity: 0.1 });
+    return (similar.items ?? []).map((item) => ({
+      post: mapPostDetail(item.post),
+      author: mapAuthor(item.post.author),
+      similarity_score: item.similarity_score,
+      similarity_reason: item.similarity_reason,
+    }));
+  } catch {
+    // Feed recommendations are optional when similarity search is unavailable.
+    try {
+      const feed = await getFeed({ page: 1, pageSize: 5 });
+      return (feed.items ?? [])
+        .filter((item) => item.id !== postId)
+        .slice(0, 5)
+        .map((item) => ({ post: mapPostDetail(item), author: mapAuthor(item.author) }));
+    } catch {
+      return [];
+    }
+  }
 }
 
 export default function PostDetailPage() {
@@ -69,21 +102,9 @@ export default function PostDetailPage() {
         }
 
         setPost(mapPostDetail(postData));
-        const baseAuthor = mapAuthor(postData.author);
-        try {
-          const authorProfile = await getUserProfile(baseAuthor.username.replace(/^@/, ''));
-          if (isMounted) {
-            setAuthor({
-              ...baseAuthor,
-              followers: authorProfile.followers_count,
-              isFollowing: authorProfile.is_following,
-            });
-          }
-        } catch {
-          if (isMounted) {
-            setAuthor(baseAuthor);
-          }
-        }
+        const postAuthor = await loadAuthor(mapAuthor(postData.author));
+        if (!isMounted) return;
+        setAuthor(postAuthor);
         setLiked(postData.is_liked);
         setBookmarked(postData.is_bookmarked);
         setCurrentUser({
@@ -102,42 +123,8 @@ export default function PostDetailPage() {
           isCurrentUser: true,
         });
 
-        // Lấy bài viết tương tự
-        try {
-          const similarPostsData = await getSimilarPosts(postId, { limit: 5, min_similarity: 0.1 });
-          if (isMounted && similarPostsData.items) {
-            setRelatedPosts(
-              similarPostsData.items.map((item) => ({
-                post: mapPostDetail(item.post),
-                author: mapAuthor(item.post.author),
-                similarity_score: item.similarity_score,
-                similarity_reason: item.similarity_reason,
-              }))
-            );
-          }
-        } catch (similarError) {
-          // Nếu API gợi ý thất bại, dùng fallback là getFeed
-          console.warn('Failed to fetch similar posts, using fallback:', similarError);
-          try {
-            const feedData = await getFeed({ page: 1, pageSize: 5 });
-            if (isMounted && feedData.items) {
-              setRelatedPosts(
-                feedData.items
-                  .filter((item) => item.id !== postId)
-                  .slice(0, 5)
-                  .map((item) => ({
-                    post: mapPostDetail(item),
-                    author: mapAuthor(item.author),
-                  }))
-              );
-            }
-          } catch {
-            // Nếu cả 2 đều fail, không hiển thị gợi ý
-            if (isMounted) {
-              setRelatedPosts([]);
-            }
-          }
-        }
+        const related = await loadRelatedPosts(postId);
+        if (isMounted) setRelatedPosts(related);
       } catch (loadError) {
         const message =
           typeof loadError === 'object' &&
@@ -168,7 +155,7 @@ export default function PostDetailPage() {
   }, [postId, t]);
 
   const isOwner = useMemo(() => (post ? post.authorId === currentUser?.id : false), [currentUser?.id, post]);
-  const isPendingOwnerView = Boolean(post && post.status === 'pending' && isOwner);
+  const isPendingOwnerView = Boolean(post?.status === 'pending' && isOwner);
 
   const handleToggleLike = useCallback(
     (id: number) => {
@@ -199,14 +186,7 @@ export default function PostDetailPage() {
   );
 
   if (isCheckingAuth || loading) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-100">
-        <div className="inline-flex items-center gap-3 rounded-2xl bg-white px-5 py-4 text-sm font-medium text-slate-700 shadow-card">
-          <span className="h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-forum-primary" />
-          {t('postLoading')}
-        </div>
-      </main>
-    );
+    return <PageLoading label={t('postLoading')} />;
   }
 
   const sidebarOffsetClass = isSidebarCollapsed ? 'md:ml-16' : 'md:ml-60';

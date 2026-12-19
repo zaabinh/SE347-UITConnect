@@ -10,7 +10,7 @@ export default function CurrentUserProfilePage() {
   const [profile, setProfile] = useState<any>(null);
 
   useEffect(() => {
-    (async () => {
+    void (async () => {
       try {
         const data = await getMyProfile();
         setProfile(data);

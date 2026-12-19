@@ -2,6 +2,7 @@
 
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import PageLoading from '@/shared/ui/PageLoading';
 import Sidebar from '@/features/navigation/Sidebar';
 import Topbar from '@/features/navigation/Topbar';
 import PostEditor from '@/features/posts/components/PostEditor';
@@ -68,14 +69,7 @@ export default function EditPostPage() {
   }, [params.id, router]);
 
   if (isCheckingAuth || loading) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-100">
-        <div className="inline-flex items-center gap-3 rounded-2xl bg-white px-5 py-4 text-sm font-medium text-slate-700 shadow-card">
-          <span className="h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-forum-primary" />
-          Loading editor...
-        </div>
-      </main>
-    );
+    return <PageLoading label="Loading editor..." />;
   }
 
   const sidebarOffsetClass = isSidebarCollapsed ? 'md:ml-16' : 'md:ml-60';
@@ -118,7 +112,7 @@ export default function EditPostPage() {
                 });
                 pushToast('Post updated');
                 router.push(`/post/${postId}`);
-              } catch (error) {
+              } catch {
                 pushToast('Failed to update post');
               }
             }}
@@ -137,7 +131,7 @@ export default function EditPostPage() {
             await deletePost(postId);
             pushToast('Post deleted');
             router.push('/feed');
-          } catch (error) {
+          } catch {
             pushToast('Failed to delete post');
           }
         }}

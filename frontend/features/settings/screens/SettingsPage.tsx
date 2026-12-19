@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import PageLoading from '@/shared/ui/PageLoading';
 import Sidebar from '@/features/navigation/Sidebar';
 import Topbar from '@/features/navigation/Topbar';
 import { useAuthGuard } from '@/features/auth/useAuthGuard';
@@ -12,14 +13,7 @@ export default function SettingsPage() {
   const [searchQuery, setSearchQuery] = useState('');
 
   if (isCheckingAuth) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-100">
-        <div className="inline-flex items-center gap-3 rounded-2xl bg-white px-5 py-4 text-sm font-medium text-slate-700 shadow-card">
-          <span className="h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-forum-primary" />
-          Loading settings...
-        </div>
-      </main>
-    );
+    return <PageLoading label="Loading settings..." />;
   }
 
   const sidebarOffsetClass = isSidebarCollapsed ? 'md:ml-16' : 'md:ml-60';

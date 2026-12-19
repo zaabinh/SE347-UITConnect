@@ -98,7 +98,7 @@ function CompleteProfileContent() {
       }));
     }
 
-    (async () => {
+    void (async () => {
       try {
         const tags = await getTags();
         setAvailableTags((tags || []).map((t) => t.name));

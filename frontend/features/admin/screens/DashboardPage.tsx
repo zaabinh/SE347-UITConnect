@@ -21,6 +21,13 @@ import {
   unbanUser,
 } from '@/features/admin/api';
 
+const reportStatusClasses: Record<AdminReport['status'], string> = {
+  pending: 'bg-amber-100 text-amber-700',
+  resolved: 'bg-emerald-100 text-emerald-700',
+  dismissed: 'bg-slate-100 text-slate-600',
+  reviewed: 'bg-blue-100 text-blue-700',
+};
+
 export default function DashboardPage() {
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
@@ -195,15 +202,7 @@ export default function DashboardPage() {
                   <td className="max-w-xs truncate text-slate-600" title={report.details || ''}>{report.details || '-'}</td>
                   <td>
                     <span
-                      className={`rounded-lg px-2 py-1 text-xs font-semibold ${
-                        report.status === 'pending'
-                          ? 'bg-amber-100 text-amber-700'
-                          : report.status === 'resolved'
-                            ? 'bg-emerald-100 text-emerald-700'
-                            : report.status === 'dismissed'
-                              ? 'bg-slate-100 text-slate-600'
-                              : 'bg-blue-100 text-blue-700'
-                      }`}
+                      className={`rounded-lg px-2 py-1 text-xs font-semibold ${reportStatusClasses[report.status] ?? reportStatusClasses.reviewed}`}
                     >
                       {report.status}
                     </span>
@@ -294,7 +293,7 @@ export default function DashboardPage() {
   );
 }
 
-function Stat({ title, value }: { title: string; value: number }) {
+function Stat({ title, value }: Readonly<{ title: string; value: number }>) {
   return (
     <article className="rounded-2xl border border-slate-200 bg-white/80 p-4">
       <p className="text-xs uppercase tracking-[0.2em] text-ink-400">{title}</p>
@@ -303,7 +302,7 @@ function Stat({ title, value }: { title: string; value: number }) {
   );
 }
 
-function Pager({ page, onPrev, onNext }: { page: number; onPrev: () => void; onNext: () => void }) {
+function Pager({ page, onPrev, onNext }: Readonly<{ page: number; onPrev: () => void; onNext: () => void }>) {
   return (
     <div className="mt-4 flex items-center gap-2">
       <button onClick={onPrev} className="rounded-lg border border-slate-200 px-2 py-1 text-xs">Prev</button>

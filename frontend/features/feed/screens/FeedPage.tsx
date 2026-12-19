@@ -1,6 +1,7 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
+import PageLoading from '@/shared/ui/PageLoading';
 import Sidebar from '@/features/navigation/Sidebar';
 import Topbar from '@/features/navigation/Topbar';
 import PostList from '@/features/feed/components/PostList';
@@ -12,16 +13,7 @@ import { Suspense, useCallback, useState } from 'react';
 
 export default function FeedPage() {
   return (
-    <Suspense
-      fallback={
-        <main className="flex min-h-screen items-center justify-center bg-slate-100">
-          <div className="inline-flex items-center gap-3 rounded-2xl bg-white px-5 py-4 text-sm font-medium text-slate-700 shadow-card">
-            <span className="h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-forum-primary" />
-            Loading feed...
-          </div>
-        </main>
-      }
-    >
+    <Suspense fallback={<PageLoading label="Loading feed..." />}>
       <FeedPageContent />
     </Suspense>
   );
@@ -39,14 +31,7 @@ function FeedPageContent() {
   const handleOpenMobileSidebar = useCallback(() => setIsMobileSidebarOpen(true), [setIsMobileSidebarOpen]);
 
   if (isCheckingAuth) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-100">
-        <div className="inline-flex items-center gap-3 rounded-2xl bg-white px-5 py-4 text-sm font-medium text-slate-700 shadow-card">
-          <span className="h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-forum-primary" />
-          {t('feedCheckingSession')}
-        </div>
-      </main>
-    );
+    return <PageLoading label={t('feedCheckingSession')} />;
   }
 
   const sidebarOffsetClass = isSidebarCollapsed ? 'md:ml-16' : 'md:ml-60';

@@ -26,7 +26,7 @@ function formatDate(value: string) {
   }).format(new Date(value));
 }
 
-function PostList({ posts, emptyMessage, viewPostLabel }: { posts: ProfilePost[]; emptyMessage: string; viewPostLabel: string }) {
+function PostList({ posts, emptyMessage, viewPostLabel }: Readonly<{ posts: ProfilePost[]; emptyMessage: string; viewPostLabel: string }>) {
   if (!posts.length) {
     return <div className="card-surface p-6 text-sm text-ink-600">{emptyMessage}</div>;
   }
@@ -57,7 +57,7 @@ function PostList({ posts, emptyMessage, viewPostLabel }: { posts: ProfilePost[]
   );
 }
 
-function ActivityList({ comments, emptyLabel, removedPostLabel, discussionLabel }: { comments: ProfileComment[]; emptyLabel: string; removedPostLabel: string; discussionLabel: string }) {
+function ActivityList({ comments, emptyLabel, removedPostLabel, discussionLabel }: Readonly<{ comments: ProfileComment[]; emptyLabel: string; removedPostLabel: string; discussionLabel: string }>) {
   if (!comments.length) {
     return <div className="card-surface p-6 text-sm text-ink-600">{emptyLabel}</div>;
   }
@@ -80,7 +80,7 @@ function ActivityList({ comments, emptyLabel, removedPostLabel, discussionLabel 
   );
 }
 
-function AboutPanel({ profile }: { profile: ProfileHeaderData }) {
+function AboutPanel({ profile }: Readonly<{ profile: ProfileHeaderData }>) {
   const { t } = useI18n();
   return (
     <section className="dashboard-card p-6">
@@ -203,7 +203,7 @@ export default function Profile() {
       }
     };
 
-    loadProfile();
+    void loadProfile();
     return () => {
       isMounted = false;
     };
@@ -283,13 +283,12 @@ export default function Profile() {
                 discussionLabel={t('profileGoDiscussion')}
               />
             ) : null}
-            {tab === 'bookmarks' ? (
-              isCurrentUser ? (
-                <PostList posts={bookmarks} emptyMessage={t('profileNoSavedYet')} viewPostLabel={t('profileViewPost')} />
-              ) : (
-                <div className="card-surface p-6 text-sm text-ink-600">{t('profileSavedPrivate')}</div>
-              )
-            ) : null}
+            {tab === 'bookmarks' && isCurrentUser && (
+              <PostList posts={bookmarks} emptyMessage={t('profileNoSavedYet')} viewPostLabel={t('profileViewPost')} />
+            )}
+            {tab === 'bookmarks' && !isCurrentUser && (
+              <div className="card-surface p-6 text-sm text-ink-600">{t('profileSavedPrivate')}</div>
+            )}
           </section>
         </div>
       </div>
