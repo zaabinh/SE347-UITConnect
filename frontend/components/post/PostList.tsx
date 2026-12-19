@@ -309,7 +309,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
       setQuickPostTitle('');
       setQuickPostContent('');
       setQuickSelectedTags([]);
-      pushToast(t('feedCreateSuccess'));
+      pushToast(t(created.status === 'pending' ? 'feedCreatePending' : 'feedCreateSuccess'));
       router.replace(`/post/${created.id}`);
     } catch {
       pushToast(t('feedCreateError'));

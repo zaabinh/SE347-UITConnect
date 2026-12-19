@@ -83,9 +83,9 @@ def get_user_posts(db, current_user, username):
         display_title = post.title
         normalized_status = (post.status or "").lower()
         if normalized_status == "pending":
-            display_title = f"[Chá» duyá»‡t] {display_title}"
+            display_title = f"[Chờ duyệt] {display_title}"
         elif normalized_status == "rejected":
-            display_title = f"[Tá»« chá»‘i] {display_title}"
+            display_title = f"[Từ chối] {display_title}"
         items.append(UserPostResponse(
             id=post.id,
             title=display_title,

@@ -334,6 +334,23 @@ function findProps(node, predicate) {
 const postFixture = { id: 42, authorId: 'author', title: 'Title', content: 'Body', tags: [], image: '', createdAt: '2026-01-01T00:00:00Z', likes: 1, comments: 0, shares: 0, views: 0, trendingScore: 0 };
 const authorFixture = { id: 'author', username: 'author', name: 'Author' };
 
+test('quick publish distinguishes pending moderation from active posts', async () => {
+  for (const [status, expected] of [['pending', 'feedCreatePending'], ['active', 'feedCreateSuccess']]) {
+    reset();
+    const messages = [];
+    const harness = componentHarness('components/post/PostList.tsx', [], {
+      'next/navigation': { useRouter: () => ({ replace() {} }) },
+      '@/components/ui/Toast': { useToast: () => ({ pushToast: (message) => messages.push(message) }) },
+    });
+    reply = () => ({ data: { ...postFixture, author: authorFixture, status } });
+    const content = findProps(harness.render(), (props) => props.placeholder === 'feedQuickContentPlaceholder');
+    content.onChange({ target: { value: 'Test post' } });
+    const publish = findProps(harness.render(), (props) => props.children?.includes?.('feedPublish'));
+    await publish.onClick();
+    assert.deepEqual(messages, [expected]);
+  }
+});
+
 test('feed optimistic callbacks send the new liked and bookmarked states', async () => {
   reset();
   for (const initiallySelected of [false, true]) {
