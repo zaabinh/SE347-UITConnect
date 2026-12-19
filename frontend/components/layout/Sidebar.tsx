@@ -9,7 +9,6 @@ import {
   FiHome,
   FiLogOut,
   FiPlusSquare,
-  FiSettings,
   FiShield,
   FiTrendingUp,
   FiUsers
@@ -28,7 +27,7 @@ type SidebarItem = {
   label: string;
   href: string;
   icon: typeof FiHome;
-  match?: 'exact' | 'startsWith' | 'never';
+  match?: 'exact' | 'startsWith';
 };
 
 function Sidebar({ isCollapsed, isMobileOpen, onToggleCollapse, onCloseMobile }: SidebarProps) {
@@ -46,16 +45,15 @@ function Sidebar({ isCollapsed, isMobileOpen, onToggleCollapse, onCloseMobile }:
       { label: t('sidebarForYou'), href: '/feed', icon: FiHome, match: 'exact' },
       { label: t('sidebarFollowing'), href: '/feed?tab=following', icon: FiUsers, match: 'exact' },
       { label: t('sidebarTrending'), href: '/feed?tab=trending', icon: FiTrendingUp, match: 'exact' },
-      { label: t('sidebarBookmarks'), href: currentProfileHref, icon: FiBookmark, match: 'never' },
-      { label: t('sidebarSettings'), href: '/settings', icon: FiSettings, match: 'startsWith' },
+      { label: t('sidebarBookmarks'), href: `${currentProfileHref}?tab=bookmarks`, icon: FiBookmark },
       ...(isAdmin ? [{ label: t('sidebarAdmin'), href: '/dashboard', icon: FiShield, match: 'startsWith' as const }] : []),
     ],
     [currentProfileHref, isAdmin, t]
   );
 
   const isItemActive = ({ href, label, match = 'exact' }: SidebarItem) => {
-    if (match === 'never') {
-      return false;
+    if (href.endsWith('?tab=bookmarks')) {
+      return pathname === currentProfileHref && searchParams.get('tab') === 'bookmarks';
     }
 
     if (match === 'startsWith') {

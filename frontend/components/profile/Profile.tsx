@@ -1,22 +1,18 @@
 'use client';
 
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import Sidebar from '@/components/layout/Sidebar';
 import Topbar from '@/components/layout/Topbar';
 import ProfileHeader from '@/components/profile/ProfileHeader';
 import ProfileTabs, { ProfileTab } from '@/components/profile/ProfileTabs';
 import { useToast } from '@/components/ui/Toast';
-import { getStoredUser } from '@/lib/axios';
 import { useI18n } from '@/lib/i18n';
 import { getMyProfile, getUserBookmarks, getUserComments, getUserPosts, getUserProfile, ProfileComment, ProfilePost, ProfileSummary } from '@/lib/profileApi';
+import LoadError from '@/components/ui/LoadError';
 import { useAuthGuard } from '@/lib/useAuthGuard';
 import { useResponsiveSidebar } from '@/lib/useResponsiveSidebar';
-
-type ProfileHeaderData = ProfileSummary & {
-  id?: string;
-};
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('en-US', {
@@ -80,7 +76,7 @@ function ActivityList({ comments, emptyLabel, removedPostLabel, discussionLabel 
   );
 }
 
-function AboutPanel({ profile }: { profile: ProfileHeaderData }) {
+function AboutPanel({ profile }: { profile: ProfileSummary }) {
   const { t } = useI18n();
   return (
     <section className="dashboard-card p-6">
@@ -126,11 +122,13 @@ export default function Profile() {
   const params = useParams<{ id?: string; username?: string }>();
   const { pushToast } = useToast();
   const { t } = useI18n();
-  const { isCheckingAuth, userEmail } = useAuthGuard();
+  const { isCheckingAuth, userEmail, sessionError } = useAuthGuard();
   const { isSidebarCollapsed, isMobileSidebarOpen, setIsSidebarCollapsed, setIsMobileSidebarOpen } = useResponsiveSidebar();
   const [searchQuery, setSearchQuery] = useState('');
-  const [tab, setTab] = useState<ProfileTab>('posts');
-  const [profile, setProfile] = useState<ProfileHeaderData | null>(null);
+  const router = useRouter();
+  const requestedTab = useSearchParams().get('tab');
+  const [retry, setRetry] = useState(0);
+  const [profile, setProfile] = useState<ProfileSummary | null>(null);
   const [posts, setPosts] = useState<ProfilePost[]>([]);
   const [comments, setComments] = useState<ProfileComment[]>([]);
   const [bookmarks, setBookmarks] = useState<ProfilePost[]>([]);
@@ -164,10 +162,7 @@ export default function Profile() {
           return;
         }
 
-        setProfile({
-          ...userProfile,
-          id: userProfile.id,
-        });
+        setProfile(userProfile);
         setPosts(userPosts.filter((post) => post.status !== 'deleted'));
         setComments(userComments);
 
@@ -207,8 +202,9 @@ export default function Profile() {
     return () => {
       isMounted = false;
     };
-  }, [username]);
+  }, [username, retry]);
 
+  if (sessionError) return <LoadError />;
   if (isCheckingAuth || loading) {
     return (
       <main className="flex min-h-screen items-center justify-center px-4">
@@ -228,13 +224,15 @@ export default function Profile() {
         <div className="card-surface max-w-xl p-6">
           <h1 className="text-2xl font-bold text-ink-900">{t('profileUnavailable')}</h1>
           <p className="mt-3 text-sm text-ink-600">{error || t('profileNotFound')}</p>
+          <button type="button" className="mt-3 underline" onClick={() => setRetry((n) => n + 1)}>{t('retry')}</button>
         </div>
       </main>
     );
   }
 
-  const storedUser = getStoredUser();
-  const isCurrentUser = profile.is_current_user || storedUser?.username === profile.username;
+  const isCurrentUser = profile.is_current_user;
+  const tab: ProfileTab = requestedTab === 'activity' || requestedTab === 'about' ||
+    (requestedTab === 'bookmarks' && isCurrentUser) ? requestedTab : 'posts';
 
   return (
     <main className="min-h-screen">
@@ -271,7 +269,11 @@ export default function Profile() {
                 pushToast(nextFollowing ? `Following @${profile.username}` : `Unfollowed @${profile.username}`);
               }}
             />
-            <ProfileTabs value={tab} onChange={setTab} />
+            <ProfileTabs
+              value={tab}
+              showBookmarks={isCurrentUser}
+              onChange={(next) => router.push(next === 'posts' ? window.location.pathname : '?tab=' + next, { scroll: false })}
+            />
 
             {tab === 'posts' ? <PostList posts={posts} emptyMessage={t('profileNoPostsYet')} viewPostLabel={t('profileViewPost')} /> : null}
             {tab === 'about' ? <AboutPanel profile={profile} /> : null}
@@ -284,11 +286,7 @@ export default function Profile() {
               />
             ) : null}
             {tab === 'bookmarks' ? (
-              isCurrentUser ? (
-                <PostList posts={bookmarks} emptyMessage={t('profileNoSavedYet')} viewPostLabel={t('profileViewPost')} />
-              ) : (
-                <div className="card-surface p-6 text-sm text-ink-600">{t('profileSavedPrivate')}</div>
-              )
+              <PostList posts={bookmarks} emptyMessage={t('profileNoSavedYet')} viewPostLabel={t('profileViewPost')} />
             ) : null}
           </section>
         </div>
@@ -296,10 +294,3 @@ export default function Profile() {
     </main>
   );
 }
-
-
-
-
-
-
-

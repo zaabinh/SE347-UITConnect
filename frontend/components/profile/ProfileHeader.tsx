@@ -1,14 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { FiBookOpen, FiCalendar, FiEdit3, FiMapPin, FiTarget, FiZap } from 'react-icons/fi';
+import { FiBookOpen, FiEdit3 } from 'react-icons/fi';
 import Avatar from '@/components/ui/Avatar';
-import Button from '@/components/ui/Button';
 import FollowButton from '@/components/profile/FollowButton';
 import { ProfileSummary } from '@/lib/profileApi';
 
 type ProfileHeaderProps = {
-  user: ProfileSummary & { id?: string };
+  user: ProfileSummary;
   isCurrentUser: boolean;
   isFollowing: boolean;
   onToggleFollow: (nextFollowing: boolean) => void;
@@ -79,11 +78,9 @@ export default function ProfileHeader({ user, isCurrentUser, isFollowing, onTogg
           </div>
 
           {isCurrentUser ? (
-            <Link href="/profile/edit">
-              <Button className="gap-2">
-                <FiEdit3 className="h-4 w-4" />
-                Edit profile
-              </Button>
+            <Link href="/profile/edit" className="inline-flex items-center gap-2 rounded-2xl bg-uit-600 px-4 py-2.5 text-sm font-semibold text-white">
+              <FiEdit3 className="h-4 w-4" />
+              Edit profile
             </Link>
           ) : user.id ? (
             <FollowButton userId={user.id} isFollowing={isFollowing} onToggle={onToggleFollow} />

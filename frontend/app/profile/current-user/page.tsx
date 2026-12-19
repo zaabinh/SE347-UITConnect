@@ -1,18 +1,23 @@
 'use client';
 
 import Link from 'next/link';
+import LoadError from '@/components/ui/LoadError';
 import { useEffect, useState } from 'react';
-import { getMyProfile } from '@/lib/profileApi';
+import { CurrentProfile, getMyProfile } from '@/lib/profileApi';
 
 export default function CurrentUserProfilePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [profile, setProfile] = useState<any>(null);
+  const [profile, setProfile] = useState<CurrentProfile | null>(null);
 
   useEffect(() => {
     (async () => {
       try {
         const data = await getMyProfile();
+        if (data.username && new URLSearchParams(window.location.search).get('tab') === 'bookmarks') {
+          window.location.replace('/profile/' + encodeURIComponent(data.username) + '?tab=bookmarks');
+          return;
+        }
         setProfile(data);
       } catch {
         setError('Unable to load profile.');
@@ -23,7 +28,8 @@ export default function CurrentUserProfilePage() {
   }, []);
 
   if (loading) return <main className="flex min-h-screen items-center justify-center">Loading...</main>;
-  if (error) return <main className="p-6 text-red-600">{error}</main>;
+  if (error) return <LoadError message={error} />;
+  if (!profile) return null;
 
   return (
     <main className="mx-auto max-w-3xl p-6">

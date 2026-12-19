@@ -2,8 +2,8 @@
 
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
-import { useRouter } from 'next/navigation';
-import { FiBell, FiCommand, FiGrid, FiMenu, FiSearch, FiTrash2 } from 'react-icons/fi';
+import { usePathname, useRouter } from 'next/navigation';
+import { FiBell, FiMenu, FiSearch, FiTrash2 } from 'react-icons/fi';
 import Avatar from '@/components/ui/Avatar';
 import { getStoredUser, logout } from '@/lib/axios';
 import { useI18n } from '@/lib/i18n';
@@ -31,6 +31,8 @@ function formatNotificationTime(value: string, locale: string) {
 
 function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChange }: TopbarProps) {
   const router = useRouter();
+  const pathname = usePathname();
+  const [retry, setRetry] = useState(0);
   const { locale, toggleLocale, t } = useI18n();
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
@@ -83,7 +85,7 @@ function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChan
     return () => {
       cancelled = true;
     };
-  }, [isNotificationOpen, t]);
+  }, [isNotificationOpen, retry, t]);
 
   const handleLogout = async () => {
     await logout();
@@ -100,18 +102,16 @@ function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChan
       const updatedNotification = await markNotificationRead(notification.id);
       setNotifications((items) => items.map((item) => (item.id === notification.id ? updatedNotification : item)));
     } catch {
-      setNotifications((items) => items.map((item) => (item.id === notification.id ? { ...item, is_read: true } : item)));
+      setNotificationError(t('actionFailed'));
     }
   };
 
   const handleDeleteNotification = async (notificationId: number) => {
-    setNotifications((items) => items.filter((item) => item.id !== notificationId));
     try {
       await deleteReadNotification(notificationId);
+      setNotifications((items) => items.filter((item) => item.id !== notificationId));
     } catch {
-      getMyNotifications()
-        .then((items) => setNotifications(items))
-        .catch(() => setNotificationError(t('topbarNotificationsError')));
+      setNotificationError(t('actionFailed'));
     }
   };
 
@@ -142,15 +142,16 @@ function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChan
               <input
                 type="search"
                 value={searchQuery}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && pathname !== '/feed' && searchQuery.trim()) {
+                    router.push('/feed?q=' + encodeURIComponent(searchQuery.trim()));
+                  }
+                }}
                 onChange={(event) => onSearchChange?.(event.target.value)}
                 placeholder={t('topbarSearchPlaceholder')}
                 autoComplete="off"
                 className="h-14 w-full rounded-[22px] border border-slate-200/80 bg-white pl-11 pr-20 text-sm text-ink-700 outline-none shadow-card transition-all duration-200 placeholder:text-ink-400 focus:border-uit-300"
               />
-              <span className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-ink-500 sm:inline-flex">
-                <FiCommand className="h-3 w-3" />
-                K
-              </span>
             </label>
           </div>
         </div>
@@ -164,13 +165,6 @@ function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChan
             title={t('topbarToggleLang')}
           >
             {locale}
-          </button>
-          <button
-            type="button"
-            className="hidden h-11 w-11 items-center justify-center rounded-2xl border border-slate-200/80 bg-white text-ink-600 transition-all duration-200 hover:border-uit-300 hover:text-uit-700 md:flex"
-            aria-label={t('topbarWorkspaceApps')}
-          >
-            <FiGrid className="h-5 w-5" />
           </button>
           <div className="relative">
             <button
@@ -197,7 +191,12 @@ function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChan
                 </div>
 
                 {isLoadingNotifications ? <p className="px-3 py-6 text-sm text-ink-500">{t('topbarNotificationsLoading')}</p> : null}
-                {!isLoadingNotifications && notificationError ? <p className="px-3 py-6 text-sm text-rose-500">{notificationError}</p> : null}
+                {!isLoadingNotifications && notificationError ? (
+                  <p role="alert" className="px-3 py-6 text-sm text-rose-500">
+                    {notificationError}
+                    <button type="button" className="ml-2 underline" onClick={() => setRetry((n) => n + 1)}>{t('retry')}</button>
+                  </p>
+                ) : null}
                 {!isLoadingNotifications && !notificationError && notifications.length === 0 ? (
                   <p className="px-3 py-6 text-sm text-ink-500">{t('topbarNotificationsEmpty')}</p>
                 ) : null}
@@ -212,7 +211,7 @@ function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChan
                         }`}
                       >
                         {!notification.is_read ? <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-ai-mint" /> : <span className="w-2 shrink-0" />}
-                        <button type="button" className="min-w-0 flex-1 text-left" onClick={() => handleNotificationClick(notification)}>
+                        <button type="button" disabled={notification.is_read} className="min-w-0 flex-1 text-left disabled:cursor-default" onClick={() => handleNotificationClick(notification)}>
                           <span className="block">
                             <span className="block text-sm font-semibold">{notification.title}</span>
                             {notification.message ? <span className="mt-1 block text-xs leading-5 text-ink-500">{notification.message}</span> : null}
@@ -266,16 +265,6 @@ function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChan
                   }}
                 >
                   {t('topbarProfile')}
-                </button>
-                <button
-                  type="button"
-                  className="block w-full rounded-2xl px-3 py-2.5 text-left text-sm text-ink-700 transition-all duration-200 hover:bg-uit-50"
-                  onClick={() => {
-                    router.push('/settings');
-                    setIsProfileOpen(false);
-                  }}
-                >
-                  {t('topbarSettings')}
                 </button>
                 <button
                   type="button"

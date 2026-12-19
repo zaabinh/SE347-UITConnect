@@ -7,6 +7,7 @@ import Topbar from '@/components/layout/Topbar';
 import PostEditor from '@/components/post/PostEditor';
 import { useToast } from '@/components/ui/Toast';
 import { createPost } from '@/lib/forumApi';
+import LoadError from '@/components/ui/LoadError';
 import { useAuthGuard } from '@/lib/useAuthGuard';
 import { useResponsiveSidebar } from '@/lib/useResponsiveSidebar';
 
@@ -14,10 +15,11 @@ export default function CreatePostPage() {
   const router = useRouter();
 
   const { pushToast } = useToast();
-  const { isCheckingAuth, userEmail } = useAuthGuard();
+  const { isCheckingAuth, userEmail, sessionError } = useAuthGuard();
   const { isSidebarCollapsed, isMobileSidebarOpen, setIsSidebarCollapsed, setIsMobileSidebarOpen } = useResponsiveSidebar();
   const [searchQuery, setSearchQuery] = useState('');
 
+  if (sessionError) return <LoadError />;
   if (isCheckingAuth) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-slate-100">

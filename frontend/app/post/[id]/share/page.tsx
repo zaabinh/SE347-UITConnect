@@ -7,6 +7,7 @@ import Topbar from '@/components/layout/Topbar';
 import Button from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
 import { getPost, sharePostWithEdit } from '@/lib/forumApi';
+import LoadError from '@/components/ui/LoadError';
 import { useAuthGuard } from '@/lib/useAuthGuard';
 import { useResponsiveSidebar } from '@/lib/useResponsiveSidebar';
 
@@ -15,7 +16,7 @@ export default function SharePostPage() {
   const postId = Number(params.id);
   const router = useRouter();
   const { pushToast } = useToast();
-  const { isCheckingAuth, userEmail } = useAuthGuard();
+  const { isCheckingAuth, userEmail, sessionError } = useAuthGuard();
   const { isSidebarCollapsed, isMobileSidebarOpen, setIsSidebarCollapsed, setIsMobileSidebarOpen } = useResponsiveSidebar();
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
@@ -23,7 +24,12 @@ export default function SharePostPage() {
   const [original, setOriginal] = useState<{ title: string; content: string; author: string } | null>(null);
 
   useEffect(() => {
-    if (!Number.isFinite(postId)) return;
+    if (!Number.isFinite(postId)) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setOriginal(null);
     let mounted = true;
     (async () => {
       try {
@@ -35,8 +41,7 @@ export default function SharePostPage() {
           author: post.author.username || post.author.id,
         });
       } catch {
-        pushToast('Cannot load post to share');
-        router.replace('/feed');
+        if (mounted) setOriginal(null);
       } finally {
         if (mounted) setLoading(false);
       }
@@ -44,12 +49,13 @@ export default function SharePostPage() {
     return () => {
       mounted = false;
     };
-  }, [postId, pushToast, router]);
+  }, [postId]);
 
+  if (sessionError) return <LoadError />;
   if (isCheckingAuth || loading) {
     return <main className="flex min-h-screen items-center justify-center bg-slate-100">Loading...</main>;
   }
-  if (!original) return null;
+  if (!original) return <LoadError message="Cannot load post to share." />;
 
   const sidebarOffsetClass = isSidebarCollapsed ? 'md:ml-16' : 'md:ml-60';
 
@@ -95,7 +101,7 @@ export default function SharePostPage() {
               onClick={async () => {
                 try {
                   const result = await sharePostWithEdit(postId, { caption });
-                  pushToast('Shared successfully');
+                  pushToast('Share submitted');
                   router.push(`/post/${result.post_id}`);
                 } catch {
                   pushToast('Failed to share post');

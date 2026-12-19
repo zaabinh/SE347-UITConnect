@@ -15,8 +15,8 @@ type PostDetailProps = {
   isOwner: boolean;
   liked: boolean;
   bookmarked: boolean;
-  onLikeToggle: (postId: number) => boolean;
-  onBookmarkToggle: (postId: number) => boolean;
+  onLikeToggle: (postId: number) => Promise<boolean>;
+  onBookmarkToggle: (postId: number) => Promise<boolean>;
 };
 
 export default function PostDetail({ post, author, currentUser, isOwner, liked, bookmarked, onLikeToggle, onBookmarkToggle }: PostDetailProps) {

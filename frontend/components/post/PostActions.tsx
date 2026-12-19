@@ -1,6 +1,7 @@
 'use client';
 
-import { memo } from 'react';
+import { useI18n } from '@/lib/i18n';
+import { memo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { BiUpvote } from 'react-icons/bi';
 import { BsBookmark, BsBookmarkFill } from 'react-icons/bs';
@@ -10,19 +11,18 @@ import ReportDialog from '@/components/report/ReportDialog';
 import { reportPost } from '@/lib/forumApi';
 import { Post } from '@/lib/types';
 import { useToast } from '@/components/ui/Toast';
-import { useState } from 'react';
 
 type PostActionsProps = {
   post: Post;
   compact?: boolean;
-  onCommentClick?: () => void;
+  onCommentClick: () => void;
   liked: boolean;
   bookmarked: boolean;
-  onLikeToggle: (postId: number) => boolean;
-  onBookmarkToggle: (postId: number) => boolean;
+  onLikeToggle: (postId: number) => Promise<boolean>;
+  onBookmarkToggle: (postId: number) => Promise<boolean>;
 };
 
-function PostActionsBase({ post, compact = false, onCommentClick, liked, bookmarked, onLikeToggle, onBookmarkToggle }: PostActionsProps) {
+function PostActions({ post, compact = false, onCommentClick, liked, bookmarked, onLikeToggle, onBookmarkToggle }: PostActionsProps) {
   const router = useRouter();
   const { pushToast } = useToast();
   const [isReportOpen, setIsReportOpen] = useState(false);
@@ -30,29 +30,35 @@ function PostActionsBase({ post, compact = false, onCommentClick, liked, bookmar
   const [reportError, setReportError] = useState('');
   const baseClass = compact ? 'rounded-2xl px-3 py-2 text-sm' : 'rounded-2xl px-4 py-2.5 text-sm';
 
-  const handleLike = (event: React.MouseEvent<HTMLButtonElement>) => {
-    event.stopPropagation();
-    const next = onLikeToggle(post.id);
-    pushToast(next ? 'Post liked' : 'Post like removed');
-  };
+  const { t } = useI18n();
+  const [pending, setPending] = useState<'like' | 'bookmark' | null>(null);
 
-  const handleBookmark = (event: React.MouseEvent<HTMLButtonElement>) => {
-    event.stopPropagation();
-    const next = onBookmarkToggle(post.id);
-    pushToast(next ? 'Saved to bookmarks' : 'Removed from bookmarks');
-  };
-
-  const handleShare = async (event: React.MouseEvent<HTMLButtonElement>) => {
-    event.stopPropagation();
-    router.push(`/post/${post.id}/share`);
-    pushToast('Open share composer');
+  const toggle = async (action: 'like' | 'bookmark') => {
+    if (pending) return;
+    setPending(action);
+    try {
+      if (action === 'like') {
+        const next = await onLikeToggle(post.id);
+        pushToast(next ? 'Post liked' : 'Post like removed');
+      } else {
+        const next = await onBookmarkToggle(post.id);
+        pushToast(next ? 'Saved to bookmarks' : 'Removed from bookmarks');
+      }
+    } catch {
+      pushToast(t('actionFailed'));
+    } finally {
+      setPending(null);
+    }
   };
 
   return (
     <div className="mt-4 flex flex-wrap gap-2" onClick={(event) => event.stopPropagation()}>
       <button
         type="button"
-        onClick={handleLike}
+        aria-label="Like"
+        aria-pressed={liked}
+        disabled={pending !== null}
+        onClick={() => toggle('like')}
         className={`inline-flex items-center gap-2 border transition-all duration-200 ${baseClass} ${
           liked ? 'border-uit-300 bg-uit-50 text-uit-700' : 'border-white/70 bg-white/80 text-ink-600 hover:border-uit-300 hover:text-uit-700'
         }`}
@@ -62,10 +68,8 @@ function PostActionsBase({ post, compact = false, onCommentClick, liked, bookmar
       </button>
       <button
         type="button"
-        onClick={(event) => {
-          event.stopPropagation();
-          onCommentClick?.();
-        }}
+        aria-label="Comments"
+        onClick={onCommentClick}
         className={`inline-flex items-center gap-2 border border-white/70 bg-white/80 text-ink-600 transition-all duration-200 hover:border-uit-300 hover:text-uit-700 ${baseClass}`}
       >
         <FaRegComment className="h-4 w-4" />
@@ -73,7 +77,9 @@ function PostActionsBase({ post, compact = false, onCommentClick, liked, bookmar
       </button>
       <button
         type="button"
-        onClick={handleBookmark}
+        aria-pressed={bookmarked}
+        disabled={pending !== null}
+        onClick={() => toggle('bookmark')}
         className={`inline-flex items-center gap-2 border transition-all duration-200 ${baseClass} ${
           bookmarked ? 'border-uit-300 bg-uit-50 text-uit-700' : 'border-white/70 bg-white/80 text-ink-600 hover:border-uit-300 hover:text-uit-700'
         }`}
@@ -83,7 +89,7 @@ function PostActionsBase({ post, compact = false, onCommentClick, liked, bookmar
       </button>
       <button
         type="button"
-        onClick={handleShare}
+        onClick={() => router.push('/post/' + post.id + '/share')}
         className={`inline-flex items-center gap-2 border border-white/70 bg-white/80 text-ink-600 transition-all duration-200 hover:border-uit-300 hover:text-uit-700 ${baseClass}`}
       >
         <FiShare2 className="h-4 w-4" />
@@ -142,11 +148,5 @@ function PostActionsBase({ post, compact = false, onCommentClick, liked, bookmar
   );
 }
 
-const MemoPostActionsBase = memo(PostActionsBase);
-
-export function PurePostActions(props: PostActionsProps) {
-  return <MemoPostActionsBase {...props} />;
-}
-
+export const PurePostActions = memo(PostActions);
 export default PurePostActions;
-
