@@ -25,6 +25,10 @@ type PostListProps = {
 const FALLBACK_AVATAR = '/images/uit.png';
 const INITIAL_FEED_PAGE_SIZE = 16;
 const QUICK_TAG_LIMIT = 5;
+const pendingPostMessage = {
+  en: 'Post submitted for moderation.',
+  vi: 'Bài viết đã được gửi và đang chờ duyệt.',
+};
 let cachedTags: string[] | null = null;
 
 function parseInterestTags(raw: unknown): string[] {
@@ -83,7 +87,7 @@ function mapPost(post: any): Post {
 export default function PostList({ searchQuery = '', initialFeedMode = 'for-you' }: PostListProps) {
   const router = useRouter();
   const { pushToast } = useToast();
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [posts, setPosts] = useState<Post[]>([]);
   const [usersById, setUsersById] = useState<Record<string, UserProfile>>({});
   const [tags, setTags] = useState<string[]>([]);
@@ -309,14 +313,14 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
       setQuickPostTitle('');
       setQuickPostContent('');
       setQuickSelectedTags([]);
-      pushToast(t(created.status === 'pending' ? 'feedCreatePending' : 'feedCreateSuccess'));
+      pushToast(created.status === 'pending' ? pendingPostMessage[locale] : t('feedCreateSuccess'));
       router.replace(`/post/${created.id}`);
     } catch {
       pushToast(t('feedCreateError'));
     } finally {
       setQuickPostSubmitting(false);
     }
-  }, [pushToast, quickPostContent, quickPostSubmitting, quickSelectedTags, quickPostTitle, router, t]);
+  }, [locale, pushToast, quickPostContent, quickPostSubmitting, quickSelectedTags, quickPostTitle, router, t]);
 
   const quickSuggestedTags = useMemo(() => {
     if (!tags.length) {

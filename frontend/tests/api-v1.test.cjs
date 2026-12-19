@@ -335,11 +335,16 @@ const postFixture = { id: 42, authorId: 'author', title: 'Title', content: 'Body
 const authorFixture = { id: 'author', username: 'author', name: 'Author' };
 
 test('quick publish distinguishes pending moderation from active posts', async () => {
-  for (const [status, expected] of [['pending', 'feedCreatePending'], ['active', 'feedCreateSuccess']]) {
+  for (const [status, locale, expected] of [
+    ['pending', 'en', 'Post submitted for moderation.'],
+    ['pending', 'vi', 'Bài viết đã được gửi và đang chờ duyệt.'],
+    ['active', 'en', 'feedCreateSuccess'],
+  ]) {
     reset();
     const messages = [];
     const harness = componentHarness('components/post/PostList.tsx', [], {
       'next/navigation': { useRouter: () => ({ replace() {} }) },
+      '@/lib/i18n': { useI18n: () => ({ locale, t: (key) => key }) },
       '@/components/ui/Toast': { useToast: () => ({ pushToast: (message) => messages.push(message) }) },
     });
     reply = () => ({ data: { ...postFixture, author: authorFixture, status } });
