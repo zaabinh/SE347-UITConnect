@@ -1,1 +1,1 @@
-export { default } from '@/app/create/page';
+export { default } from '@/features/posts/screens/CreatePostPage';

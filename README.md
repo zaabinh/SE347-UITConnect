@@ -1,5 +1,11 @@
 # UITConnect
 
+## Project links
+
+- [Demo](https://uitconnect.vercel.app/)
+
+The page was reachable over public HTTP on 17 December 2026. End-to-end inference and parity with the current repository revision have not been verified.
+
 A full-stack social networking platform for the UIT student community, built around modular backend services, personalized content discovery, and community moderation.
 
 **Stack:** Next.js · React · TypeScript · FastAPI · SQLAlchemy · SQL Server · Alembic · Docker
