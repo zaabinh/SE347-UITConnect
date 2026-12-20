@@ -127,6 +127,7 @@ const translations = {
     en: 'You are not following anyone yet, redirecting to main feed...',
     vi: 'Bạn chưa follow người nào, redirect về bảng tin chính...',
   },
+  feedPending: { en: 'Post submitted for moderation.', vi: 'Bài viết đã được gửi và đang chờ duyệt.' },
   feedCreateSuccess: { en: 'Post published successfully.', vi: 'Đăng bài thành công.' },
   feedCreateError: { en: 'Unable to publish post. Please try again.', vi: 'Không thể đăng bài. Vui lòng thử lại.' },
   feedQuickTitlePlaceholder: { en: 'Title (optional)', vi: 'Tiêu đề (tuỳ chọn)' },

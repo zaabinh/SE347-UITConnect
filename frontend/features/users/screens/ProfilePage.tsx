@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import Sidebar from '@/features/navigation/Sidebar';
 import Topbar from '@/features/navigation/Topbar';
@@ -129,7 +129,15 @@ export default function Profile() {
   const { isCheckingAuth, userEmail } = useAuthGuard();
   const { isSidebarCollapsed, isMobileSidebarOpen, setIsSidebarCollapsed, setIsMobileSidebarOpen } = useResponsiveSidebar();
   const [searchQuery, setSearchQuery] = useState('');
-  const [tab, setTab] = useState<ProfileTab>('posts');
+  const requestedTab = useSearchParams().get('tab');
+  const tab: ProfileTab = requestedTab === 'about' || requestedTab === 'activity' || requestedTab === 'bookmarks'
+    ? requestedTab : 'posts';
+  const setTab = (next: ProfileTab) => {
+    const url = new URL(window.location.href);
+    if (next === 'posts') url.searchParams.delete('tab');
+    else url.searchParams.set('tab', next);
+    window.history.replaceState(null, '', url);
+  };
   const [profile, setProfile] = useState<ProfileHeaderData | null>(null);
   const [posts, setPosts] = useState<ProfilePost[]>([]);
   const [comments, setComments] = useState<ProfileComment[]>([]);

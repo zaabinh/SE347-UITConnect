@@ -165,6 +165,22 @@ def test_public_http_dtos_never_leak_private_account_fields(http_api):
     assert client.get('/api/v1/users/me', headers=headers).json()['email'] == viewer.email
 
 
+@pytest.mark.parametrize(('status', 'prefix'), [
+    ('pending', '[Chờ duyệt] '), ('rejected', '[Từ chối] '), ('active', ''),
+])
+def test_profile_post_titles_preserve_vietnamese_and_visibility(http_api, status, prefix):
+    client, db, owner, viewer, _, post, *_ = http_api
+    post.status = status
+    post.title = 'Lập trình ứng dụng'
+    db.commit()
+    path = '/api/v1/users/by-username/owner/posts'
+    item, = client.get(path, headers=auth(owner)).json()
+    assert item['title'] == prefix + post.title
+    assert item['status'] == status
+    if status != 'active':
+        assert client.get(path, headers=auth(viewer)).json() == []
+
+
 def test_resource_ownership_is_enforced_after_real_jwt_authentication(http_api):
     client, db, owner, viewer, _, post, notification, *_ = http_api
     for method, path, payload, expected in [

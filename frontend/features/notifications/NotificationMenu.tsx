@@ -87,7 +87,7 @@ export default function NotificationMenu({ isNotificationOpen, onToggle }: Reado
 
   const badgeCount = unreadCount > 9 ? '9+' : unreadCount;
   return (
-    <div className="relative">
+    <div className="sm:relative">
       <button
         type="button"
         className="relative flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200/80 bg-white text-ink-600 transition-all duration-200 hover:border-uit-300 hover:text-uit-700"
@@ -102,7 +102,7 @@ export default function NotificationMenu({ isNotificationOpen, onToggle }: Reado
         )}
       </button>
       {isNotificationOpen && (
-        <div className="absolute right-0 top-14 w-[22rem] max-w-[calc(100vw-2rem)] rounded-[24px] border border-slate-200/80 bg-white p-2 shadow-dashboard">
+        <div className="absolute right-4 top-[4.25rem] z-10 max-h-[calc(100dvh-5rem)] w-[22rem] max-w-[calc(100vw-2rem)] overflow-y-auto sm:right-0 sm:top-14 rounded-[24px] border border-slate-200/80 bg-white p-2 shadow-dashboard">
           <div className="flex items-center justify-between px-3 py-2">
             <p className="text-sm font-semibold text-ink-900">{t('topbarNotifications')}</p>
             {unreadCount > 0 && <span className="rounded-full bg-uit-50 px-2 py-0.5 text-xs font-semibold text-uit-700">{unreadCount}</span>}
