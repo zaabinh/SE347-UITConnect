@@ -4,6 +4,9 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { PurePostActions } from '@/features/posts/components/PostActions';
 import CommentSection from '@/features/posts/components/CommentSection';
+import Tag from '@/shared/ui/Tag';
+import { useTagCatalog, tagForName, tagHref } from '@/features/tags/useTagCatalog';
+import { useI18n } from '@/shared/i18n';
 import Avatar from '@/shared/ui/Avatar';
 import { formatRelativeTime } from '@/shared/dateTime';
 import type { Post } from '@/features/posts/types';
@@ -22,6 +25,8 @@ type PostDetailProps = {
 
 export default function PostDetail({ post, author, currentUser, isOwner, liked, bookmarked, onLikeToggle, onBookmarkToggle }: PostDetailProps) {
   const router = useRouter();
+  const { t } = useI18n();
+  const catalog = useTagCatalog(post.tags.length > 0);
   const profileHref = `/profile/${author.username.replace(/^@/, '')}`;
 
   return (
@@ -50,11 +55,15 @@ export default function PostDetail({ post, author, currentUser, isOwner, liked, 
         <h1 className="mt-6 text-3xl font-bold leading-tight text-slate-900 md:text-4xl">{post.title}</h1>
 
         <div className="mt-4 flex flex-wrap gap-2">
-          {post.tags.map((tag) => (
-            <span key={tag} className="rounded-full border border-forum-primary/20 bg-forum-primary/10 px-3 py-1 text-xs font-medium text-forum-primary">
-              #{tag}
-            </span>
-          ))}
+          {post.tags.map((name) => {
+            const tag = tagForName(catalog.tags, name);
+            return <Tag key={name} label={name} href={tag && tagHref(tag.slug)} />;
+          })}
+          {post.tags.length > 0 && catalog.failed && (
+            <p role="alert" className="w-full text-sm text-rose-600">
+              {t('tagsError')} <button type="button" onClick={catalog.retry} className="underline">{t('retry')}</button>
+            </p>
+          )}
         </div>
 
         {post.image ? (

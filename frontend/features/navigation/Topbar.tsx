@@ -72,9 +72,10 @@ function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChan
               <FiSearch className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
               <input
                 type="search"
+                aria-label={t('topbarSearchPlaceholder')}
                 value={searchQuery}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter' && pathname !== '/feed' && searchQuery.trim()) {
+                  if (!event.nativeEvent.isComposing && event.key === 'Enter' && pathname !== '/feed' && searchQuery.trim()) {
                     router.push('/feed?q=' + encodeURIComponent(searchQuery.trim()));
                   }
                 }}

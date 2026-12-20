@@ -19,7 +19,7 @@
 | CompleteProfile | Hoàn tất hồ sơ, bỏ qua phần bổ sung | PUT `/users/me/profile-completion`, GET `/auth/me` | Có, đã đăng nhập | Thông tin hồ sơ → identity. Skip lưu cờ local sau kiểm tra | Keep, không gọi tags khi chưa đủ quyền |
 | Sidebar, Topbar | Mở menu, thu gọn, đổi ngôn ngữ | Không cần | Client | State, localStorage | Keep. Bỏ nút workspace và gợi ý phím tắt không có handler |
 | Sidebar, Topbar | Mở Settings | Không có API tuỳ chọn thông báo | Planned | Link cũ `/settings` | Hide mục trống, redirect về chỉnh sửa hồ sơ |
-| FeedPage, Topbar, FeedTabs, FeedSort, FeedFilter | Tìm bài, lọc thẻ, For You, Following, Trending và sắp xếp | GET `/feed`, GET `/users/me` | Có, TV | search, tag, mode, sort, page, page_size → PostListResponse. Profile → following_count | Keep. Enter từ trang khác mở feed. Cuộn chỉ mở dần trang đầu 16 bài |
+| FeedPage, Topbar, FeedTabs, FeedSort, FeedFilter | Tìm bài, lọc thẻ, For You, Following, Trending và sắp xếp | GET `/feed`, GET `/users/me` | Có, TV | search, tag, mode, sort, page, page_size → PostListResponse. Profile → following_count | Keep. TG-01 dùng `/feed?tag={slug}&q={text}` cho một hashtag và phần từ khóa. Cuộn chỉ mở dần trang đầu 16 bài |
 | PostList, PostEditor, hồ sơ | Chọn/bỏ thẻ, nhập thẻ mới | GET `/tags` | Có, TV | TagResponse[] và sở thích. Thẻ mới gửi cùng bài | Keep, ưu tiên sở thích rồi sắp xếp tên. Không gợi ý ngẫu nhiên |
 | Quick composer, PostEditor | AI Draft, gợi ý ngữ nghĩa | Không | Planned | Không có nguồn AI | Hide, chờ AI-01/TG-01 |
 | Quick composer | Thêm media nhanh | Chỉ có upload ảnh | Không có xử lý đính kèm nhanh | Không có upload trong form nhanh | Hide nút trống, giữ mở trình soạn đầy đủ |
@@ -28,6 +28,7 @@
 | PostEditor | Xem trước nội dung và ảnh | Không cần | Client | Draft | Keep |
 | PostCard | Mở bài, xem thẻ, lượt xem và điểm | GET `/feed` | Có, TV | Các trường PostResponse | Keep dữ liệu API, bỏ nhãn wireframe và số đếm lưu cục bộ gây nhầm |
 | PostDetailPage, edit, share | Xem bài gốc | GET `/posts/{id}` | Có, TV có quyền xem | ID → PostResponse | Keep, lỗi tải có thử lại |
+| PostDetail, FeedPage, PostList | Mở thẻ trong bài, lọc theo URL | GET `/tags`, GET `/feed` | Có, TV | Tên thẻ trong PostResponse → slug danh mục → PostListResponse | Keep. TG-01 dùng chung danh sách cho `/tags/[slug]` và Feed, báo rõ khi thẻ không tồn tại |
 | PostDetailPage | Ghi lượt xem | POST `/posts/{id}/views` | Có, TV có quyền xem | ID → 204 | Keep một lần khi mở, không tự tăng số hiển thị |
 | EditPostPage | Sửa, xóa | PATCH, DELETE `/posts/{id}` | Có, UI tác giả | UpdatePostRequest → PostResponse hoặc DELETE → 204 | Keep. Backend chặn TV thường xóa bài có bình luận active |
 | PurePostActions | Like, bỏ like | PUT, DELETE `/posts/{id}/likes/me` | Có, TV có quyền xem | ID → LikeResponse hoặc 204 | Keep, đợi API trước khi đổi trạng thái và báo thành công |

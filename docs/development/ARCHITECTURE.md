@@ -50,7 +50,7 @@ flowchart LR
 
 ### Frontend modules (FE-01)
 
-Paths below are relative to `frontend/`. The 19 App Router pages select a screen and keep route configuration in `app/`. The root layout mounts the language and toast providers and post storage cleanup. Both `/create` and `/post/create` select the same screen. See the [FE-03 UI audit](FE03_UI_AUDIT.md) for action availability and access rules.
+Paths below are relative to `frontend/`. The 20 App Router pages select a screen and keep route configuration in `app/`. The root layout mounts the language and toast providers and post storage cleanup. Both `/create` and `/post/create` select the same screen. `/tags/[slug]` and `/feed` reuse the feed screen and list. See the [FE-03 UI audit](FE03_UI_AUDIT.md) for action availability and access rules.
 
 | Previous location | Owner and entry points | State and dependencies |
 | --- | --- | --- |
@@ -58,8 +58,8 @@ Paths below are relative to `frontend/`. The 19 App Router pages select a screen
 | Auth pages, `components/auth/`, `lib/authRedirect.ts`, `lib/useAuthGuard.ts` | `features/auth/` | Login, registration, password recovery and callback screens own form and redirect state. The verification page explains that verification is disabled. The guard checks the session and supports retry. |
 | Profile and completion pages, `components/profile/`, `lib/profileApi.ts` | `features/users/` | Profile tabs, follow state and edits use auth, navigation, media and tags. `FollowButton` is also used by posts. |
 | Post pages, `components/post/` except PostList, `components/report/`, `components/app/` | `features/posts/` | Editor drafts, detail, comments, reports and interactions use auth, navigation, users, media and tags. Detail reads similar posts from `feed/api.ts` and offers retry on failure. |
-| Feed page, `components/feed/`, `components/post/PostList.tsx` | `features/feed/` | Search, filters and visible item count stay local. Like and bookmark selections update after a successful write. The list uses auth, navigation, users, tags and the public post card, mappers and actions. |
-| `lib/forumApi.ts`, `lib/types.ts` | `features/{posts,feed,tags}/api.ts`, `features/{posts,feed,users}/types.ts` | Posts owns writes, comments and reports. Feed owns list and recommendation queries. Tags supplies the catalog to profiles and editors. Post response types are shared through type-only imports. |
+| Feed page, `components/feed/`, `components/post/PostList.tsx` | `features/feed/` | The URL owns the tab, tag slug and search text. Sort order and visible item count stay local. Like and bookmark selections update after a successful write. The list uses auth, navigation, users, tags and the public post card, mappers and actions. |
+| `lib/forumApi.ts`, `lib/types.ts` | `features/{posts,feed,tags}/api.ts`, `features/{posts,feed,users}/types.ts` | Posts owns writes, comments and reports. Feed owns list and recommendation queries. Tags supplies the catalog to profiles and editors. Feed and post detail resolve display names to slugs with `tags/useTagCatalog.ts`. Post response types are shared through type-only imports. |
 | `components/layout/`, `lib/useResponsiveSidebar.ts` | `features/navigation/` | Sidebar and Topbar coordinate menus, search callbacks, responsive state, logout and the notification menu. |
 | Notification logic in Topbar and `profileApi.ts` | `features/notifications/` | `NotificationMenu` loads items when opened and owns read, delete and error state. |
 | Dashboard page, `components/dashboard/`, `lib/adminApi.ts` | `features/admin/` | Dashboard owns moderation data, filters and pagination. It uses navigation. |

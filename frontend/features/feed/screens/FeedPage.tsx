@@ -1,6 +1,7 @@
 'use client';
 
-import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import PageLoading from '@/shared/ui/PageLoading';
 import Sidebar from '@/features/navigation/Sidebar';
 import Topbar from '@/features/navigation/Topbar';
@@ -8,9 +9,10 @@ import PostList from '@/features/feed/components/PostList';
 import { useI18n } from '@/shared/i18n';
 import LoadError from '@/shared/ui/LoadError';
 import { useAuthGuard } from '@/features/auth/useAuthGuard';
-import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
+import { feedUrl, resolveFeedSearch } from '@/features/feed/filters';
+import { tagForName, tagHref, useTagCatalog } from '@/features/tags/useTagCatalog';
 import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
-import { Suspense, useCallback, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 
 export default function FeedPage() {
   return (
@@ -25,8 +27,40 @@ function FeedPageContent() {
   const { t } = useI18n();
   const searchParams = useSearchParams();
   const { isSidebarCollapsed, isMobileSidebarOpen, setIsSidebarCollapsed, setIsMobileSidebarOpen } = useResponsiveSidebar();
-  const [searchQuery, setSearchQuery] = useState(searchParams.get('q') ?? '');
-  const debouncedSearch = useDebouncedValue(searchQuery, 350);
+  const router = useRouter();
+  const { slug } = useParams<{ slug?: string }>();
+  const tagPage = slug !== undefined;
+  const catalog = useTagCatalog(!isCheckingAuth && !sessionError);
+  const query = searchParams.toString();
+  const raw = tagPage ? '' : searchParams.get('q') ?? '';
+  const requestedTag = slug ?? searchParams.get('tag');
+  const { search, tag, error: searchError } = resolveFeedSearch(raw, requestedTag, catalog.tags);
+  const error = !tagPage && searchParams.getAll('tag').length > 1 ? 'feedMultipleTags' : searchError;
+  const blocked = !!error || (!!tag && (catalog.loading || catalog.failed));
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => { panel.current?.scrollTo(0, 0); }, [query, slug]);
+  const [draft, setDraft] = useState<string | null>(null);
+
+  // Only the unsubmitted input is local. Navigation cancels pending typing.
+  useEffect(() => { setDraft(null); }, [query, slug]);
+  useEffect(() => {
+    if (tagPage || draft === null || draft === raw) return;
+    const timer = window.setTimeout(() => {
+      const next = resolveFeedSearch(draft, null, catalog.tags);
+      const target = feedUrl(query, next.tag ? { tag: next.tag.slug, q: next.search } : { q: draft });
+      if (target === feedUrl(query, {})) setDraft(null);
+      else router.replace(target, { scroll: false });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [catalog.tags, draft, query, raw, router, tagPage]);
+
+  // Normalize direct links and searches submitted from other screens.
+  useEffect(() => {
+    if (!error && !tagPage && tag && (tag.slug !== requestedTag || raw.trim() !== search)) {
+      router.replace(feedUrl(query, { tag: tag.slug, q: search }), { scroll: false });
+    }
+  }, [error, query, raw, requestedTag, router, search, tag, tagPage]);
+
   const handleCloseMobileSidebar = useCallback(() => setIsMobileSidebarOpen(false), [setIsMobileSidebarOpen]);
   const handleToggleSidebarCollapse = useCallback(() => setIsSidebarCollapsed((prev) => !prev), [setIsSidebarCollapsed]);
   const handleOpenMobileSidebar = useCallback(() => setIsMobileSidebarOpen(true), [setIsMobileSidebarOpen]);
@@ -37,8 +71,17 @@ function FeedPageContent() {
   }
 
   const sidebarOffsetClass = isSidebarCollapsed ? 'md:ml-16' : 'md:ml-60';
-  const tab = searchParams.get('tab');
-  const initialFeedMode = tab === 'following' || tab === 'trending' ? tab : 'for-you';
+  const tab = tagPage ? null : searchParams.get('tab');
+  const invalidSearch = error && /(?:^|\s)#/.test(raw);
+  const selectTag = (name: string) => {
+    const selected = tagForName(catalog.tags, name);
+    if (!selected) return;
+    const target = tagPage ? tagHref(selected.slug) : feedUrl(query, {
+      tag: selected.slug,
+      ...(invalidSearch ? { q: '' } : {}),
+    });
+    router.push(target, { scroll: false });
+  };
 
   return (
     <main className="min-h-screen overflow-hidden">
@@ -52,12 +95,47 @@ function FeedPageContent() {
         isSidebarCollapsed={isSidebarCollapsed}
         onOpenMobileSidebar={handleOpenMobileSidebar}
         userEmail={userEmail}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
+        searchQuery={draft ?? raw}
+        onSearchChange={setDraft}
       />
       <div className={`h-[calc(100dvh-5.25rem)] min-h-0 px-4 pt-6 pb-0 transition-[margin] duration-300 ease-in-out ${sidebarOffsetClass}`}>
-        <section className="scroll-panel h-full w-full min-w-0 overflow-y-auto">
-          <PostList searchQuery={debouncedSearch} initialFeedMode={initialFeedMode} />
+        <section ref={panel} className="scroll-panel h-full w-full min-w-0 overflow-y-auto">
+          {tagPage && (
+            <div className="card-surface mb-5 flex flex-wrap items-center justify-between gap-4 p-5">
+              <div className="min-w-0">
+                <Link className="text-sm font-semibold text-uit-700 hover:underline" href="/feed">{t('postBackToFeed')}</Link>
+                {tag && <h1 className="mt-2 break-words text-2xl font-bold text-ink-900">#{tag.name}</h1>}
+              </div>
+              {tag && (
+                <Link className="rounded-full bg-uit-600 px-4 py-2 text-sm font-semibold text-white hover:bg-uit-700"
+                  href={feedUrl('', { tag: tag.slug })}>{t('feedOpenTag')}</Link>
+              )}
+            </div>
+          )}
+          {catalog.loading && <output className="mb-4 block">{t('tagsLoading')}</output>}
+          {catalog.failed && (
+            <p role="alert" className="card-surface mb-5 p-4 text-rose-600">
+              {t('tagsError')} <button type="button" className="underline" onClick={catalog.retry}>{t('retry')}</button>
+            </p>
+          )}
+          {!catalog.loading && !catalog.failed && error && (
+            <div role="alert" className="card-surface mb-5 p-5 text-ink-800">
+              <h1 className="font-semibold">{t(error)}</h1>
+              {!tagPage && <Link className="mt-2 inline-block text-uit-700 underline" href={feedUrl(query, invalidSearch ? { q: '' } : { tag: null })}>{t('feedFilterClear')}</Link>}
+            </div>
+          )}
+          {!catalog.loading && !catalog.failed && !error && !catalog.tags.length && <p>{t('tagsEmpty')}</p>}
+          <PostList
+            catalog={catalog.tags}
+            tagPage={tagPage}
+            blocked={blocked}
+            activeTag={tag}
+            searchQuery={search ?? ''}
+            feedMode={tab === 'following' || tab === 'trending' ? tab : 'for-you'}
+            onSelectTag={selectTag}
+            onClearTag={() => router.push(feedUrl(query, { tag: null }), { scroll: false })}
+            onChangeMode={(mode) => router.push(feedUrl(query, { tab: mode }), { scroll: false })}
+          />
         </section>
       </div>
     </main>
