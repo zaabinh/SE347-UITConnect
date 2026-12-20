@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint app components lib next.config.ts",
+    "lint": "eslint app features shared next.config.ts",
     "typecheck": "tsc --noEmit",
     "test:contract": "node --test tests/api-v1.test.cjs",
     "audit": "npm audit --audit-level=low"

@@ -1,6 +1,6 @@
 # FE-03 · Kiểm kê thao tác trên giao diện
 
-Đối chiếu [issue #4](https://github.com/zaabinh/SE347-UITConnect/issues/4) với `develop@58a369a`, [router v1](../../backend/app/api/v1/router.py), [quyền truy cập](../../backend/app/modules/auth/dependencies.py), [chính sách bài viết](../../backend/app/modules/posts/domain.py) và [API_CONTRACT](../API_CONTRACT.md). Bảng này ghi quyết định hiển thị của frontend. DTO, mã lỗi và danh sách consumer chính thức nằm trong contract sinh tự động từ OpenAPI và [inventory](../../backend/tests/frontend_api_inventory.json).
+Đối chiếu [issue #4](https://github.com/zaabinh/SE347-UITConnect/issues/4) với `develop@4b1d52e` sau khi tích hợp [FE-01](ARCHITECTURE.md#frontend-modules-fe-01), [router v1](../../backend/app/api/v1/router.py), [quyền truy cập](../../backend/app/modules/auth/dependencies.py), [chính sách bài viết](../../backend/app/modules/posts/domain.py) và [API_CONTRACT](../API_CONTRACT.md). Bảng này ghi quyết định hiển thị của frontend. DTO, mã lỗi và danh sách consumer chính thức nằm trong contract sinh tự động từ OpenAPI và [inventory](../../backend/tests/frontend_api_inventory.json).
 
 Đường dẫn HTTP bên dưới dùng tiền tố `/api/v1`. **TV** là tài khoản active đã hoàn thành hồ sơ. **Admin** là TV có role admin. **Có quyền xem** nghĩa là bài active hoặc tác giả/admin xem bài bị giới hạn, trừ bài đã xóa. Backend quyết định quyền cho từng request. “Có” xác nhận router và xử lý nghiệp vụ trên nhánh gốc, chưa xác nhận môi trường triển khai.
 
@@ -42,8 +42,8 @@
 | CurrentUserProfile, Profile, EditProfile | Đọc và sửa hồ sơ | GET, PATCH `/users/me` | Có, TV, chính mình | Dữ liệu cá nhân và sở thích → CurrentUserProfileResponse | Keep |
 | Sidebar, ProfileTabs | Mở bài đã lưu | GET `/users/me/bookmarks` | Có, TV, chính mình | UserPostResponse[] | Replace link chung bằng `?tab=bookmarks`, hỗ trợ Back, ẩn tab của người khác |
 | FollowButton | Theo dõi, bỏ theo dõi | PUT, DELETE `/users/{id}/followers/me` | Có, TV khác người đích | ID → FollowResponse hoặc 204 | Keep, không đổi cục bộ khi thiếu ID hay API lỗi |
-| Topbar | Đọc danh sách thông báo | GET `/notifications` | Có, TV, chính mình | unread_only → NotificationResponse[] | Keep khi mở menu, không hứa realtime |
-| Topbar | Đánh dấu đã đọc, xóa thông báo đã đọc | PUT `/notifications/{id}/read`, DELETE `/notifications/{id}` | Có, TV, chính mình | ID → NotificationResponse hoặc 204 | Keep, cập nhật sau phản hồi, lỗi có tải lại |
+| Topbar, NotificationMenu | Đọc danh sách thông báo | GET `/notifications` | Có, TV, chính mình | unread_only → NotificationResponse[] | Keep khi mở menu, không hứa realtime |
+| Topbar, NotificationMenu | Đánh dấu đã đọc, xóa thông báo đã đọc | PUT `/notifications/{id}/read`, DELETE `/notifications/{id}` | Có, TV, chính mình | ID → NotificationResponse hoặc 204 | Keep, cập nhật sau phản hồi, lỗi có tải lại |
 | Dashboard | Xem thống kê | GET `/admin/analytics/overview` | Có, Admin | AdminAnalyticsResponse | Replace StatsCards và ModernTable mẫu bằng dữ liệu thật, không giả 0 khi lỗi |
 | Dashboard | Tìm, lọc, phân trang người dùng | GET `/admin/users` | Có, Admin | search, status_filter, page, page_size → AdminUsersListResponse | Keep |
 | Dashboard | Khóa, mở khóa | PUT, DELETE `/admin/users/{id}/ban` | Có, Admin | ID và lý do tùy chọn → AdminUserResponse | Keep |

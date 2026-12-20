@@ -1,0 +1,72 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import PageLoading from '@/shared/ui/PageLoading';
+import Sidebar from '@/features/navigation/Sidebar';
+import Topbar from '@/features/navigation/Topbar';
+import PostEditor from '@/features/posts/components/PostEditor';
+import { useToast } from '@/shared/ui/Toast';
+import { createPost } from '@/features/posts/api';
+import LoadError from '@/shared/ui/LoadError';
+import { useAuthGuard } from '@/features/auth/useAuthGuard';
+import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
+
+export default function CreatePostPage() {
+  const router = useRouter();
+
+  const { pushToast } = useToast();
+  const { isCheckingAuth, userEmail, sessionError } = useAuthGuard();
+  const { isSidebarCollapsed, isMobileSidebarOpen, setIsSidebarCollapsed, setIsMobileSidebarOpen } = useResponsiveSidebar();
+  const [searchQuery, setSearchQuery] = useState('');
+
+  if (sessionError) return <LoadError />;
+  if (isCheckingAuth) {
+    return <PageLoading label="Loading editor..." />;
+  }
+
+  const sidebarOffsetClass = isSidebarCollapsed ? 'md:ml-16' : 'md:ml-60';
+
+  return (
+    <main className="min-h-screen bg-slate-100">
+      <Sidebar
+        isCollapsed={isSidebarCollapsed}
+        isMobileOpen={isMobileSidebarOpen}
+        onCloseMobile={() => setIsMobileSidebarOpen(false)}
+        onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
+      />
+      <Topbar
+        isSidebarCollapsed={isSidebarCollapsed}
+        onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
+        userEmail={userEmail}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+      />
+      <div className={`px-4 py-6 transition-all duration-200 ${sidebarOffsetClass}`}>
+        <div className="mx-auto max-w-[1500px] space-y-5">
+          <div>
+            <h1 className="text-3xl font-bold text-slate-900">Create post</h1>
+            <p className="mt-2 text-sm text-slate-600">Draft a developer-focused post with image, tags, and preview.</p>
+          </div>
+          <PostEditor
+            mode="create"
+            onSubmit={async (draft) => {
+              try {
+                const newPost = await createPost({
+                  title: draft.title,
+                  content: draft.content,
+                  cover_image: draft.image,
+                  tags: draft.tags,
+                });
+                pushToast(newPost.status === 'pending' ? 'Post submitted for moderation' : 'Post published');
+                router.push(`/post/${newPost.id}`);
+              } catch {
+                pushToast('Failed to publish post');
+              }
+            }}
+          />
+        </div>
+      </div>
+    </main>
+  );
+}

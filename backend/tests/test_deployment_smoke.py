@@ -9,6 +9,46 @@ from scripts.deployment_smoke import request_json, run_smoke
 from test_api_security_v1 import auth, http_api  # noqa: F401 - reuse isolated HTTP/SQLite fixture
 
 
+def test_post_and_notification_writes(http_api):
+    client, _, owner, viewer, admin, post, notification, _ = http_api
+    author = auth(owner)
+    reader = auth(viewer)
+    path = f'/api/v1/posts/{post.id}'
+    edited = client.patch(path, headers=author, json={'title': 'Edited smoke post'})
+    assert edited.status_code == 200
+    assert edited.json()['status'] == 'pending'
+    assert client.get(path, headers=reader).status_code == 403
+    approved = client.put(f'/api/v1/admin/posts/{post.id}/moderation', headers=auth(admin),
+                          json={'status': 'active'})
+    assert approved.status_code == 200
+    assert client.get(path, headers=reader).json()['title'] == 'Edited smoke post'
+
+    actions = [f'{path}/likes/me', f'{path}/bookmarks/me', f'/api/v1/users/{owner.id}/followers/me']
+    for url in actions:
+        assert client.put(url, headers=reader).status_code == 200
+    detail = client.get(path, headers=reader).json()
+    assert detail['is_liked'] and detail['is_bookmarked']
+    comment = client.post(f'{path}/comments', headers=reader, json={'content': 'Smoke comment'})
+    assert comment.status_code == 201
+    comments = client.get(f'{path}/comments', headers=author).json()
+    assert any(item['id'] == comment.json()['id'] for item in comments)
+    for url in actions:
+        assert client.delete(url, headers=reader).status_code == 204
+
+    notification_id = notification.id
+    item = f'/api/v1/notifications/{notification_id}'
+    assert client.put(f'{item}/read', headers=author).json()['is_read']
+    assert client.delete(item, headers=author).status_code == 204
+    remaining = client.get('/api/v1/notifications', headers=author).json()
+    assert all(entry['id'] != notification_id for entry in remaining)
+    # Only an admin can delete a post with active comments.
+    blocked = client.delete(path, headers=author)
+    assert blocked.status_code == 400
+    removed = client.delete(path, headers=auth(admin))
+    assert removed.status_code == 204
+    assert client.get(path, headers=reader).status_code == 404
+
+
 def test_supported_auth_posts_feed_tags_and_interactions(http_api):
     client, db, owner, viewer, admin, *_ = http_api
     assert db.execute(text('SELECT 1')).scalar_one() == 1
@@ -51,6 +91,8 @@ def test_supported_auth_posts_feed_tags_and_interactions(http_api):
         response = client.get(url.removeprefix('http://testserver'), headers=request_headers)
         return response.status_code, response.json()
     run_smoke('http://testserver', tokens['access_token'], request_json)
+    removed = client.delete(f'/api/v1/posts/{post_id}', headers=headers)
+    assert removed.status_code == 204
     refreshed = client.post('/api/v1/auth/refresh', json={'refresh_token': tokens['refresh_token']})
     assert refreshed.status_code == 200, refreshed.text
     logout = client.post('/api/v1/auth/logout', json={'refresh_token': refreshed.json()['refresh_token']})
