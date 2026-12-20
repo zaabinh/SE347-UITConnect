@@ -50,7 +50,7 @@ export default function EditPostPage() {
         setPost({
           title: postData.title,
           content: postData.content,
-          tags: postData.tags,
+          tags: [...postData.tags, ...(postData.requested_new_tags ?? [])],
           image: postData.cover_image || '',
         });
       } catch {

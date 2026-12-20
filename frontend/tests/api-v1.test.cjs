@@ -287,6 +287,116 @@ test('RFC 9457 errors retain detail and validation extension', async () => {
   assert.equal(requests.length, 1);
 });
 
+const { scheduleTagSuggestions } = load('features/tags/suggestions.ts');
+const tagDraft = {
+  title: 'Tối ưu Redis Cache với Python',
+  content: 'Ví dụ học máy với Node.js và C++',
+  catalog: ['Redis', 'Python', 'node.js', 'học máy', 'C++', 'C', 'SQL', 'redis', 'Kafka'],
+  selected: [' c++ ', 'C++'],
+  interests: ['kafka', 'redis'],
+};
+
+test('editor suggests existing whole terms in English and Vietnamese without sending a draft', (t) => {
+  reset();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let result;
+  const update = (next) => { result = next; };
+  scheduleTagSuggestions(tagDraft, update);
+  assert.equal(result.source, 'loading');
+  t.mock.timers.tick(700);
+  assert.deepEqual(result, { source: 'keywords', tags: ['redis', 'python', 'học máy', 'node.js'] });
+  scheduleTagSuggestions({ ...tagDraft, title: 'HOC MAY', content: 'TypeScript and MySQL' }, update);
+  t.mock.timers.tick(700);
+  assert.deepEqual(result.tags, ['học máy']);
+  scheduleTagSuggestions({ ...tagDraft, title: '  ', content: ' ' }, update);
+  assert.deepEqual(result, { source: 'interests', tags: ['redis', 'kafka'] });
+  scheduleTagSuggestions({ ...tagDraft, catalog: [] }, update);
+  assert.deepEqual(result.tags, []);
+  assert.equal(requests.length, 0);
+});
+
+test('editor debounces, aborts obsolete requests and rejects late or out-of-catalog matches', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const pending = [];
+  const client = (query, signal) => new Promise((resolve) => pending.push({ query, signal, resolve }));
+  let result;
+  const schedule = (draft) => scheduleTagSuggestions(draft, (next) => { result = next; }, client);
+  const cancel = schedule(tagDraft);
+  t.mock.timers.tick(699);
+  cancel();
+  t.mock.timers.tick(1);
+  assert.equal(pending.length, 0);
+
+  const abort = schedule({ ...tagDraft, title: 'a'.repeat(300), content: 'b'.repeat(2000) });
+  t.mock.timers.tick(700);
+  assert.deepEqual(pending[0].query, {
+    title: 'a'.repeat(255), content: 'b'.repeat(1500), selected_tags: ['c++'], limit: 5,
+  });
+  abort();
+  assert.equal(pending[0].signal.aborted, true);
+  const unmount = schedule(tagDraft);
+  t.mock.timers.tick(700);
+  pending[1].resolve(['Redis', 'deleted', 'c++', 'redis', 'SQL', 'python', 'Kafka', 'node.js', 'học máy']);
+  await new Promise(setImmediate);
+  pending[0].resolve(['c']);
+  await new Promise(setImmediate);
+  assert.deepEqual(result, { source: 'remote', tags: ['redis', 'sql', 'python', 'kafka', 'node.js'] });
+  unmount();
+});
+
+test('a timeout or failed suggestion request falls back to keywords, an empty response stays empty', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let result;
+  const update = (next) => { result = next; };
+  let delayed;
+  scheduleTagSuggestions(tagDraft, update, (_, signal) => new Promise((resolve) => { delayed = { signal, resolve }; }));
+  t.mock.timers.tick(700);
+  t.mock.timers.tick(3000);
+  assert.equal(delayed.signal.aborted, true);
+  delayed.resolve(['Kafka']);
+  await new Promise(setImmediate);
+  assert.deepEqual(result, { source: 'fallback', tags: ['redis', 'python', 'học máy', 'node.js'] });
+  scheduleTagSuggestions(tagDraft, update, async () => { throw new Error('offline'); });
+  t.mock.timers.tick(700);
+  await new Promise(setImmediate);
+  assert.equal(result.source, 'fallback');
+  scheduleTagSuggestions(tagDraft, update, async () => []);
+  t.mock.timers.tick(700);
+  await new Promise(setImmediate);
+  assert.deepEqual(result, { source: 'remote', tags: [] });
+});
+
+test('create and edit submit only chosen tags and preserve requests for moderation', async () => {
+  reset();
+  const post = { ...postFixture, user_id: identity.id, tags: ['redis'], requested_new_tags: ['proposed'] };
+  reply = ({ url }) => ({ data: url === '/auth/me' ? identity : post });
+  const page = componentHarness('features/posts/screens/EditPostPage.tsx', []);
+  page.render();
+  const cleanup = page.effects[0]();
+  await new Promise(setImmediate);
+  const edit = findProps(page.render(), (p) => p.mode === 'edit');
+  assert.deepEqual(edit.initialValue.tags, ['redis', 'proposed']);
+  cleanup();
+
+  for (const props of [{ mode: 'create', initialValue: postFixture }, edit]) {
+    const editor = componentHarness('features/posts/components/PostEditor.tsx', [], {
+      'next/image': { __esModule: true, default: () => null },
+    });
+    let submitted;
+    const render = () => editor.render({ ...props, onSubmit: (draft) => { submitted = draft; } });
+    const choices = () => findProps(render(), (p) => p.onAdd);
+    assert.deepEqual(choices().selected, props.initialValue.tags);
+    choices().onAdd('Python');
+    choices().onAdd('python');
+    choices().onAdd('new-request');
+    choices().onRemove('python');
+    findProps(render(), (p) => p.children === (props.mode === 'edit' ? 'Save changes' : 'Publish post')).onClick();
+    assert.deepEqual(submitted.tags, [...props.initialValue.tags, 'new-request']);
+    assert.equal(submitted.title, props.initialValue.title);
+    assert.equal(submitted.content, props.initialValue.content);
+  }
+});
+
 test('image upload sends authenticated multipart file and returns server URL', async () => {
   reset();
   reply = () => ({ data: { url: 'https://api.example.test/uploads/image.png' } });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Button from '@/shared/ui/Button';
 import Input from '@/shared/ui/Input';
@@ -8,8 +8,9 @@ import Tag from '@/shared/ui/Tag';
 import { getErrorDetail, getStoredUser } from '@/shared/api/axios';
 import { uploadImage } from '@/features/media/api';
 import { getTags } from '@/features/tags/api';
+import { scheduleTagSuggestions, uniqueTagNames, type TagSuggestions } from '@/features/tags/suggestions';
+import { useI18n } from '@/shared/i18n';
 import type { EditorPostDraft } from '@/features/posts/types';
-
 
 type PostEditorProps = {
   mode: 'create' | 'edit';
@@ -25,75 +26,138 @@ const emptyDraft: EditorPostDraft = {
   image: '',
 };
 
-type TagSuggestionsProps = {
-  tagValue: string;
+type TagPickerProps = {
+  title: string;
+  content: string;
   selected: string[];
-  onSelect: (tag: string) => void;
+  onAdd: (tag: string) => void;
+  onRemove: (tag: string) => void;
 };
 
-function TagSuggestions({ tagValue, selected, onSelect }: Readonly<TagSuggestionsProps>) {
-  const [dbTags, setDbTags] = useState<string[]>([]);
-  const [tagStatus, setTagStatus] = useState<'loading' | 'error' | 'ready'>('loading');
+function useTagCatalog() {
+  const [catalog, setCatalog] = useState<string[]>([]);
+  const [status, setStatus] = useState<'loading' | 'error' | 'ready'>('loading');
   const [retry, setRetry] = useState(0);
-  const deferredTagValue = useDeferredValue(tagValue);
 
   useEffect(() => {
-    let isMounted = true;
-
-    setTagStatus('loading');
-    getTags()
+    const controller = new AbortController();
+    const { signal } = controller;
+    setStatus('loading');
+    getTags({ signal, timeout: 5000 })
       .then((items) => {
-        if (!isMounted) {
-          return;
-        }
-
-        const tagNames = items.map((tag) => tag.name.trim().toLowerCase()).filter(Boolean);
-        setDbTags(Array.from(new Set(tagNames)).sort((a, b) => a.localeCompare(b)));
-        setTagStatus('ready');
+        if (signal.aborted) return;
+        setCatalog(uniqueTagNames(items.map((tag) => tag.name)).sort((a, b) => a.localeCompare(b)));
+        setStatus('ready');
       })
       .catch(() => {
-        if (isMounted) {
-          setTagStatus('error');
-        }
+        if (!signal.aborted) setStatus('error');
       });
 
-    return () => {
-      isMounted = false;
-    };
+    return () => controller.abort();
   }, [retry]);
 
-  const interestTags = useMemo(() => {
-    const storedUser = getStoredUser();
-    return Array.from(
-      new Set((storedUser?.interest_tags ?? []).map((tag) => tag.trim().toLowerCase()).filter(Boolean))
-    );
-  }, []);
+  return { catalog, status, reload: () => setRetry((n) => n + 1) };
+}
 
-  const recommendedTags = useMemo(() => {
-    const normalized = deferredTagValue.trim().toLowerCase();
-    const selectedTags = new Set(selected.map((tag) => tag.toLowerCase()));
-    const interestTagSet = new Set(interestTags);
-    const available = dbTags.filter((tag) => !selectedTags.has(tag) && tag.includes(normalized));
-    return available.sort((a, b) => Number(interestTagSet.has(b)) - Number(interestTagSet.has(a))).slice(0, 10);
-  }, [dbTags, deferredTagValue, selected, interestTags]);
+function DraftSuggestions({
+  title, content, selected, onAdd, catalog,
+}: Readonly<Omit<TagPickerProps, 'onRemove'> & { catalog: string[] }>) {
+  const { t } = useI18n();
+  const [result, setResult] = useState<TagSuggestions>({ source: 'loading', tags: [] });
+  const [retry, setRetry] = useState(0);
+  const interests = useMemo(() => getStoredUser()?.interest_tags ?? [], []);
 
-  if (tagStatus === 'loading') return <output>Loading tags...</output>;
-  if (tagStatus === 'error') {
-    return (
-      <p role="alert">
-        Could not load tags. <button type="button" className="underline" onClick={() => setRetry((n) => n + 1)}>Retry</button>
-      </p>
-    );
-  }
-  if (!recommendedTags.length) {
-    return <span className="text-sm text-slate-400">No matching tags yet. Press Enter to propose a new tag (admin approval required).</span>;
-  }
-  return recommendedTags.map((tag) => <Tag key={tag} label={tag} onClick={() => onSelect(tag)} />);
+  useEffect(() => scheduleTagSuggestions(
+    { title, content, selected, catalog, interests },
+    setResult
+  ), [title, content, selected, catalog, interests, retry]);
+
+  return (
+    <section aria-labelledby="draft-tag-suggestions" className="space-y-2 rounded-2xl border border-uit-100 bg-uit-50/40 p-4">
+      <h3 id="draft-tag-suggestions" className="text-sm font-semibold text-uit-800">{t('editorSuggestions')}</h3>
+      <div aria-live="polite" className="space-y-2 text-xs text-slate-600">
+        {result.source === 'loading' && <output>{t('editorFindingTags')}</output>}
+        {result.source === 'interests' && <p>{t(result.tags.length ? 'editorInterests' : 'editorWriteFirst')}</p>}
+        {result.source === 'keywords' && result.tags.length > 0 && <p>{t('editorKeywords')}</p>}
+        {result.source === 'fallback' && (
+          <p>{t('editorTagFallback')} <button type="button" className="underline" onClick={() => setRetry((n) => n + 1)}>{t('retry')}</button></p>
+        )}
+        {result.source !== 'loading' && result.source !== 'interests' && !result.tags.length && <p>{t('editorNoSuggestions')}</p>}
+        {result.tags.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {result.tags.map((tag) => <Tag key={tag} label={tag} onClick={() => onAdd(tag)} />)}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function TagPicker({ title, content, selected, onAdd, onRemove }: Readonly<TagPickerProps>) {
+  const { t } = useI18n();
+  const { catalog, status, reload } = useTagCatalog();
+  const [tagValue, setTagValue] = useState('');
+  const query = tagValue.trim().toLowerCase();
+  const matches = query ? catalog.filter((tag) => !selected.includes(tag) && tag.includes(query)).slice(0, 10) : [];
+  const add = (tag: string) => {
+    if (!tag || selected.includes(tag)) return;
+    onAdd(tag);
+    setTagValue('');
+  };
+
+  return (
+    <div className="space-y-3">
+      {selected.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {selected.map((tag) => (
+            <button key={tag} type="button" aria-label={t('editorRemoveTag') + ' #' + tag} onClick={() => onRemove(tag)}
+              className="max-w-full break-all rounded-full bg-uit-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-uit-700">
+              #{tag} {status === 'ready' && !catalog.includes(tag) && <span>({t('editorNewTag')}) </span>}
+              <span aria-hidden="true">×</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {status === 'loading' && <output>{t('tagsLoading')}</output>}
+      {status === 'error' && (
+        <p role="alert" className="text-sm text-rose-600">
+          {t('tagsError')} <button type="button" className="underline" onClick={reload}>{t('retry')}</button>
+        </p>
+      )}
+      {status === 'ready' && !catalog.length && <p className="text-sm text-slate-600">{t('tagsEmpty')}</p>}
+      {catalog.length > 0 && <DraftSuggestions title={title} content={content} selected={selected} catalog={catalog} onAdd={onAdd} />}
+      <label htmlFor="post-tag" className="block text-sm font-medium text-slate-700">{t('editorSearchTags')}</label>
+      <div className="flex gap-2">
+        <input
+          id="post-tag"
+          value={tagValue}
+          onChange={(event) => setTagValue(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              add(query);
+            }
+          }}
+          placeholder={t('editorAddPlaceholder')}
+          className="min-w-0 flex-1 rounded-2xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-forum-primary"
+        />
+        <Button type="button" variant="outline" disabled={!query || selected.includes(query)} onClick={() => add(query)}>
+          {t('editorAddTag')}
+        </Button>
+      </div>
+      <p className="text-xs text-slate-600">{t('editorManualTags')}</p>
+      {status === 'ready' && query && (
+        <div aria-live="polite" className="flex flex-wrap gap-2">
+          {matches.map((tag) => <Tag key={tag} label={tag} onClick={() => add(tag)} />)}
+          {!matches.length && <span className="text-sm text-slate-500">{t('editorNoMatches')}</span>}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export default function PostEditor({ mode, initialValue = emptyDraft, onSubmit, onDelete }: Readonly<PostEditorProps>) {
-  const [draft, setDraft] = useState<EditorPostDraft>(initialValue);
-  const [tagValue, setTagValue] = useState('');
+  const [draft, setDraft] = useState<EditorPostDraft>(() => ({ ...initialValue, tags: uniqueTagNames(initialValue.tags) }));
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -102,19 +166,6 @@ export default function PostEditor({ mode, initialValue = emptyDraft, onSubmit, 
     draft.title.trim().length > 0 && draft.title.trim().length < 5
       ? 'Title must be at least 5 characters.'
       : '';
-
-  const addTag = () => {
-    const nextTag = tagValue.trim().toLowerCase();
-    if (!nextTag || draft.tags.includes(nextTag)) return;
-    setDraft((prev) => ({ ...prev, tags: [...prev.tags, nextTag] }));
-    setTagValue('');
-  };
-
-  const addSuggestedTag = (tag: string) => {
-    if (draft.tags.includes(tag)) return;
-    setDraft((prev) => ({ ...prev, tags: [...prev.tags, tag] }));
-    setTagValue('');
-  };
 
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
@@ -163,38 +214,13 @@ export default function PostEditor({ mode, initialValue = emptyDraft, onSubmit, 
             </div>
             {uploadError ? <p role="alert" className="text-sm text-rose-600">{uploadError}</p> : null}
           </div>
-          <div className="space-y-3">
-            <span className="text-sm font-medium text-slate-700">Tags</span>
-            <div className="flex gap-3">
-              <input
-                value={tagValue}
-                onChange={(event) => setTagValue(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault();
-                    addTag();
-                  }
-                }}
-                placeholder="Add a tag"
-                className="flex-1 rounded-2xl border border-slate-200 px-4 py-2.5 text-sm outline-none transition-all duration-200 focus:border-forum-primary"
-              />
-              <Button type="button" variant="outline" onClick={addTag}>
-                Add tag
-              </Button>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {draft.tags.map((tag) => (
-                <Tag key={tag} label={tag} onClick={() => setDraft((prev) => ({ ...prev, tags: prev.tags.filter((item) => item !== tag) }))} />
-              ))}
-            </div>
-            <div className="rounded-[24px] border border-slate-200 bg-slate-50/80 p-4">
-              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">Available tags</p>
-              <p className="mt-2 text-xs text-slate-400">Your interests appear first, followed by other tags in alphabetical order.</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <TagSuggestions tagValue={tagValue} selected={draft.tags} onSelect={addSuggestedTag} />
-              </div>
-            </div>
-          </div>
+          <TagPicker
+            title={draft.title}
+            content={draft.content}
+            selected={draft.tags}
+            onAdd={(tag) => setDraft((prev) => ({ ...prev, tags: uniqueTagNames([...prev.tags, tag]) }))}
+            onRemove={(tag) => setDraft((prev) => ({ ...prev, tags: prev.tags.filter((item) => item !== tag) }))}
+          />
         </div>
         <div className="mt-6 flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-5">
           {mode === 'edit' && onDelete ? (
