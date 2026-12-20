@@ -10,10 +10,11 @@ import AuthorCard from '@/features/posts/components/AuthorCard';
 import PostDetail from '@/features/posts/components/PostDetail';
 import RelatedPosts from '@/features/posts/components/RelatedPosts';
 import { fetchCurrentUser } from '@/features/auth/api';
-import { getFeed, getSimilarPosts } from '@/features/feed/api';
+import { getSimilarPosts } from '@/features/feed/api';
 import { getPost, bookmarkPost, unbookmarkPost, likePost, unlikePost, recordPostView } from '@/features/posts/api';
 import { useI18n } from '@/shared/i18n';
 import { getUserProfile } from '@/features/users/api';
+import LoadError from '@/shared/ui/LoadError';
 import { useAuthGuard } from '@/features/auth/useAuthGuard';
 import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
 import type { ApiPost, Post } from '@/features/posts/types';
@@ -43,23 +44,14 @@ async function loadRelatedPosts(postId: number) {
       similarity_reason: item.similarity_reason,
     }));
   } catch {
-    // Feed recommendations are optional when similarity search is unavailable.
-    try {
-      const feed = await getFeed({ page: 1, pageSize: 5 });
-      return (feed.items ?? [])
-        .filter((item) => item.id !== postId)
-        .slice(0, 5)
-        .map((item) => ({ post: mapPostDetail(item), author: mapAuthor(item.author) }));
-    } catch {
-      return [];
-    }
+    return null;
   }
 }
 
 export default function PostDetailPage() {
   const params = useParams<{ id: string }>();
   const { t } = useI18n();
-  const { isCheckingAuth, userEmail } = useAuthGuard();
+  const { isCheckingAuth, userEmail, sessionError } = useAuthGuard();
   const { isSidebarCollapsed, isMobileSidebarOpen, setIsSidebarCollapsed, setIsMobileSidebarOpen } = useResponsiveSidebar();
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
@@ -70,6 +62,8 @@ export default function PostDetailPage() {
   const [liked, setLiked] = useState(false);
   const [bookmarked, setBookmarked] = useState(false);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [retry, setRetry] = useState(0);
+  const [relatedError, setRelatedError] = useState(false);
   const postId = Number(params.id);
   const viewedPostId = useRef<number | null>(null);
 
@@ -124,7 +118,10 @@ export default function PostDetailPage() {
         });
 
         const related = await loadRelatedPosts(postId);
-        if (isMounted) setRelatedPosts(related);
+        if (isMounted) {
+          setRelatedError(related === null);
+          setRelatedPosts(related ?? []);
+        }
       } catch (loadError) {
         const message =
           typeof loadError === 'object' &&
@@ -152,39 +149,29 @@ export default function PostDetailPage() {
     return () => {
       isMounted = false;
     };
-  }, [postId, t]);
+  }, [postId, t, retry]);
 
   const isOwner = useMemo(() => (post ? post.authorId === currentUser?.id : false), [currentUser?.id, post]);
   const isPendingOwnerView = Boolean(post?.status === 'pending' && isOwner);
 
-  const handleToggleLike = useCallback(
-    (id: number) => {
-      const next = !liked;
-      setLiked(next);
-      setPost((prev) => (prev ? { ...prev, likes: next ? prev.likes + 1 : Math.max(0, prev.likes - 1), trendingScore: next ? prev.trendingScore + 4 : Math.max(0, prev.trendingScore - 4) } : prev));
-      const request = next ? likePost(id) : unlikePost(id);
-      void request.catch(() => {
-        setLiked(!next);
-        setPost((prev) => (prev ? { ...prev, likes: next ? Math.max(0, prev.likes - 1) : prev.likes + 1, trendingScore: next ? Math.max(0, prev.trendingScore - 4) : prev.trendingScore + 4 } : prev));
-      });
-      return next;
-    },
-    [liked]
-  );
+  const handleToggleLike = useCallback(async (id: number) => {
+    const next = !liked;
+    await (next ? likePost(id) : unlikePost(id));
+    setLiked(next);
+    setPost((prev) => prev?.id === id ? { ...prev, likes: Math.max(0, prev.likes + (next ? 1 : -1)) } : prev);
+    return next;
+  }, [liked]);
 
-  const handleToggleBookmark = useCallback(
-    (id: number) => {
-      const next = !bookmarked;
-      setBookmarked(next);
-      const request = next ? bookmarkPost(id) : unbookmarkPost(id);
-      void request.catch(() => {
-        setBookmarked(!next);
-      });
-      return next;
-    },
-    [bookmarked]
-  );
+  const handleToggleBookmark = useCallback(async (id: number) => {
+    const next = !bookmarked;
+    await (next ? bookmarkPost(id) : unbookmarkPost(id));
+    setBookmarked(next);
+    return next;
+  }, [bookmarked]);
 
+  const retryButton = <button type="button" className="mx-2 underline" onClick={() => setRetry((n) => n + 1)}>{t('retry')}</button>;
+
+  if (sessionError) return <LoadError />;
   if (isCheckingAuth || loading) {
     return <PageLoading label={t('postLoading')} />;
   }
@@ -209,8 +196,8 @@ export default function PostDetailPage() {
         />
         <div className={`px-4 py-8 transition-all duration-200 ${sidebarOffsetClass}`}>
           <div className="card-surface mx-auto max-w-3xl p-8">
-            <h1 className="text-2xl font-bold text-slate-900">{t('postNotFound')}</h1>
-            <p className="mt-3 text-sm text-slate-500">{error || t('postNotFoundDesc')}</p>
+            <h1 className="text-2xl font-bold text-slate-900">{t('postLoadError')}</h1>
+            <p className="mt-3 text-sm text-slate-500">{error || t('postNotFoundDesc')} {retryButton}</p>
             <Link href="/feed" className="mt-5 inline-flex rounded-2xl bg-forum-primary px-4 py-2 text-sm font-semibold text-white">
               {t('postBackToFeed')}
             </Link>
@@ -259,8 +246,12 @@ export default function PostDetailPage() {
             />
           </div>
           <aside className="hidden h-fit space-y-4 xl:sticky xl:top-24 xl:block">
-            <AuthorCard author={author} currentUserId={currentUser?.id} />
-            <RelatedPosts posts={relatedPosts} />
+            {author.isFollowing === undefined ? (
+              <p role="alert" className="card-surface p-5">{t('authorError')} {retryButton}</p>
+            ) : <AuthorCard author={author} currentUserId={currentUser?.id} />}
+            {relatedError ? (
+              <p role="alert" className="card-surface p-5">{t('relatedError')} {retryButton}</p>
+            ) : <RelatedPosts posts={relatedPosts} />}
           </aside>
         </div>
       </div>

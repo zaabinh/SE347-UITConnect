@@ -2,7 +2,7 @@
 
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { FiImage, FiPlusCircle, FiSend, FiZap } from 'react-icons/fi';
+import { FiPlusCircle, FiSend } from 'react-icons/fi';
 import FeedFilter from '@/features/feed/components/FeedFilter';
 import FeedSort from '@/features/feed/components/FeedSort';
 import FeedTabs from '@/features/feed/components/FeedTabs';
@@ -13,7 +13,7 @@ import Skeleton from '@/shared/ui/Skeleton';
 import { useToast } from '@/shared/ui/Toast';
 import { getStoredUser } from '@/shared/api/axios';
 import { getTags as getAllTags } from '@/features/tags/api';
-import { createPost } from '@/features/posts/api';
+import { createPost, likePost, unlikePost, bookmarkPost, unbookmarkPost } from '@/features/posts/api';
 import { getFeed } from '@/features/feed/api';
 import { useI18n } from '@/shared/i18n';
 import { getMyProfile } from '@/features/users/api';
@@ -29,7 +29,6 @@ type PostListProps = {
 
 const INITIAL_FEED_PAGE_SIZE = 16;
 const QUICK_TAG_LIMIT = 5;
-let cachedTags: string[] | null = null;
 
 function parseInterestTags(raw: unknown): string[] {
   if (Array.isArray(raw)) {
@@ -61,6 +60,10 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
   const [quickPostContent, setQuickPostContent] = useState('');
   const [quickSelectedTags, setQuickSelectedTags] = useState<string[]>([]);
   const [quickPostSubmitting, setQuickPostSubmitting] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [tagsFailed, setTagsFailed] = useState(false);
+  const [tagsLoading, setTagsLoading] = useState(true);
+  const [tagsRetry, setTagsRetry] = useState(0);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const storedUser = useMemo(() => getStoredUser(), []);
   const currentUser = useMemo<UserProfile | null>(() => {
@@ -89,23 +92,33 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
   }, [initialFeedMode]);
 
   useEffect(() => {
+    let active = true;
+    setTagsLoading(true);
+    setTagsFailed(false);
+    getAllTags()
+      .then((items) => {
+        if (active) setTags(Array.from(new Set(items.map((item) => item.name))).sort((a, b) => a.localeCompare(b)));
+      })
+      .catch(() => { if (active) setTagsFailed(true); })
+      .finally(() => { if (active) setTagsLoading(false); });
+    return () => { active = false; };
+  }, [tagsRetry]);
+
+  useEffect(() => {
     let isMounted = true;
 
     const loadFeed = async () => {
       setLoading(true);
       setError('');
       try {
-        const [response, allTags] = await Promise.all([
-          getFeed({
-            page: 1,
-            pageSize: INITIAL_FEED_PAGE_SIZE,
-            search: searchQuery,
-            tag: activeTag,
-            mode: feedMode,
-            sort: sortBy,
-          }),
-          cachedTags ? Promise.resolve(cachedTags.map((name) => ({ id: 0, name, slug: name }))) : getAllTags(),
-        ]);
+        const response = await getFeed({
+          page: 1,
+          pageSize: INITIAL_FEED_PAGE_SIZE,
+          search: searchQuery,
+          tag: activeTag,
+          mode: feedMode,
+          sort: sortBy,
+        });
         if (!isMounted) {
           return;
         }
@@ -136,9 +149,6 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
 
         setPosts(mappedPosts);
         setUsersById(mappedUsers);
-        const nextTags = Array.from(new Set(allTags.map((item) => item.name))).sort();
-        cachedTags = nextTags;
-        setTags(nextTags);
         setLikedPostIds(response.items.filter((item) => item.is_liked).map((item) => item.id));
         setBookmarkedPostIds(response.items.filter((item) => item.is_bookmarked).map((item) => item.id));
       } catch (loadError) {
@@ -169,7 +179,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
     return () => {
       isMounted = false;
     };
-  }, [activeTag, feedMode, searchQuery, sortBy, storedUser]);
+  }, [activeTag, feedMode, searchQuery, sortBy, storedUser, retry]);
 
   const handleSelectTag = useCallback((tag: string) => setActiveTag(tag), []);
   const handleClearTag = useCallback(() => setActiveTag(null), []);
@@ -198,51 +208,22 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
   );
   const handleSortChange = useCallback((value: SortOption) => setSortBy(value), []);
 
-  const handleToggleLike = useCallback(
-    (postId: number) => {
-      const nextLiked = !likedPostIds.includes(postId);
-      setLikedPostIds((prev) => (nextLiked ? [...prev, postId] : prev.filter((id) => id !== postId)));
-      setPosts((prev) =>
-        prev.map((post) =>
-          post.id === postId
-            ? {
-                ...post,
-                likes: nextLiked ? post.likes + 1 : Math.max(0, post.likes - 1),
-                trendingScore: nextLiked ? post.trendingScore + 4 : Math.max(0, post.trendingScore - 4),
-              }
-            : post
-        )
-      );
-      import('@/features/posts/api').then(({ likePost, unlikePost }) => nextLiked ? likePost(postId) : unlikePost(postId)).catch(() => {
-        setLikedPostIds((prev) => (nextLiked ? prev.filter((id) => id !== postId) : [...prev, postId]));
-        setPosts((prev) =>
-          prev.map((post) =>
-            post.id === postId
-              ? {
-                  ...post,
-                  likes: nextLiked ? Math.max(0, post.likes - 1) : post.likes + 1,
-                  trendingScore: nextLiked ? Math.max(0, post.trendingScore - 4) : post.trendingScore + 4,
-                }
-              : post
-          )
-        );
-      });
-      return nextLiked;
-    },
-    [likedPostIds]
-  );
+  const handleToggleLike = useCallback(async (postId: number) => {
+    const next = !likedPostIds.includes(postId);
+    await (next ? likePost(postId) : unlikePost(postId));
+    setLikedPostIds((ids) => next ? [...ids, postId] : ids.filter((id) => id !== postId));
+    setPosts((items) => items.map((post) => post.id === postId
+      ? { ...post, likes: Math.max(0, post.likes + (next ? 1 : -1)) }
+      : post));
+    return next;
+  }, [likedPostIds]);
 
-  const handleToggleBookmark = useCallback(
-    (postId: number) => {
-      const nextBookmarked = !bookmarkedPostIds.includes(postId);
-      setBookmarkedPostIds((prev) => (nextBookmarked ? [...prev, postId] : prev.filter((id) => id !== postId)));
-      import('@/features/posts/api').then(({ bookmarkPost, unbookmarkPost }) => nextBookmarked ? bookmarkPost(postId) : unbookmarkPost(postId)).catch(() => {
-        setBookmarkedPostIds((prev) => (nextBookmarked ? prev.filter((id) => id !== postId) : [...prev, postId]));
-      });
-      return nextBookmarked;
-    },
-    [bookmarkedPostIds]
-  );
+  const handleToggleBookmark = useCallback(async (postId: number) => {
+    const next = !bookmarkedPostIds.includes(postId);
+    await (next ? bookmarkPost(postId) : unbookmarkPost(postId));
+    setBookmarkedPostIds((ids) => next ? [...ids, postId] : ids.filter((id) => id !== postId));
+    return next;
+  }, [bookmarkedPostIds]);
 
   const handleQuickCreatePost = useCallback(async () => {
     const content = quickPostContent.trim();
@@ -260,13 +241,6 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
         tags: normalizedTags,
       });
 
-      const mapped = mapPost(created);
-      const mappedAuthor = mapAuthor(created.author);
-      setPosts((prev) => [mapped, ...prev]);
-      setUsersById((prev) => ({ ...prev, [mappedAuthor.id]: mappedAuthor }));
-      if (normalizedTags.length) {
-        setTags((prev) => Array.from(new Set([...prev, ...normalizedTags])).sort());
-      }
       setQuickPostTitle('');
       setQuickPostContent('');
       setQuickSelectedTags([]);
@@ -288,8 +262,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
     const interests = new Set(parseInterestTags(storedUser?.interest_tags));
     const preferred = available.filter((tag) => interests.has(tag.toLowerCase()));
     const others = available.filter((tag) => !interests.has(tag.toLowerCase()));
-    const randomizedOthers = [...others].sort(() => Math.random() - 0.5);
-    return [...preferred, ...randomizedOthers].slice(0, QUICK_TAG_LIMIT);
+    return [...quickSelectedTags, ...preferred, ...others].slice(0, QUICK_TAG_LIMIT);
   }, [quickSelectedTags, storedUser, tags]);
 
   const visiblePosts = posts.slice(0, visibleCount);
@@ -334,25 +307,6 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
 
   return (
     <section className="space-y-5">
-      <section className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="card-surface flex items-center gap-3 px-4 py-3">
-            <p className="text-sm font-semibold text-ink-800">{t('feedSettings')}</p>
-          </div>
-          <div className="card-surface flex items-center gap-3 px-4 py-3">
-            <p className="text-sm font-semibold text-ink-800">{posts.length} {t('feedPostsCount')}</p>
-          </div>
-        </div>
-        <div className="hidden items-center gap-3 xl:flex">
-          <div className="card-surface flex items-center gap-3 px-4 py-3">
-            <p className="text-sm font-semibold text-ink-800">{tags.length} {t('feedTagsCount')}</p>
-          </div>
-          <div className="card-surface flex items-center gap-3 px-4 py-3">
-            <p className="text-sm font-semibold text-ink-800">{bookmarkedPostIds.length} {t('feedSavedCount')}</p>
-          </div>
-        </div>
-      </section>
-
       <section className="dashboard-card overflow-hidden p-5">
         <div className="flex items-start gap-4">
           <Avatar src={currentUser?.avatar || FALLBACK_AVATAR} alt={currentUser?.name || 'Current user'} size={52} />
@@ -371,32 +325,34 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
                 placeholder={t('feedQuickContentPlaceholder')}
                 className="mt-3 min-h-[110px] w-full rounded-2xl border border-uit-100 bg-white/90 px-4 py-3 text-sm leading-7 text-ink-700 outline-none transition-all duration-200 focus:border-uit-300"
               />
-              <div className="mt-3 space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-ink-500">Tags</p>
-                <div className="flex flex-wrap gap-2">
-                  {quickSuggestedTags.map((tag) => {
-                    const active = quickSelectedTags.includes(tag);
-                    return (
-                      <button
-                        key={`quick-tag-${tag}`}
-                        type="button"
-                        onClick={() =>
-                          setQuickSelectedTags((prev) =>
-                            prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
-                          )
-                        }
-                        className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
-                          active
-                            ? 'border-uit-400 bg-uit-100 text-uit-800'
-                            : 'border-uit-100 bg-white text-ink-600 hover:border-uit-300 hover:bg-uit-50'
-                        }`}
-                      >
-                        #{tag}
-                      </button>
-                    );
-                  })}
+              {tags.length > 0 && (
+                <div className="mt-3 space-y-2">
+                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-ink-500">Tags</p>
+                  <div className="flex flex-wrap gap-2">
+                    {quickSuggestedTags.map((tag) => {
+                      const active = quickSelectedTags.includes(tag);
+                      return (
+                        <button
+                          key={`quick-tag-${tag}`}
+                          type="button"
+                          onClick={() =>
+                            setQuickSelectedTags((prev) =>
+                              prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
+                            )
+                          }
+                          className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                            active
+                              ? 'border-uit-400 bg-uit-100 text-uit-800'
+                              : 'border-uit-100 bg-white text-ink-600 hover:border-uit-300 hover:bg-uit-50'
+                          }`}
+                        >
+                          #{tag}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
             <div className="mt-4 flex flex-wrap gap-3">
               <Button
@@ -411,20 +367,6 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
                 <FiPlusCircle className="h-4 w-4" />
                 {t('feedOpenFullComposer')}
               </Button>
-              <button
-                type="button"
-                className="inline-flex items-center gap-2 rounded-2xl border border-uit-100 bg-white/80 px-4 py-2.5 text-sm font-semibold text-ink-700 transition-all duration-200 hover:border-uit-300 hover:bg-uit-50"
-              >
-                <FiImage className="h-4 w-4 text-uit-700" />
-                {t('feedAddMedia')}
-              </button>
-              <button
-                type="button"
-                className="inline-flex items-center gap-2 rounded-2xl border border-uit-100 bg-white/80 px-4 py-2.5 text-sm font-semibold text-ink-700 transition-all duration-200 hover:border-uit-300 hover:bg-uit-50"
-              >
-                <FiZap className="h-4 w-4 text-uit-700" />
-                {t('feedAiDraft')}
-              </button>
             </div>
           </div>
         </div>
@@ -435,7 +377,16 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
         <FeedSort value={sortBy} onChange={handleSortChange} />
       </div>
 
-      <FeedFilter tags={tags} activeTag={activeTag} onSelectTag={handleSelectTag} onClear={handleClearTag} />
+      {tagsLoading && <output>{t('tagsLoading')}</output>}
+      {!tagsLoading && !tagsFailed && !tags.length && <p>{t('tagsEmpty')}</p>}
+      {tagsFailed && (
+        <p role="alert" className="text-rose-600">
+          {t('tagsError')} <button type="button" className="underline" onClick={() => setTagsRetry((n) => n + 1)}>{t('retry')}</button>
+        </p>
+      )}
+      {tags.length || activeTag ? (
+        <FeedFilter tags={tags} activeTag={activeTag} onSelectTag={handleSelectTag} onClear={handleClearTag} />
+      ) : null}
 
       {loading ? (
         <div className="grid gap-5 md:grid-cols-2">
@@ -454,7 +405,9 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
         </div>
       ) : null}
 
-      {!loading && error ? <div className="card-surface p-6 text-center text-sm text-rose-600">{error}</div> : null}
+      {!loading && error ? <div className="card-surface p-6 text-center text-sm text-rose-600" role="alert">
+        {error} <button type="button" className="underline" onClick={() => setRetry((n) => n + 1)}>{t('retry')}</button>
+      </div> : null}
 
       {!loading && !error && !posts.length ? (
         <div className="card-surface p-6 text-center">
@@ -463,7 +416,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
         </div>
       ) : (
         <div className="grid gap-5 2xl:grid-cols-2">
-          {visiblePosts.map((post) => {
+          {!loading && !error && visiblePosts.map((post) => {
             const author = usersById[post.authorId];
             if (!author) {
               return null;

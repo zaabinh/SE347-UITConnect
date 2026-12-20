@@ -21,7 +21,6 @@ function mapCommentNode(comment: ApiComment): CommentNode {
     authorId: comment.user_id,
     content: comment.content,
     createdAt: comment.created_at,
-    likes: 0,
     author: mapAuthor(comment.author),
     replies: (comment.replies || []).map(mapCommentNode),
   };
@@ -33,11 +32,17 @@ export default function CommentSection({ postId, currentUser }: CommentSectionPr
   const [comments, setComments] = useState<CommentNode[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
   const loadComments = useCallback(async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       const data = await getComments(postId);
       setComments(data.map(mapCommentNode));
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -62,7 +67,7 @@ export default function CommentSection({ postId, currentUser }: CommentSectionPr
     <section className="card-surface rounded-3xl p-6">
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-xl font-semibold text-slate-900">Comments</h3>
-        <span className="rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-500">{totalComments} total</span>
+        {!loading && !loadFailed && <span className="rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-500">{totalComments} total</span>}
       </div>
 
       <div className="mt-5 rounded-3xl border border-slate-200 bg-slate-50 p-4">
@@ -75,12 +80,19 @@ export default function CommentSection({ postId, currentUser }: CommentSectionPr
         <div className="mt-3 flex justify-end">
           <button
             type="button"
+            disabled={!value.trim() || submitting}
             onClick={async () => {
-              if (!value.trim()) return;
-              await createComment(postId, { content: value.trim() });
-              pushToast('Comment posted');
-              setValue('');
-              await loadComments();
+              setSubmitting(true);
+              try {
+                await createComment(postId, { content: value.trim() });
+                pushToast('Comment posted');
+                setValue('');
+                await loadComments();
+              } catch {
+                pushToast('Could not post comment. Please try again.');
+              } finally {
+                setSubmitting(false);
+              }
             }}
             className="rounded-2xl bg-forum-primary px-4 py-2 text-sm font-semibold text-white transition-all duration-200 hover:bg-forum-secondary"
           >
@@ -90,13 +102,16 @@ export default function CommentSection({ postId, currentUser }: CommentSectionPr
       </div>
 
       <div className="mt-5 space-y-4">
-        {loading ? (
-          <p className="text-sm text-slate-500">Loading comments...</p>
-        ) : comments.length ? (
-          comments.map((comment) => <CommentItem key={comment.id} comment={comment} postId={postId} currentUser={currentUser} onReply={handleReply} />)
-        ) : (
+        {loading && <output className="text-sm text-slate-500">Loading comments...</output>}
+        {!loading && loadFailed && (
+          <p role="alert">Could not load comments. <button type="button" className="underline" onClick={loadComments}>Retry</button></p>
+        )}
+        {!loading && !loadFailed && comments.length === 0 && (
           <p className="text-sm text-slate-500">No comments yet. Start the discussion.</p>
         )}
+        {!loading && !loadFailed && comments.map((comment) => (
+          <CommentItem key={comment.id} comment={comment} postId={postId} currentUser={currentUser} onReply={handleReply} />
+        ))}
       </div>
     </section>
   );

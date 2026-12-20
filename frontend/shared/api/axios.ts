@@ -167,7 +167,9 @@ export async function refreshAccessToken(): Promise<string | null> {
         saveAuthSession(response.data, getStoredUser());
         return response.data.access_token;
       })
-      .catch(() => {
+      .catch((error) => {
+        const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+        if (!status || status >= 500 || status === 429) throw error;
         clearAuthSession();
         return null;
       })

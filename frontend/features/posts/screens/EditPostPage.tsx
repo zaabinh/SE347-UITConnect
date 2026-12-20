@@ -11,6 +11,7 @@ import { useToast } from '@/shared/ui/Toast';
 import { fetchCurrentUser } from '@/features/auth/api';
 import { deletePost, getPost, updatePost } from '@/features/posts/api';
 import type { EditorPostDraft } from '@/features/posts/types';
+import LoadError from '@/shared/ui/LoadError';
 import { useAuthGuard } from '@/features/auth/useAuthGuard';
 import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
 
@@ -18,7 +19,7 @@ export default function EditPostPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const { pushToast } = useToast();
-  const { isCheckingAuth, userEmail } = useAuthGuard();
+  const { isCheckingAuth, userEmail, sessionError } = useAuthGuard();
   const { isSidebarCollapsed, isMobileSidebarOpen, setIsSidebarCollapsed, setIsMobileSidebarOpen } = useResponsiveSidebar();
   const [searchQuery, setSearchQuery] = useState('');
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -31,6 +32,7 @@ export default function EditPostPage() {
 
     const loadEditor = async () => {
       setLoading(true);
+      setPost(null);
       try {
         const id = Number(params.id);
         const [postData, currentUser] = await Promise.all([getPost(id), fetchCurrentUser()]);
@@ -52,9 +54,7 @@ export default function EditPostPage() {
           image: postData.cover_image || '',
         });
       } catch {
-        if (isMounted) {
-          router.replace('/feed');
-        }
+        if (isMounted) setPost(null);
       } finally {
         if (isMounted) {
           setLoading(false);
@@ -68,6 +68,7 @@ export default function EditPostPage() {
     };
   }, [params.id, router]);
 
+  if (sessionError) return <LoadError />;
   if (isCheckingAuth || loading) {
     return <PageLoading label="Loading editor..." />;
   }
@@ -75,7 +76,7 @@ export default function EditPostPage() {
   const sidebarOffsetClass = isSidebarCollapsed ? 'md:ml-16' : 'md:ml-60';
 
   if (!post || postId === null) {
-    return null;
+    return <LoadError message="Could not load editor." />;
   }
 
   return (

@@ -24,9 +24,7 @@ export default function CommentItem({ comment, depth = 0, postId, currentUser, o
   const [isReportOpen, setIsReportOpen] = useState(false);
   const [isReporting, setIsReporting] = useState(false);
   const [reportError, setReportError] = useState('');
-  const [liked, setLiked] = useState(false);
-  const [likes, setLikes] = useState(comment.likes);
-  void currentUser;
+  const [submitting, setSubmitting] = useState(false);
 
   return (
     <div className={`${depth > 0 ? 'ml-5 border-l border-slate-200 pl-5' : ''}`}>
@@ -41,19 +39,6 @@ export default function CommentItem({ comment, depth = 0, postId, currentUser, o
           </div>
           <p className="mt-2 text-sm leading-6 text-slate-700">{comment.content}</p>
           <div className="mt-3 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setLiked((prev) => !prev);
-                setLikes((prev) => (liked ? Math.max(0, prev - 1) : prev + 1));
-                pushToast(!liked ? 'Comment liked' : 'Comment like removed');
-              }}
-              className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition-all duration-200 ${
-                liked ? 'border-forum-primary bg-forum-primary/10 text-forum-primary' : 'border-slate-200 text-slate-600 hover:border-forum-primary hover:text-forum-primary'
-              }`}
-            >
-              Like {likes}
-            </button>
             <button
               type="button"
               onClick={() => setIsReplying((prev) => !prev)}
@@ -83,12 +68,19 @@ export default function CommentItem({ comment, depth = 0, postId, currentUser, o
               <div className="flex gap-2">
                 <button
                   type="button"
+                  disabled={submitting || !replyValue.trim()}
                   onClick={async () => {
-                    if (!replyValue.trim()) return;
-                    await onReply(comment.id, replyValue.trim());
-                    pushToast('Reply posted');
-                    setReplyValue('');
-                    setIsReplying(false);
+                    setSubmitting(true);
+                    try {
+                      await onReply(comment.id, replyValue.trim());
+                      pushToast('Reply posted');
+                      setReplyValue('');
+                      setIsReplying(false);
+                    } catch {
+                      pushToast('Could not post reply. Please try again.');
+                    } finally {
+                      setSubmitting(false);
+                    }
                   }}
                   className="rounded-2xl bg-forum-primary px-4 py-2 text-sm font-semibold text-white transition-all duration-200 hover:bg-forum-secondary"
                 >

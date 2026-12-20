@@ -9,7 +9,6 @@ import {
   FiHome,
   FiLogOut,
   FiPlusSquare,
-  FiSettings,
   FiShield,
   FiTrendingUp,
   FiUsers
@@ -48,7 +47,6 @@ function Sidebar({ isCollapsed, isMobileOpen, onToggleCollapse, onCloseMobile }:
       { label: t('sidebarFollowing'), href: '/feed?tab=following', icon: FiUsers, match: 'exact' },
       { label: t('sidebarTrending'), href: '/feed?tab=trending', icon: FiTrendingUp, match: 'exact' },
       { label: t('sidebarBookmarks'), href: `${currentProfileHref}?tab=bookmarks`, icon: FiBookmark },
-      { label: t('sidebarSettings'), href: '/settings', icon: FiSettings, match: 'startsWith' },
       ...(isAdmin ? [{ label: t('sidebarAdmin'), href: '/dashboard', icon: FiShield, match: 'startsWith' as const }] : []),
     ],
     [currentProfileHref, isAdmin, t]

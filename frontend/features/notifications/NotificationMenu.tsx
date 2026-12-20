@@ -27,6 +27,7 @@ export default function NotificationMenu({ isNotificationOpen, onToggle }: Reado
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [isLoadingNotifications, setIsLoadingNotifications] = useState(false);
   const [notificationError, setNotificationError] = useState('');
+  const [retry, setRetry] = useState(0);
   const showNotifications = !isLoadingNotifications && !notificationError;
   const unreadCount = notifications.filter((notification) => !notification.is_read).length;
 
@@ -59,7 +60,7 @@ export default function NotificationMenu({ isNotificationOpen, onToggle }: Reado
     return () => {
       cancelled = true;
     };
-  }, [isNotificationOpen, t]);
+  }, [isNotificationOpen, retry, t]);
 
   const handleNotificationClick = async (notification: NotificationItem) => {
     if (notification.is_read) {
@@ -70,18 +71,16 @@ export default function NotificationMenu({ isNotificationOpen, onToggle }: Reado
       const updatedNotification = await markNotificationRead(notification.id);
       setNotifications((items) => items.map((item) => (item.id === notification.id ? updatedNotification : item)));
     } catch {
-      setNotifications((items) => items.map((item) => (item.id === notification.id ? { ...item, is_read: true } : item)));
+      setNotificationError(t('actionFailed'));
     }
   };
 
   const handleDeleteNotification = async (notificationId: number) => {
-    setNotifications((items) => items.filter((item) => item.id !== notificationId));
     try {
       await deleteReadNotification(notificationId);
+      setNotifications((items) => items.filter((item) => item.id !== notificationId));
     } catch {
-      getMyNotifications()
-        .then((items) => setNotifications(items))
-        .catch(() => setNotificationError(t('topbarNotificationsError')));
+      setNotificationError(t('actionFailed'));
     }
   };
 
@@ -109,7 +108,12 @@ export default function NotificationMenu({ isNotificationOpen, onToggle }: Reado
           </div>
 
           {isLoadingNotifications && <p className="px-3 py-6 text-sm text-ink-500">{t('topbarNotificationsLoading')}</p>}
-          {!isLoadingNotifications && notificationError && <p className="px-3 py-6 text-sm text-rose-500">{notificationError}</p>}
+          {!isLoadingNotifications && notificationError && (
+            <p role="alert" className="px-3 py-6 text-sm text-rose-500">
+              {notificationError}
+              <button type="button" className="ml-2 underline" onClick={() => setRetry((n) => n + 1)}>{t('retry')}</button>
+            </p>
+          )}
           {showNotifications && notifications.length === 0 && (
             <p className="px-3 py-6 text-sm text-ink-500">{t('topbarNotificationsEmpty')}</p>
           )}
@@ -124,7 +128,7 @@ export default function NotificationMenu({ isNotificationOpen, onToggle }: Reado
                   }`}
                 >
                   {!notification.is_read ? <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-ai-mint" /> : <span className="w-2 shrink-0" />}
-                  <button type="button" className="min-w-0 flex-1 text-left" onClick={() => handleNotificationClick(notification)}>
+                  <button type="button" disabled={notification.is_read} className="min-w-0 flex-1 text-left disabled:cursor-default" onClick={() => handleNotificationClick(notification)}>
                     <span className="block">
                       <span className="block text-sm font-semibold">{notification.title}</span>
                       {notification.message ? <span className="mt-1 block text-xs leading-5 text-ink-500">{notification.message}</span> : null}

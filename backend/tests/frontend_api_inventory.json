@@ -34,7 +34,7 @@
           "symbol": "getAdminOverview"
         }
       ],
-      "notes": "Dashboard dùng analytics thật; StatsCards/ModernTable mẫu hiển thị riêng với nhãn dữ liệu mẫu.",
+      "notes": "Dashboard chỉ hiển thị số liệu quản trị do API trả về.",
       "maintainer": "Đông (QuangDong-2006)",
       "maintainer_evidence": [
         "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
@@ -466,20 +466,10 @@
       "operation_id": "auth_resend_verification",
       "method": "POST",
       "path": "/api/v1/auth/resend-verification",
-      "status": "Integrated",
-      "clients": [
-        {
-          "file": "frontend/features/auth/api.ts",
-          "symbol": "resendVerification"
-        }
-      ],
-      "consumers": [
-        {
-          "file": "frontend/features/auth/screens/VerifyEmailPage.tsx",
-          "symbol": "resendVerification"
-        }
-      ],
-      "notes": "Frontend gọi thật nhưng backend chỉ validate và trả verification temporarily disabled; không có email verification hoạt động.",
+      "status": "Planned",
+      "clients": [],
+      "consumers": [],
+      "notes": "Backend chỉ trả thông báo tạm tắt. Trang verify-email giải thích trạng thái và dẫn về đăng nhập, không gửi yêu cầu.",
       "maintainer": "Thiện (Thien-create)",
       "maintainer_evidence": [
         "user-assignment: Authentication APIs",
@@ -514,20 +504,10 @@
       "operation_id": "auth_verify_email",
       "method": "POST",
       "path": "/api/v1/auth/verify-email",
-      "status": "Integrated",
-      "clients": [
-        {
-          "file": "frontend/features/auth/api.ts",
-          "symbol": "verifyEmail"
-        }
-      ],
-      "consumers": [
-        {
-          "file": "frontend/features/auth/screens/VerifyEmailPage.tsx",
-          "symbol": "verifyEmail"
-        }
-      ],
-      "notes": "Frontend gọi thật nhưng backend chỉ validate và trả verification temporarily disabled; không có email verification hoạt động.",
+      "status": "Planned",
+      "clients": [],
+      "consumers": [],
+      "notes": "Backend chỉ trả thông báo tạm tắt. Trang verify-email giải thích trạng thái và dẫn về đăng nhập, không gửi yêu cầu.",
       "maintainer": "Thiện (Thien-create)",
       "maintainer_evidence": [
         "user-assignment: Authentication APIs",
@@ -549,13 +529,9 @@
         {
           "file": "frontend/features/feed/components/PostList.tsx",
           "symbol": "getFeed"
-        },
-        {
-          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
-          "symbol": "getFeed"
         }
       ],
-      "notes": "Feed search/tag/mode/sort; chi tiết dùng fallback khi similar thất bại. Query tag URL chưa được khôi phục vào state.",
+      "notes": "Feed dùng search/tag/mode/sort. Không thay thế kết quả similar bằng bài từ feed.",
       "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
       "maintainer_evidence": [
         "user-assignment: Feed, Search & Recommendation"
@@ -1160,7 +1136,7 @@
           "symbol": "getTags"
         }
       ],
-      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "notes": "Danh mục thật cho feed và editor. Onboarding chỉ tải sau khi auth/me xác nhận profile_completed.",
       "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
       "maintainer_evidence": [
         "user-assignment: Feed, Search & Recommendation"

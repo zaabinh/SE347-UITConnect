@@ -8,6 +8,7 @@ import Topbar from '@/features/navigation/Topbar';
 import PostEditor from '@/features/posts/components/PostEditor';
 import { useToast } from '@/shared/ui/Toast';
 import { createPost } from '@/features/posts/api';
+import LoadError from '@/shared/ui/LoadError';
 import { useAuthGuard } from '@/features/auth/useAuthGuard';
 import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
 
@@ -15,10 +16,11 @@ export default function CreatePostPage() {
   const router = useRouter();
 
   const { pushToast } = useToast();
-  const { isCheckingAuth, userEmail } = useAuthGuard();
+  const { isCheckingAuth, userEmail, sessionError } = useAuthGuard();
   const { isSidebarCollapsed, isMobileSidebarOpen, setIsSidebarCollapsed, setIsMobileSidebarOpen } = useResponsiveSidebar();
   const [searchQuery, setSearchQuery] = useState('');
 
+  if (sessionError) return <LoadError />;
   if (isCheckingAuth) {
     return <PageLoading label="Loading editor..." />;
   }

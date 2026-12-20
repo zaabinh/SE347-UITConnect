@@ -15,20 +15,16 @@ type PostCardProps = {
   author: UserProfile;
   activeTag?: string | null;
   onSelectTag?: (tag: string) => void;
-  liked?: boolean;
-  bookmarked?: boolean;
-  onLikeToggle?: (postId: number) => boolean;
-  onBookmarkToggle?: (postId: number) => boolean;
+  liked: boolean;
+  bookmarked: boolean;
+  onLikeToggle: (postId: number) => Promise<boolean>;
+  onBookmarkToggle: (postId: number) => Promise<boolean>;
 };
 
 function PostCard({ post, author, activeTag, onSelectTag, liked, bookmarked, onLikeToggle, onBookmarkToggle }: PostCardProps) {
   const router = useRouter();
   const handleOpenPost = useCallback(() => router.push(`/post/${post.id}`), [post.id, router]);
   const handleCommentClick = useCallback(() => router.push(`/post/${post.id}`), [post.id, router]);
-  const resolvedLiked = liked ?? false;
-  const resolvedBookmarked = bookmarked ?? false;
-  const resolvedLikeToggle = onLikeToggle ?? (() => false);
-  const resolvedBookmarkToggle = onBookmarkToggle ?? (() => false);
 
   return (
     <article className="dashboard-card content-auto overflow-hidden p-5 transition-all duration-300 hover:-translate-y-1">
@@ -42,13 +38,7 @@ function PostCard({ post, author, activeTag, onSelectTag, liked, bookmarked, onL
             </p>
           </div>
         </div>
-        <div className="rounded-full bg-gradient-to-r from-uit-50 to-ai-cyan/10 px-3 py-1 text-xs font-semibold text-uit-700">#{post.tags[0]}</div>
       </header>
-
-      <div className="flex flex-wrap gap-2">
-        <span className="rounded-full bg-uit-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-uit-700">Feed wireframe</span>
-        <span className="rounded-full bg-ink-100 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-ink-500">Post card</span>
-      </div>
 
       <button type="button" onClick={handleOpenPost} className="mt-4 block text-left text-2xl font-semibold tracking-tight text-ink-900 transition-all duration-200 hover:text-uit-700">
         {post.title}
@@ -63,17 +53,7 @@ function PostCard({ post, author, activeTag, onSelectTag, liked, bookmarked, onL
 
       {post.image ? (
         <div className="relative mt-5 h-64 overflow-hidden rounded-[26px]">
-          <>
-            <Image src={post.image} alt={post.title} fill sizes="(max-width: 1280px) 100vw, 900px" loading="lazy" className="object-cover" />
-            <div className="absolute inset-0 bg-gradient-to-t from-ink-900/55 via-transparent to-transparent" />
-            {/* <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between rounded-2xl border border-white/20 bg-white/12 px-4 py-3 text-white backdrop-blur-md">
-              <div>
-                <p className="text-xs uppercase tracking-[0.28em] text-white/70">AI relevance</p>
-                <p className="mt-1 text-sm font-semibold">Recommended for developers following {post.tags[0]}</p>
-              </div>
-              <FiZap className="h-5 w-5" />
-            </div> */}
-          </>
+          <Image src={post.image} alt={post.title} fill sizes="(max-width: 1280px) 100vw, 900px" loading="lazy" className="object-cover" />
         </div>
       ) : null}
 
@@ -91,10 +71,10 @@ function PostCard({ post, author, activeTag, onSelectTag, liked, bookmarked, onL
       <PurePostActions
         post={post}
         compact
-        liked={resolvedLiked}
-        bookmarked={resolvedBookmarked}
-        onLikeToggle={resolvedLikeToggle}
-        onBookmarkToggle={resolvedBookmarkToggle}
+        liked={liked}
+        bookmarked={bookmarked}
+        onLikeToggle={onLikeToggle}
+        onBookmarkToggle={onBookmarkToggle}
         onCommentClick={handleCommentClick}
       />
     </article>

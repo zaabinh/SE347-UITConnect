@@ -65,7 +65,6 @@ export type Comment = {
   authorId: string;
   content: string;
   createdAt: string;
-  likes: number;
 };
 
 export type CommentNode = Comment & {

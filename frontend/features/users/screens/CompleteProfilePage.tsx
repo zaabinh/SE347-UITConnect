@@ -49,6 +49,8 @@ function CompleteProfileContent() {
   const searchParams = useSearchParams();
   const promptDetails = useMemo(() => searchParams.get('prompt') === 'details', [searchParams]);
 
+  const [tagStatus, setTagStatus] = useState<'unavailable' | 'loading' | 'error' | 'ready'>('loading');
+  const [retry, setRetry] = useState(0);
   const [availableTags, setAvailableTags] = useState<string[]>([]);
   const [avatarPreview, setAvatarPreview] = useState('');
   const [form, setForm] = useState({
@@ -97,16 +99,30 @@ function CompleteProfileContent() {
         interestTags: user.interest_tags || [],
       }));
     }
+  }, []);
 
+  useEffect(() => {
+    let active = true;
+    setTagStatus('loading');
     void (async () => {
       try {
+        const user = await fetchCurrentUser();
+        if (!active) return;
+        if (!user.profile_completed) {
+          setTagStatus('unavailable');
+          return;
+        }
         const tags = await getTags();
-        setAvailableTags((tags || []).map((t) => t.name));
+        if (active) {
+          setAvailableTags(tags.map((tag) => tag.name));
+          setTagStatus('ready');
+        }
       } catch {
-        // non-blocking
+        if (active) setTagStatus('error');
       }
     })();
-  }, []);
+    return () => { active = false; };
+  }, [retry]);
 
   const selectedTags = useMemo(() => new Set(form.interestTags), [form.interestTags]);
 
@@ -308,7 +324,12 @@ function CompleteProfileContent() {
 
               <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
                 <p className="text-sm font-semibold text-slate-800">Interest tags</p>
-                <p className="mt-1 text-xs text-slate-500">Choose topics to personalize your feed.</p>
+                {tagStatus === 'unavailable' && <p>Choose your interests in Edit Profile after completing your profile.</p>}
+                {tagStatus === 'loading' && <output>Loading tags...</output>}
+                {tagStatus === 'error' && (
+                  <p role="alert">Cannot load tags. <button type="button" className="underline" onClick={() => setRetry((n) => n + 1)}>Retry</button></p>
+                )}
+                {tagStatus === 'ready' && !availableTags.length && <p>No tags yet.</p>}
                 <div className="mt-3 flex flex-wrap gap-2">
                   {availableTags.map((tag) => {
                     const active = selectedTags.has(tag);
@@ -343,14 +364,22 @@ function CompleteProfileContent() {
           {error ? <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p> : null}
 
           <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-5">
-            {promptDetails ? (
+            {promptDetails && tagStatus !== 'unavailable' ? (
               <Button
                 type="button"
                 variant="outline"
                 onClick={async () => {
-                  const user = await fetchCurrentUser();
-                  localStorage.setItem(`profile_details_skipped:${user.id || user.email}`, '1');
-                  router.push('/feed');
+                  try {
+                    const user = await fetchCurrentUser();
+                    if (!user.profile_completed) {
+                      setTagStatus('unavailable');
+                      return;
+                    }
+                    localStorage.setItem(`profile_details_skipped:${user.id || user.email}`, '1');
+                    router.push('/feed');
+                  } catch {
+                    setError('Unable to check your profile. Please try again.');
+                  }
                 }}
               >
                 Skip for now

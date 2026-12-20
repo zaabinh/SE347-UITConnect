@@ -222,8 +222,6 @@ test('auth forms use the original anonymous POST resources and payloads', async 
     [() => authApi.register(registration), 'register', registration],
     [() => authApi.requestPasswordReset(email), 'forgot-password', { email }],
     [() => authApi.resetPassword('fixture', password), 'reset-password', { token: 'fixture', password }],
-    [() => authApi.verifyEmail('fixture'), 'verify-email', { token: 'fixture' }],
-    [() => authApi.resendVerification(email), 'resend-verification', { email }],
   ]) {
     await call();
     const request = requests.at(-1);
@@ -320,6 +318,7 @@ function componentHarness(file, initialState, additionalMocks = {}) {
       const slot = index++;
       return states[slot] ??= { current: value };
     },
+    memo: (fn) => fn,
     useMemo: (fn) => fn(),
     useCallback: (fn) => fn,
     useEffect: (fn) => effects.push(fn),
@@ -329,13 +328,14 @@ function componentHarness(file, initialState, additionalMocks = {}) {
     __components: true,
     react: hooks,
     'next/link': { __esModule: true, default: () => null },
-    'next/navigation': { useRouter: () => ({}), useParams: () => ({ id: '42' }) },
+    'next/navigation': { useRouter: () => ({}), usePathname: () => '/feed', useSearchParams: () => new URLSearchParams(), useParams: () => ({ id: '42' }) },
     '@/shared/api/axios': auth,
     '@/features/auth/api': authApi,
     '@/features/posts/api': posts,
     '@/features/feed/api': feed,
     '@/features/tags/api': tags,
     '@/features/users/api': profile,
+    '@/features/notifications/api': notifications,
     '@/shared/i18n': { useI18n: () => ({ t: (key) => key }) },
     '@/features/auth/useAuthGuard': { useAuthGuard: () => ({ isCheckingAuth: false }) },
     '@/features/navigation/useResponsiveSidebar': { useResponsiveSidebar: () => ({}) },
@@ -391,15 +391,15 @@ test('quick publish distinguishes pending moderation from active posts', async (
   }
 });
 
-test('feed optimistic callbacks send the new liked and bookmarked states', async () => {
+test('feed callbacks send the new liked and bookmarked states', async () => {
   reset();
   for (const initiallySelected of [false, true]) {
     const state = [ [postFixture], { author: authorFixture }, [], false, '', 'for-you', null, 'latest', 4, false,
       initiallySelected ? [42] : [], initiallySelected ? [42] : [] ];
     const harness = componentHarness('features/feed/components/PostList.tsx', state);
     let actions = findProps(harness.render(), (props) => props.post?.id === 42 && props.onLikeToggle);
-    assert.equal(actions.onLikeToggle(42), !initiallySelected);
-    assert.equal(actions.onBookmarkToggle(42), !initiallySelected);
+    assert.equal(await actions.onLikeToggle(42), !initiallySelected);
+    assert.equal(await actions.onBookmarkToggle(42), !initiallySelected);
     await new Promise(setImmediate);
     assert.deepEqual(requests.slice(-2).map((r) => [r.method, r.url]), [
       [initiallySelected ? 'delete' : 'put', '/posts/42/likes/me'],
@@ -422,8 +422,8 @@ test('detail callbacks send desired state and record one view per mount', async 
     harness.effects[0]();
     await new Promise(setImmediate);
     assert.equal(requests.filter((r) => r.url.endsWith('/views')).length, initiallySelected ? 2 : 1);
-    actions.onLikeToggle(42);
-    actions.onBookmarkToggle(42);
+    await actions.onLikeToggle(42);
+    await actions.onBookmarkToggle(42);
     await new Promise(setImmediate);
     assert.deepEqual(requests.slice(-2).map((r) => [r.method, r.url]), [
       [initiallySelected ? 'delete' : 'put', '/posts/42/likes/me'],
@@ -432,13 +432,12 @@ test('detail callbacks send desired state and record one view per mount', async 
   }
 });
 
-test('post detail keeps the embedded author and falls back to other feed posts when optional requests fail', async () => {
+test('post detail keeps the embedded author and offers retry without mislabelling unrelated posts when optional requests fail', async () => {
   reset();
   const post = { ...postFixture, user_id: authorFixture.id, author: authorFixture };
   reply = ({ url }) => {
     if (url === '/posts/42') return { data: post };
     if (url === '/auth/me') return { data: identity };
-    if (url === '/feed') return { data: { items: [post, { ...post, id: 43 }] } };
     throw new Error('Optional data unavailable');
   };
   const harness = componentHarness('features/posts/screens/PostDetailPage.tsx', []);
@@ -447,9 +446,11 @@ test('post detail keeps the embedded author and falls back to other feed posts w
   await new Promise(setImmediate);
   const detail = harness.render();
   assert.equal(findProps(detail, (props) => props.onLikeToggle).author.id, authorFixture.id);
-  assert.deepEqual(findProps(detail, (props) => props.posts).posts.map(({ post }) => post.id), [43]);
-  assert.deepEqual(requests.slice(-3).map(({ url }) => url), [
-    '/users/by-username/author', '/recommendations/posts/42/similar', '/feed',
+  assert.equal(findProps(detail, (props) => props.posts), undefined);
+  assert.ok(findProps(detail, (props) => props.role === 'alert'));
+  assert.ok(findProps(detail, (props) => props.children === 'retry'));
+  assert.deepEqual(requests.slice(-2).map(({ url }) => url), [
+    '/users/by-username/author', '/recommendations/posts/42/similar',
   ]);
   cleanup();
 });
@@ -464,6 +465,86 @@ test('follow button accepts unfollow 204 and passes intended state to parent', a
     assert.equal(changed, !isFollowing);
     assert.equal(requests.at(-1).method, isFollowing ? 'delete' : 'put');
     assert.equal(requests.at(-1).url, '/users/author/followers/me');
+  }
+});
+
+test('failed post writes keep the original state and never announce success', async () => {
+  reset();
+  reply = (config) => { throw problem(config, 503); };
+  const messages = [];
+  const toasts = { '@/shared/ui/Toast': { useToast: () => ({ pushToast: (text) => messages.push(text) }) } };
+  const actions = componentHarness('features/posts/components/PostActions.tsx', [], toasts);
+  for (const page of [
+    componentHarness('features/feed/components/PostList.tsx', [[postFixture], { author: authorFixture }, [], false]),
+    componentHarness('features/posts/screens/PostDetailPage.tsx', ['', false, '', postFixture, authorFixture]),
+  ]) {
+    const current = () => findProps(page.render(), (props) => props.post?.id === 42 && props.onLikeToggle);
+    const like = findProps(actions.render(current()), (p) => p['aria-label'] === 'Like');
+    const save = findProps(actions.render(current()), (p) => p.children?.includes?.('Save'));
+    await like.onClick();
+    await save.onClick();
+    assert.equal(current().liked, false);
+    assert.equal(current().bookmarked, false);
+    assert.equal(current().post.likes, 1);
+  }
+  assert.deepEqual(messages, Array(4).fill('actionFailed'));
+  assert.equal(requests.length, 4);
+});
+
+test('a transient refresh failure preserves the session for retry', async () => {
+  reset();
+  reply = (config) => { throw problem(config, config.url === '/auth/refresh' ? 503 : 401); };
+  await assert.rejects(authApi.fetchCurrentUser(), (err) => err.response.status === 503);
+  assert.equal(auth.getRefreshToken(), tokens.refresh_token);
+  assert.equal(auth.getAccessToken(), tokens.access_token);
+});
+
+test('verification links show disabled status and cannot submit a token or resend', () => {
+  reset();
+  const page = componentHarness('features/auth/screens/VerifyEmailPage.tsx', []);
+  const tree = page.render();
+  assert.ok(findProps(tree, (p) => p.children === 'verificationDisabled'));
+  assert.ok(findProps(tree, (p) => p.href === '/login'));
+  assert.equal(findProps(tree, (p) => p.onSubmit || p.onClick), undefined);
+  assert.equal(page.effects.length, 0);
+  assert.equal(requests.length, 0);
+});
+
+test('bookmark navigation targets the signed-in profile and only owners see the saved tab', () => {
+  reset();
+  const sidebar = componentHarness('features/navigation/Sidebar.tsx', []);
+  assert.ok(findProps(sidebar.render(), (p) => p.href === '/profile/student?tab=bookmarks'));
+  const tabs = componentHarness('features/users/components/ProfileTabs.tsx', []);
+  for (const showBookmarks of [true, false]) {
+    assert.equal(tabs.render({ showBookmarks }).props.items.some((item) => item.value === 'bookmarks'), showBookmarks);
+  }
+});
+
+test('notification failures do not mark read or remove a saved row locally', async () => {
+  reset();
+  reply = (config) => { throw problem(config, 503); };
+  for (const is_read of [false, true]) {
+    const row = { id: 9, is_read, title: 'Test notification', created_at: postFixture.createdAt };
+    const menu = componentHarness('features/notifications/NotificationMenu.tsx', [[row]]);
+    const props = findProps(menu.render({ isNotificationOpen: true }), (p) => is_read ? p['aria-label'] === 'topbarNotificationsDelete' : p.onClick && p.disabled === false);
+    await props.onClick();
+    const result = menu.render({ isNotificationOpen: true });
+    assert.ok(findProps(result, (p) => p.role === 'alert'));
+    assert.ok(findProps(result, (p) => p.children === 'retry'));
+    assert.equal(Boolean(findProps(result, (p) => p.children === 1)), !is_read);
+  }
+});
+
+test('landing, feed, cards and dashboard have no sample UI or unbacked actions', () => {
+  for (const [page, unsupported] of [
+    ['features/landing/screens/LandingPage.tsx', /Testimonials|landing\/components\/(?:Features|FAQ|Footer)/],
+    ['features/landing/components/LandingCollage.tsx', /landingCollageApply|Internship|contributors/i],
+    ['features/feed/components/PostList.tsx', /feedAiDraft|feedAddMedia|Math\.random/],
+    ['features/posts/PostCard.tsx', /Feed wireframe|Post card|AI relevance/i],
+    ['features/posts/components/CommentItem.tsx', /Comment liked|setLikes?\(/],
+    ['features/admin/screens/DashboardPage.tsx', /StatsCards|ModernTable|AI usage/],
+  ]) {
+    assert.doesNotMatch(fs.readFileSync(path.resolve(root, page), 'utf8'), unsupported, page);
   }
 });
 
@@ -497,6 +578,12 @@ test('production API consumers use frozen resources without legacy mock imports'
       if (!/\.tsx?$/.test(file)) continue;
       const source = ts.createSourceFile(file, fs.readFileSync(path.resolve(root, folder, file), 'utf8'), ts.ScriptTarget.Latest, true);
       function visit(node) {
+        if (ts.isJsxOpeningElement(node) && node.tagName.getText(source) === 'button') {
+          const props = node.attributes.properties;
+          const handled = props.some((p) => ts.isJsxSpreadAttribute(p) || ['onClick', 'onMouseDown'].includes(p.name?.getText(source))
+            || (p.name?.getText(source) === 'type' && p.initializer?.text === 'submit'));
+          assert.ok(handled, file + ': native button requires a handler or form submit');
+        }
         if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
           assert.ok(!/(?:^|\/)(?:mockData|forumStore)(?:\.[jt]sx?)?$/.test(node.moduleSpecifier.text),
             `${file}: production consumers must not import the legacy mock store or seed`);
@@ -512,6 +599,7 @@ test('production API consumers use frozen resources without legacy mock imports'
           const method = node.expression.name.text.toUpperCase();
           assert.ok(contract.endpoints.some((entry) => entry.method === method
             && new RegExp(`^${entry.path.replace(/\{[^}]+\}/g, '[^/]+')}$`).test(`/api/v1${url}`)), `${file}: ${method} ${url} absent from frozen contract`);
+          assert.ok(!['/auth/verify-email', '/auth/resend-verification'].includes(url), file + ': disabled verification');
           checked++;
         }
         ts.forEachChild(node, visit);

@@ -6,6 +6,7 @@ import Sidebar from '@/features/navigation/Sidebar';
 import Topbar from '@/features/navigation/Topbar';
 import PostList from '@/features/feed/components/PostList';
 import { useI18n } from '@/shared/i18n';
+import LoadError from '@/shared/ui/LoadError';
 import { useAuthGuard } from '@/features/auth/useAuthGuard';
 import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
 import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
@@ -20,16 +21,17 @@ export default function FeedPage() {
 }
 
 function FeedPageContent() {
-  const { isCheckingAuth, userEmail } = useAuthGuard();
+  const { isCheckingAuth, userEmail, sessionError } = useAuthGuard();
   const { t } = useI18n();
   const searchParams = useSearchParams();
   const { isSidebarCollapsed, isMobileSidebarOpen, setIsSidebarCollapsed, setIsMobileSidebarOpen } = useResponsiveSidebar();
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(searchParams.get('q') ?? '');
   const debouncedSearch = useDebouncedValue(searchQuery, 350);
   const handleCloseMobileSidebar = useCallback(() => setIsMobileSidebarOpen(false), [setIsMobileSidebarOpen]);
   const handleToggleSidebarCollapse = useCallback(() => setIsSidebarCollapsed((prev) => !prev), [setIsSidebarCollapsed]);
   const handleOpenMobileSidebar = useCallback(() => setIsMobileSidebarOpen(true), [setIsMobileSidebarOpen]);
 
+  if (sessionError) return <LoadError />;
   if (isCheckingAuth) {
     return <PageLoading label={t('feedCheckingSession')} />;
   }

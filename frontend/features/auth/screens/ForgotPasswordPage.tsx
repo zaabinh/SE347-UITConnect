@@ -9,6 +9,7 @@ export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-100 px-4">
@@ -20,15 +21,20 @@ export default function ForgotPasswordPage() {
           onSubmit={async (event) => {
             event.preventDefault();
             setLoading(true);
+            setMessage('');
+            setError('');
             try {
               const response = await requestPasswordReset(email);
-              setMessage(response.data.message ?? 'If the email exists, a reset link has been sent.');
+              setMessage(response.data.message ?? 'Password reset request received.');
+            } catch {
+              setError('Could not request a password reset. Please try again.');
             } finally {
               setLoading(false);
             }
           }}
         >
           <Input id="forgot-email" label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          {error ? <p role="alert" className="text-rose-600">{error}</p> : null}
           {message ? <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{message}</p> : null}
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? 'Sending...' : 'Send reset link'}

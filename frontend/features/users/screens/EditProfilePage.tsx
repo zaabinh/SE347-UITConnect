@@ -29,9 +29,12 @@ const CAREER_GOALS_BY_MAJOR: Record<string, string[]> = {
   Other: ['Other'],
 };
 
+import LoadError from '@/shared/ui/LoadError';
+
 export default function EditProfilePage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
@@ -81,7 +84,7 @@ export default function EditProfilePage() {
           custom_goal: '',
         });
       } catch {
-        setError('Unable to load profile.');
+        setLoadFailed(true);
       } finally {
         setLoading(false);
       }
@@ -124,6 +127,10 @@ export default function EditProfilePage() {
       if (avatarPreview) URL.revokeObjectURL(avatarPreview);
     };
   }, [avatarPreview]);
+
+  if (loadFailed) {
+    return <LoadError message="Unable to load profile." />;
+  }
 
   if (loading) {
     return <main className="flex min-h-screen items-center justify-center bg-slate-100">Loading...</main>;

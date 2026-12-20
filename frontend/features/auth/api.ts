@@ -19,14 +19,6 @@ export function resetPassword(token: string, password: string) {
   return api.post('/auth/reset-password', { token, password });
 }
 
-export function verifyEmail(token: string) {
-  return api.post('/auth/verify-email', { token });
-}
-
-export function resendVerification(email: string) {
-  return api.post('/auth/resend-verification', { email });
-}
-
 export async function fetchCurrentUser() {
   const response = await api.get<AuthUser>('/auth/me');
   saveStoredUser(response.data);

@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { clearAuthSession, getStoredUser } from '@/shared/api/axios';
+import { isAxiosError } from 'axios';
+import { clearAuthSession } from '@/shared/api/axios';
 import { fetchCurrentUser } from '@/features/auth/api';
 
 function resolveProtectedDestination(currentPath: string, user: { status: string; is_verified: boolean; profile_completed: boolean; email: string }) {
@@ -21,37 +22,36 @@ function resolveProtectedDestination(currentPath: string, user: { status: string
 export function useAuthGuard() {
   const router = useRouter();
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [sessionError, setSessionError] = useState(false);
   const [userEmail, setUserEmail] = useState('');
 
   useEffect(() => {
     let isMounted = true;
 
     const verifySession = async () => {
-      const savedUser = getStoredUser();
-
-      if (savedUser?.email && isMounted) {
-        setUserEmail(savedUser.email);
-        setIsCheckingAuth(false);
-      }
-
       try {
         const currentUser = await fetchCurrentUser();
         if (!isMounted) {
           return;
         }
         setUserEmail(currentUser.email);
+        setIsAdmin(currentUser.role.toLowerCase() === 'admin');
         const redirectTo = resolveProtectedDestination(window.location.pathname, currentUser);
         if (redirectTo) {
           router.replace(redirectTo);
           return;
         }
         setIsCheckingAuth(false);
-      } catch {
-        clearAuthSession();
-        if (isMounted) {
-          setIsCheckingAuth(false);
+      } catch (error) {
+        if (!isMounted) return;
+        const status = isAxiosError(error) ? error.response?.status : undefined;
+        if (status === 401 || status === 403 || status === 404) {
+          clearAuthSession();
           router.replace('/login');
+          return;
         }
+        setSessionError(true);
       }
     };
 
@@ -62,5 +62,5 @@ export function useAuthGuard() {
     };
   }, [router]);
 
-  return { isCheckingAuth, userEmail };
+  return { isCheckingAuth, userEmail, sessionError, isAdmin };
 }
