@@ -415,7 +415,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
           <p className="mt-2 text-sm text-ink-600">{t('feedNoPostsDesc')}</p>
         </div>
       ) : (
-        <div className="grid gap-5 2xl:grid-cols-2">
+        <div className="grid gap-5 md:grid-cols-2">
           {!loading && !error && visiblePosts.map((post) => {
             const author = usersById[post.authorId];
             if (!author) {
@@ -440,7 +440,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
       )}
 
       {isLoadingMore ? (
-        <div className="grid gap-3">
+        <div className="grid gap-5 md:grid-cols-2">
           {Array.from({ length: 2 }).map((_, index) => (
             <div key={index} className="card-surface p-5">
               <Skeleton className="h-5 w-1/3" />
