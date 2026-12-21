@@ -67,6 +67,15 @@ These are configured CI commands. `npm run build` checks production compilation;
 
 ## 3. Existing CI and database verification
 
+The backend image installs wheels with verified hashes. After changing dependencies, refresh the CI lock first, then regenerate the Docker locks from `backend/` with Python 3.12 and uv. The runtime lock uses the same versions as CI and excludes test tools. The optional lock resolves the `semantic` extra against those runtime versions.
+
+```sh
+uv pip compile pyproject.toml -c requirements-ci.txt --python-version 3.12 --python-platform x86_64-unknown-linux-gnu --only-binary :all: --generate-hashes --no-header --no-annotate --quiet -o requirements-runtime.txt
+python -c "import tomllib; print(*tomllib.load(open('pyproject.toml','rb'))['project']['optional-dependencies']['semantic'], sep='\n')" | uv pip compile - -c requirements-runtime.txt --python-version 3.12 --python-platform x86_64-unknown-linux-gnu --only-binary :all: --generate-hashes --no-header --no-annotate --quiet -o requirements-semantic.txt
+docker build -t uitconnect-backend:check .
+docker build --build-arg INSTALL_SEMANTIC=true -t uitconnect-backend:check-semantic .
+```
+
 On `refactor/api-standard`, backend CI installs `backend/requirements-ci.txt` with `--only-binary :all: --require-hashes`. This Python 3.12/Linux lock includes runtime and test dependencies; modules run directly from the backend checkout. Regenerate intentionally from `backend/` with `uv pip compile pyproject.toml --extra dev --python-version 3.12 --python-platform x86_64-unknown-linux-gnu --generate-hashes --no-header --no-annotate --quiet -o requirements-ci.txt`, then review version changes and run CI. Frontend CI uses `npm ci`, dependency audit, `npm run typecheck`, lint, contract tests and build.
 
 `python -m scripts.check_api_contract --export <path>` creates a new `.json` file inside the repository or system/runner temporary directory. Existing files are rejected; choose a fresh output path for repeated exports. This limits accidental overwrites and traversal through CLI arguments.

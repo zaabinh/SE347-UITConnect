@@ -29,12 +29,14 @@ RUN apt-get update \
     && apt-get purge -y --auto-remove curl gnupg \
     && rm -rf /var/lib/apt/lists/*
 
-COPY pyproject.toml .
-COPY app ./app
-COPY scripts ./scripts
+COPY requirements-runtime.txt .
+RUN python -m pip install --only-binary :all: --require-hashes -r requirements-runtime.txt
+
+COPY requirements-semantic.txt .
 ARG INSTALL_SEMANTIC=false
-RUN pip install --upgrade pip \
-    && if [ "$INSTALL_SEMANTIC" = "true" ]; then pip install '.[semantic]'; else pip install .; fi
+RUN if [ "$INSTALL_SEMANTIC" = "true" ]; then \
+        python -m pip install --only-binary :all: --require-hashes -r requirements-semantic.txt; \
+    fi && python -m pip check
 
 COPY . .
 

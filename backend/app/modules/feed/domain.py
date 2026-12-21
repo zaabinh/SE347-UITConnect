@@ -430,7 +430,7 @@ def rank_mmr(candidates: list[Post], scores: dict[int, float]) -> list[int]:
         del remaining[chosen]
         # Update the maximum similarity once per pair, without a similarity matrix.
         for pid, previous in remaining.items():
-            if previous == 1.0:
+            if previous >= 1.0:
                 continue
             features = tags if tags[pid] and tags[chosen] else titles
             similarity = calculate_tag_similarity(features[pid], features[chosen])
