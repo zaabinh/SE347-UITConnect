@@ -30,13 +30,62 @@ jobs:
   migrate:
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      AZURE_SQL_SERVER: ${{ vars.AZURE_SQL_SERVER }}
+      FIREWALL_RULE: gha-migration-${{ github.run_id }}-${{ github.run_attempt }}
     defaults:
       run:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+      - name: Validate migration configuration
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          JWT_SECRET_KEY: ${{ secrets.JWT_SECRET_KEY }}
+          FRONTEND_URL: ${{ secrets.FRONTEND_URL }}
+          CORS_ALLOWED_ORIGINS: ${{ secrets.CORS_ALLOWED_ORIGINS }}
+        run: |
+          for config_name in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID \
+            AZURE_RESOURCE_GROUP AZURE_SQL_SERVER DATABASE_URL JWT_SECRET_KEY \
+            FRONTEND_URL CORS_ALLOWED_ORIGINS; do
+            if [ -z "${!config_name}" ]; then
+              echo "::error::Missing $config_name in the selected GitHub environment. See backend/alembic/README.md."
+              exit 1
+            fi
+          done
       - name: Build the migration image
         run: docker build --tag uitconnect-migrations:release .
+      - name: Sign in to Azure with OIDC
+        id: azure_login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Allow this runner through the SQL firewall
+        id: firewall
+        run: |
+          runner_ip="$(curl --fail --silent --show-error --ipv4 --retry 3 \
+            --connect-timeout 10 --max-time 30 https://api.ipify.org)"
+          if ! RUNNER_IPV4="$runner_ip" python -c \
+            'import ipaddress, os, sys; address = ipaddress.IPv4Address(os.environ["RUNNER_IPV4"]); sys.exit(0 if address.is_global else 1)' \
+            >/dev/null 2>&1; then
+            echo '::error::Could not determine a valid public IPv4 address for this runner.'
+            exit 1
+          fi
+          # Record the attempt first: Azure may create the rule even if the CLI loses its response.
+          echo 'attempted=true' >> "$GITHUB_OUTPUT"
+          az sql server firewall-rule create \
+            --resource-group "$AZURE_RESOURCE_GROUP" --server "$AZURE_SQL_SERVER" \
+            --name "$FIREWALL_RULE" --start-ip-address "$runner_ip" --end-ip-address "$runner_ip" \
+            --only-show-errors --output none
       - name: Apply reviewed migrations before application deployment
         env:
           APP_ENV: ${{ inputs.environment }}
@@ -47,6 +96,49 @@ jobs:
           MIGRATION_REVISION: ${{ inputs.revision }}
           ALLOW_CONTRACT: ${{ inputs.allow_contract }}
         run: |
+          readiness_check="$(cat <<'PY'
+          import re
+          import sys
+          from sqlalchemy import text
+          from sqlalchemy.exc import DBAPIError
+
+          engine = None
+          try:
+              from app.db.session import engine
+              with engine.connect() as connection:
+                  connection.execute(text('SELECT 1')).scalar_one()
+          except DBAPIError as exc:
+              if '40615' in str(exc.orig):
+                  print('Waiting for the Azure SQL firewall rule to take effect.')
+                  sys.exit(75)
+              state = exc.orig.args[0] if exc.orig.args else ''
+              state = state if isinstance(state, str) and re.fullmatch(r'[A-Z0-9]{5}', state) else 'unknown'
+              print(f'Non-firewall database connection error (SQLSTATE {state}); migration not started.')
+              sys.exit(1)
+          except Exception as exc:
+              print(f'Database configuration check failed ({type(exc).__name__}); migration not started.')
+              sys.exit(1)
+          finally:
+              if engine is not None:
+                  engine.dispose()
+          PY
+          )"
+          deadline=$((SECONDS + 300))
+          while true; do
+            if docker run --rm \
+              --env APP_ENV --env DATABASE_URL --env JWT_SECRET_KEY \
+              --env FRONTEND_URL --env CORS_ALLOWED_ORIGINS \
+              uitconnect-migrations:release python -c "$readiness_check"; then
+              break
+            else
+              connection_status=$?
+            fi
+            if [ "$connection_status" -ne 75 ] || [ "$SECONDS" -ge "$deadline" ]; then
+              echo '::error::Database connectivity check failed; migration not started.'
+              exit "$connection_status"
+            fi
+            sleep 10
+          done
           contract_args=()
           if [ "$ALLOW_CONTRACT" = "true" ]; then
             contract_args+=(--allow-contract)
@@ -56,3 +148,9 @@ jobs:
             --env FRONTEND_URL --env CORS_ALLOWED_ORIGINS \
             uitconnect-migrations:release python -m scripts.migrate \
             upgrade "$MIGRATION_REVISION" "${contract_args[@]}"
+      - name: Remove the temporary SQL firewall rule
+        if: ${{ always() && steps.azure_login.outcome == 'success' && steps.firewall.outputs.attempted == 'true' }}
+        run: |
+          az sql server firewall-rule delete \
+            --resource-group "$AZURE_RESOURCE_GROUP" --server "$AZURE_SQL_SERVER" \
+            --name "$FIREWALL_RULE" --only-show-errors --output none
