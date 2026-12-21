@@ -7,8 +7,10 @@ import Sidebar from '@/features/navigation/Sidebar';
 import Topbar from '@/features/navigation/Topbar';
 import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
 import { Suspense, useState } from 'react';
+import { useI18n } from '@/shared/i18n';
 
 export default function DashboardLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const { t } = useI18n();
   const { isSidebarCollapsed, isMobileSidebarOpen, setIsSidebarCollapsed, setIsMobileSidebarOpen } = useResponsiveSidebar();
   const { userEmail, isCheckingAuth, sessionError, isAdmin } = useAuthGuard();
   const [searchQuery, setSearchQuery] = useState('');
@@ -18,7 +20,7 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
   const closeMobileSidebar = () => setIsMobileSidebarOpen(false);
 
   if (sessionError) return <LoadError />;
-  if (isCheckingAuth) return <PageLoading label="Loading admin dashboard..." />;
+  if (isCheckingAuth) return <PageLoading label={t('adminLoading')} />;
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/30 to-slate-100">
@@ -40,7 +42,7 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
       />
       <div className={`transition-[margin] duration-300 ease-in-out ${isSidebarCollapsed ? 'md:ml-16' : 'md:ml-60'}`}>
         <main className="p-8 space-y-8">
-          {isAdmin ? children : <p role="alert">Administrator access is required.</p>}
+          {isAdmin ? children : <p role="alert">{t('adminAccessRequired')}</p>}
         </main>
       </div>
     </div>

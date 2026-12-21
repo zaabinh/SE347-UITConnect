@@ -7,12 +7,14 @@ import Button from '@/shared/ui/Button';
 import Input from '@/shared/ui/Input';
 import { fetchCurrentUser, login } from '@/features/auth/api';
 import { saveAuthSession, saveStoredUser } from '@/shared/api/axios';
+import { useI18n } from '@/shared/i18n';
 
 // Public demo account, inlined at build time; the button is hidden when either value is unset.
 const DEMO_EMAIL = process.env.NEXT_PUBLIC_DEMO_EMAIL?.trim() || '';
 const DEMO_PASSWORD = process.env.NEXT_PUBLIC_DEMO_PASSWORD || '';
 
 export default function LoginForm() {
+  const { t } = useI18n();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [identifier, setIdentifier] = useState('');
@@ -23,8 +25,8 @@ export default function LoginForm() {
   const [error, setError] = useState('');
 
   const bannedMessage = useMemo(
-    () => (searchParams.get('status') === 'banned' ? 'Your account has been banned.' : ''),
-    [searchParams]
+    () => (searchParams.get('status') === 'banned' ? t('loginBanned') : ''),
+    [searchParams, t]
   );
 
   const signIn = async (loginIdentifier: string, loginPassword: string) => {
@@ -53,7 +55,7 @@ export default function LoginForm() {
       }
       router.replace('/feed');
     } catch (submitError: any) {
-      setError(submitError?.response?.data?.detail || 'Unable to login.');
+      setError(submitError?.response?.data?.detail || t('loginFailed'));
       setLoading(false);
     }
   };
@@ -65,17 +67,17 @@ export default function LoginForm() {
 
   return (
     <form className="space-y-3" onSubmit={onSubmit}>
-      <h1 className="text-2xl font-bold text-slate-900">Đăng nhập</h1>
+      <h1 className="text-2xl font-bold text-slate-900">{t('loginTitle')}</h1>
       <Input
         id="login-identifier"
-        label="Email hoặc tên đăng nhập"
+        label={t('loginIdentifier')}
         value={identifier}
         onChange={(e) => setIdentifier(e.target.value)}
         required
       />
       <Input
         id="login-password"
-        label="Mật khẩu"
+        label={t('loginPassword')}
         type={showPassword ? 'text' : 'password'}
         value={password}
         onChange={(e) => setPassword(e.target.value)}
@@ -86,35 +88,35 @@ export default function LoginForm() {
         onClick={() => setShowPassword((prev) => !prev)}
         className="text-sm font-medium text-forum-primary"
       >
-        {showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+        {showPassword ? t('loginHidePassword') : t('loginShowPassword')}
       </button>
       <Button type="submit" className="w-full" disabled={loading}>
         {loading ? (
           <span className="inline-flex items-center gap-2" aria-live="polite">
             <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-            {redirecting ? 'Đang tải bảng tin...' : 'Đang đăng nhập...'}
+            {redirecting ? t('loginRedirecting') : t('loginSubmitting')}
           </span>
         ) : (
-          'Đăng nhập'
+          t('loginSubmit')
         )}
       </Button>
       {bannedMessage ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-600">{bannedMessage}</p> : null}
       {error ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-600">{error}</p> : null}
       <p className="text-sm text-slate-600">
-        Quên mật khẩu?{' '}
+        {t('loginForgot')}{' '}
         <Link href="/forgot-password" className="font-semibold text-forum-primary">
-          Đặt lại
+          {t('loginReset')}
         </Link>
       </p>
       <p className="text-sm text-slate-600">
-        Chưa có tài khoản?{' '}
+        {t('loginNoAccount')}{' '}
         <Link href="/register" className="font-semibold text-forum-primary">
-          Đăng ký
+          {t('loginRegister')}
         </Link>
       </p>
       {DEMO_EMAIL && DEMO_PASSWORD ? (
         <Button type="button" variant="outline" className="w-full border-dashed" disabled={loading} onClick={() => void signIn(DEMO_EMAIL, DEMO_PASSWORD)}>
-          Dùng thử với tài khoản demo
+          {t('loginDemo')}
         </Button>
       ) : null}
     </form>

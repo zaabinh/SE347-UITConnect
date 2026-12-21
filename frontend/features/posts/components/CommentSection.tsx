@@ -7,6 +7,7 @@ import { createComment, getComments } from '@/features/posts/api';
 import { mapAuthor } from '@/features/posts/mappers';
 import type { ApiComment, CommentNode } from '@/features/posts/types';
 import type { UserProfile } from '@/features/users/types';
+import { useI18n } from '@/shared/i18n';
 
 type CommentSectionProps = {
   postId: number;
@@ -27,6 +28,7 @@ function mapCommentNode(comment: ApiComment): CommentNode {
 }
 
 export default function CommentSection({ postId, currentUser }: CommentSectionProps) {
+  const { t } = useI18n();
   const { pushToast } = useToast();
   const [value, setValue] = useState('');
   const [comments, setComments] = useState<CommentNode[]>([]);
@@ -66,7 +68,7 @@ export default function CommentSection({ postId, currentUser }: CommentSectionPr
   return (
     <section className="card-surface rounded-3xl p-6">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="text-xl font-semibold text-slate-900">Comments</h3>
+        <h3 className="text-xl font-semibold text-slate-900">{t('postComments')}</h3>
         {!loading && !loadFailed && <span className="rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-500">{totalComments} total</span>}
       </div>
 
@@ -74,7 +76,7 @@ export default function CommentSection({ postId, currentUser }: CommentSectionPr
         <textarea
           value={value}
           onChange={(event) => setValue(event.target.value)}
-          placeholder="Write a thoughtful comment..."
+          placeholder={t('commentPlaceholder')}
           className="min-h-28 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none transition-all duration-200 focus:border-forum-primary"
         />
         <div className="mt-3 flex justify-end">
@@ -85,29 +87,29 @@ export default function CommentSection({ postId, currentUser }: CommentSectionPr
               setSubmitting(true);
               try {
                 await createComment(postId, { content: value.trim() });
-                pushToast('Comment posted');
+                pushToast(t('commentPosted'));
                 setValue('');
                 await loadComments();
               } catch {
-                pushToast('Could not post comment. Please try again.');
+                pushToast(t('commentFailed'));
               } finally {
                 setSubmitting(false);
               }
             }}
             className="rounded-2xl bg-forum-primary px-4 py-2 text-sm font-semibold text-white transition-all duration-200 hover:bg-forum-secondary"
           >
-            Post
+            {t('commentPost')}
           </button>
         </div>
       </div>
 
       <div className="mt-5 space-y-4">
-        {loading && <output className="text-sm text-slate-500">Loading comments...</output>}
+        {loading && <output className="text-sm text-slate-500">{t('commentsLoading')}</output>}
         {!loading && loadFailed && (
-          <p role="alert">Could not load comments. <button type="button" className="underline" onClick={loadComments}>Retry</button></p>
+          <p role="alert">{t('commentsError')} <button type="button" className="underline" onClick={loadComments}>{t('retry')}</button></p>
         )}
         {!loading && !loadFailed && comments.length === 0 && (
-          <p className="text-sm text-slate-500">No comments yet. Start the discussion.</p>
+          <p className="text-sm text-slate-500">{t('commentsEmpty')}</p>
         )}
         {!loading && !loadFailed && comments.map((comment) => (
           <CommentItem key={comment.id} comment={comment} postId={postId} currentUser={currentUser} onReply={handleReply} />

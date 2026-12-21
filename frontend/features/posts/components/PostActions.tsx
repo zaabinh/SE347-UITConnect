@@ -39,10 +39,10 @@ function PostActions({ post, compact = false, onCommentClick, liked, bookmarked,
     try {
       if (action === 'like') {
         const next = await onLikeToggle(post.id);
-        pushToast(next ? 'Post liked' : 'Post like removed');
+        pushToast(next ? t('postLiked') : t('postUnliked'));
       } else {
         const next = await onBookmarkToggle(post.id);
-        pushToast(next ? 'Saved to bookmarks' : 'Removed from bookmarks');
+        pushToast(next ? t('postBookmarked') : t('postUnbookmarked'));
       }
     } catch {
       pushToast(t('actionFailed'));
@@ -55,7 +55,7 @@ function PostActions({ post, compact = false, onCommentClick, liked, bookmarked,
     <div className="mt-4 flex flex-wrap gap-2" onClick={(event) => event.stopPropagation()}>
       <button
         type="button"
-        aria-label="Like"
+        aria-label={t('postLike')}
         aria-pressed={liked}
         disabled={pending !== null}
         onClick={() => toggle('like')}
@@ -68,7 +68,7 @@ function PostActions({ post, compact = false, onCommentClick, liked, bookmarked,
       </button>
       <button
         type="button"
-        aria-label="Comments"
+        aria-label={t('postComments')}
         onClick={onCommentClick}
         className={`inline-flex items-center gap-2 border border-white/70 bg-white/80 text-ink-600 transition-all duration-200 hover:border-uit-300 hover:text-uit-700 ${baseClass}`}
       >
@@ -85,7 +85,7 @@ function PostActions({ post, compact = false, onCommentClick, liked, bookmarked,
         }`}
       >
         {bookmarked ? <BsBookmarkFill className="h-4 w-4" /> : <BsBookmark className="h-4 w-4" />}
-        Save
+        {t('postSave')}
       </button>
       <button
         type="button"
@@ -93,7 +93,7 @@ function PostActions({ post, compact = false, onCommentClick, liked, bookmarked,
         className={`inline-flex items-center gap-2 border border-white/70 bg-white/80 text-ink-600 transition-all duration-200 hover:border-uit-300 hover:text-uit-700 ${baseClass}`}
       >
         <FiShare2 className="h-4 w-4" />
-        Share
+        {t('postShare')}
       </button>
       {!compact ? (
         <>
@@ -106,10 +106,10 @@ function PostActions({ post, compact = false, onCommentClick, liked, bookmarked,
             className={`inline-flex items-center gap-2 border border-white/70 bg-white/80 text-ink-600 transition-all duration-200 hover:border-rose-300 hover:text-rose-600 ${baseClass}`}
           >
             <FiFlag className="h-4 w-4" />
-            Report
+            {t('postReport')}
           </button>
           <ReportDialog
-            targetLabel="bài viết"
+            targetLabel={t('reportTargetPost')}
             open={isReportOpen}
             loading={isReporting}
             error={reportError}
@@ -124,7 +124,7 @@ function PostActions({ post, compact = false, onCommentClick, liked, bookmarked,
               try {
                 await reportPost(post.id, payload);
                 setIsReportOpen(false);
-                pushToast('Đã gửi báo cáo bài viết');
+                pushToast(t('reportPostSent'));
               } catch (error) {
                 const detail =
                   typeof error === 'object' &&
@@ -134,8 +134,8 @@ function PostActions({ post, compact = false, onCommentClick, liked, bookmarked,
                   error.response !== null &&
                   'status' in error.response &&
                   error.response.status === 409
-                    ? 'Bạn đã báo cáo bài viết này trước đó.'
-                    : 'Không thể gửi báo cáo. Vui lòng thử lại.';
+                    ? t('reportPostDuplicate')
+                    : t('reportFailed');
                 setReportError(detail);
               } finally {
                 setIsReporting(false);

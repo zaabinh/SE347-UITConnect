@@ -14,8 +14,10 @@ import type { EditorPostDraft } from '@/features/posts/types';
 import LoadError from '@/shared/ui/LoadError';
 import { useAuthGuard } from '@/features/auth/useAuthGuard';
 import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
+import { useI18n } from '@/shared/i18n';
 
 export default function EditPostPage() {
+  const { t } = useI18n();
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const { pushToast } = useToast();
@@ -70,13 +72,13 @@ export default function EditPostPage() {
 
   if (sessionError) return <LoadError />;
   if (isCheckingAuth || loading) {
-    return <PageLoading label="Loading editor..." />;
+    return <PageLoading label={t('editorLoading')} />;
   }
 
   const sidebarOffsetClass = isSidebarCollapsed ? 'md:ml-16' : 'md:ml-60';
 
   if (!post || postId === null) {
-    return <LoadError message="Could not load editor." />;
+    return <LoadError message={t('editorLoadFailed')} />;
   }
 
   return (
@@ -97,8 +99,8 @@ export default function EditPostPage() {
       <div className={`px-4 py-6 transition-[margin] duration-300 ease-in-out ${sidebarOffsetClass}`}>
         <div className="mx-auto max-w-[1500px] space-y-5">
           <div>
-            <h1 className="text-3xl font-bold text-slate-900">Edit post</h1>
-            <p className="mt-2 text-sm text-slate-600">Update your content, tags, and cover image.</p>
+            <h1 className="text-3xl font-bold text-slate-900">{t('editTitle')}</h1>
+            <p className="mt-2 text-sm text-slate-600">{t('editDesc')}</p>
           </div>
           <PostEditor
             mode="edit"
@@ -111,10 +113,10 @@ export default function EditPostPage() {
                   cover_image: draft.image,
                   tags: draft.tags,
                 });
-                pushToast('Post updated');
+                pushToast(t('editUpdated'));
                 router.push(`/post/${postId}`);
               } catch {
-                pushToast('Failed to update post');
+                pushToast(t('editFailed'));
               }
             }}
             onDelete={() => setIsDeleteOpen(true)}
@@ -123,17 +125,17 @@ export default function EditPostPage() {
       </div>
       <Modal
         open={isDeleteOpen}
-        title="Delete this post?"
-        description="This removes the post from the forum."
-        confirmLabel="Delete post"
+        title={t('deleteConfirmTitle')}
+        description={t('deleteConfirmDesc')}
+        confirmLabel={t('editorDeletePost')}
         onCancel={() => setIsDeleteOpen(false)}
         onConfirm={async () => {
           try {
             await deletePost(postId);
-            pushToast('Post deleted');
+            pushToast(t('deleted'));
             router.push('/feed');
           } catch {
-            pushToast('Failed to delete post');
+            pushToast(t('deleteFailed'));
           }
         }}
       />

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FiAlertTriangle, FiX } from 'react-icons/fi';
 import type { ReportReason } from '@/features/posts/api';
+import { useI18n } from '@/shared/i18n';
 
 type ReportDialogProps = {
   targetLabel: string;
@@ -14,16 +15,17 @@ type ReportDialogProps = {
   onSubmit: (payload: { reason: ReportReason; details?: string }) => Promise<void>;
 };
 
-const reportReasons: Array<{ value: ReportReason; label: string; description: string }> = [
-  { value: 'spam', label: 'Spam', description: 'Quảng cáo, lặp nội dung hoặc gây nhiễu cộng đồng.' },
-  { value: 'harassment', label: 'Quấy rối', description: 'Công kích cá nhân, xúc phạm hoặc bắt nạt.' },
-  { value: 'hate_speech', label: 'Thù ghét', description: 'Nội dung phân biệt hoặc kích động thù ghét.' },
-  { value: 'violence', label: 'Bạo lực', description: 'Đe dọa, cổ vũ hoặc mô tả bạo lực không phù hợp.' },
-  { value: 'misinformation', label: 'Sai lệch', description: 'Thông tin sai sự thật hoặc dễ gây hiểu nhầm.' },
-  { value: 'other', label: 'Khác', description: 'Vấn đề khác cần admin xem xét.' },
-];
+const reportReasons = [
+  { value: 'spam', label: 'reportSpam', description: 'reportSpamDesc' },
+  { value: 'harassment', label: 'reportHarassment', description: 'reportHarassmentDesc' },
+  { value: 'hate_speech', label: 'reportHate', description: 'reportHateDesc' },
+  { value: 'violence', label: 'reportViolence', description: 'reportViolenceDesc' },
+  { value: 'misinformation', label: 'reportMisinformation', description: 'reportMisinformationDesc' },
+  { value: 'other', label: 'reportOther', description: 'reportOtherDesc' },
+] as const satisfies ReadonlyArray<{ value: ReportReason; label: string; description: string }>;
 
 export default function ReportDialog({ targetLabel, open, loading = false, error = '', onClose, onSubmit }: ReportDialogProps) {
+  const { t } = useI18n();
   const [reason, setReason] = useState<ReportReason>('spam');
   const [details, setDetails] = useState('');
 
@@ -49,9 +51,9 @@ export default function ReportDialog({ targetLabel, open, loading = false, error
               <FiAlertTriangle className="h-5 w-5" />
             </span>
             <div className="min-w-0">
-              <h2 className="text-base font-semibold text-ink-900 sm:text-lg">Báo cáo {targetLabel}</h2>
+              <h2 className="text-base font-semibold text-ink-900 sm:text-lg">{t('reportTitle')} {targetLabel}</h2>
               <p className="mt-1 text-sm leading-6 text-ink-500">
-                Admin sẽ xem xét báo cáo này. Vui lòng chọn lý do rõ ràng để xử lý nhanh hơn.
+                {t('reportIntro')}
               </p>
             </div>
           </div>
@@ -60,7 +62,7 @@ export default function ReportDialog({ targetLabel, open, loading = false, error
             onClick={onClose}
             disabled={loading}
             className="shrink-0 rounded-full border border-slate-200 p-2 text-ink-500 transition hover:border-rose-200 hover:text-rose-600 disabled:opacity-50"
-            aria-label="Đóng báo cáo"
+            aria-label={t('reportClose')}
           >
             <FiX className="h-4 w-4" />
           </button>
@@ -91,19 +93,19 @@ export default function ReportDialog({ targetLabel, open, loading = false, error
                   onChange={() => setReason(item.value)}
                   className="sr-only"
                 />
-                <span className="text-sm font-semibold">{item.label}</span>
-                <span className="mt-1 block text-xs leading-5 text-ink-500">{item.description}</span>
+                <span className="text-sm font-semibold">{t(item.label)}</span>
+                <span className="mt-1 block text-xs leading-5 text-ink-500">{t(item.description)}</span>
               </label>
             ))}
           </div>
 
           <label className="mt-5 block space-y-2">
-            <span className="text-sm font-semibold text-ink-700">Chi tiết bổ sung</span>
+            <span className="text-sm font-semibold text-ink-700">{t('reportDetails')}</span>
             <textarea
               value={details}
               onChange={(event) => setDetails(event.target.value)}
               maxLength={2000}
-              placeholder="Mô tả ngắn vấn đề nếu cần..."
+              placeholder={t('reportDetailsPlaceholder')}
               className="min-h-24 w-full resize-y rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-ink-700 outline-none transition focus:border-rose-300 focus:bg-white sm:min-h-28"
             />
             <span className="block text-right text-xs text-ink-400">{details.length}/2000</span>
@@ -118,14 +120,14 @@ export default function ReportDialog({ targetLabel, open, loading = false, error
               disabled={loading}
               className="rounded-2xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-ink-600 transition hover:border-slate-300 hover:text-ink-900 disabled:opacity-50"
             >
-              Hủy
+              {t('cancel')}
             </button>
             <button
               type="submit"
               disabled={loading}
               className="rounded-2xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {loading ? 'Đang gửi...' : 'Gửi báo cáo'}
+              {loading ? t('reportSending') : t('reportSubmit')}
             </button>
           </div>
         </form>

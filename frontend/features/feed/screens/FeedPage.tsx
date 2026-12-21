@@ -13,8 +13,9 @@ import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar
 import { Suspense, useCallback, useState } from 'react';
 
 export default function FeedPage() {
+  const { t } = useI18n();
   return (
-    <Suspense fallback={<PageLoading label="Loading feed..." />}>
+    <Suspense fallback={<PageLoading label={t('feedLoading')} />}>
       <FeedPageContent />
     </Suspense>
   );

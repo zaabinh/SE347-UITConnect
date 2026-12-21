@@ -20,13 +20,12 @@ export default function RelatedPosts({ posts }: RelatedPostsProps) {
   const router = useRouter();
   const { t } = useI18n();
 
-  // Nếu không có bài viết, hiển thị thông báo
   if (!posts || posts.length === 0) {
     return (
       <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-card">
         <h3 className="text-lg font-semibold text-slate-900">{t('postRelatedTitle')}</h3>
         <div className="mt-4 text-center text-sm text-slate-500">
-          Không có bài viết tương tự
+          {t('relatedEmpty')}
         </div>
       </section>
     );
@@ -37,7 +36,7 @@ export default function RelatedPosts({ posts }: RelatedPostsProps) {
       <div className="flex items-center justify-between">
         <h3 className="text-lg font-semibold text-slate-900">{t('postRelatedTitle')}</h3>
         {posts[0]?.similarity_score !== undefined && (
-          <span className="text-xs font-medium text-forum-primary">Đề xuất</span>
+          <span className="text-xs font-medium text-forum-primary">{t('relatedSuggested')}</span>
         )}
       </div>
       <div className="mt-4 space-y-3">
@@ -52,10 +51,10 @@ export default function RelatedPosts({ posts }: RelatedPostsProps) {
             {similarity_score !== undefined && (
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-forum-primary">
-                  {similarity_reason || 'Bài viết tương tự'}
+                  {similarity_reason || t('relatedSimilar')}
                 </span>
                 <span className="inline-flex items-center rounded-full bg-forum-primary/10 px-2 py-1 text-xs font-semibold text-forum-primary">
-                  {Math.round(similarity_score * 100)}% tương đồng
+                  {Math.round(similarity_score * 100)}% {t('relatedMatch')}
                 </span>
               </div>
             )}
