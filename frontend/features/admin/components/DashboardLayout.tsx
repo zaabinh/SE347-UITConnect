@@ -1,6 +1,7 @@
 'use client';
 
 import LoadError from '@/shared/ui/LoadError';
+import PageLoading from '@/shared/ui/PageLoading';
 import { useAuthGuard } from '@/features/auth/useAuthGuard';
 import Sidebar from '@/features/navigation/Sidebar';
 import Topbar from '@/features/navigation/Topbar';
@@ -17,7 +18,7 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
   const closeMobileSidebar = () => setIsMobileSidebarOpen(false);
 
   if (sessionError) return <LoadError />;
-  if (isCheckingAuth) return <main className="p-8">Loading...</main>;
+  if (isCheckingAuth) return <PageLoading label="Loading admin dashboard..." />;
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/30 to-slate-100">

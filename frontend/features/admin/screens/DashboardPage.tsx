@@ -18,6 +18,7 @@ import {
   rejectPost,
   unbanUser,
 } from '@/features/admin/api';
+import Skeleton from '@/shared/ui/Skeleton';
 
 const reportStatusClasses: Record<AdminReport['status'], string> = {
   pending: 'bg-amber-100 text-amber-700',
@@ -124,6 +125,14 @@ function AdminOperations() {
         {loading && <output>Loading admin data...</output>}
         {saving && <output>Saving...</output>}
       </section>
+      {!overview && loading && (
+        <div aria-hidden="true" className="space-y-6">
+          <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+            {[1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-24" />)}
+          </div>
+          {[1, 2, 3].map((i) => <Skeleton key={i} className="h-64" />)}
+        </div>
+      )}
       {overview && (
         <fieldset className="min-w-0 space-y-6" disabled={saving || loading}>
           <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
