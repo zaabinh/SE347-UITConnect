@@ -24,17 +24,17 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/adminApi.ts",
+          "file": "frontend/features/admin/api.ts",
           "symbol": "getAdminOverview"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/app/dashboard/page.tsx",
+          "file": "frontend/features/admin/screens/DashboardPage.tsx",
           "symbol": "getAdminOverview"
         }
       ],
-      "notes": "Dashboard dùng analytics thật; StatsCards/ModernTable mẫu hiển thị riêng với nhãn dữ liệu mẫu.",
+      "notes": "Dashboard chỉ hiển thị số liệu quản trị do API trả về.",
       "maintainer": "Đông (QuangDong-2006)",
       "maintainer_evidence": [
         "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
@@ -47,21 +47,21 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/adminApi.ts",
+          "file": "frontend/features/admin/api.ts",
           "symbol": "approvePost"
         },
         {
-          "file": "frontend/lib/adminApi.ts",
+          "file": "frontend/features/admin/api.ts",
           "symbol": "rejectPost"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/app/dashboard/page.tsx",
+          "file": "frontend/features/admin/screens/DashboardPage.tsx",
           "symbol": "approvePost"
         },
         {
-          "file": "frontend/app/dashboard/page.tsx",
+          "file": "frontend/features/admin/screens/DashboardPage.tsx",
           "symbol": "rejectPost"
         }
       ],
@@ -78,13 +78,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/adminApi.ts",
+          "file": "frontend/features/admin/api.ts",
           "symbol": "getPendingPosts"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/app/dashboard/page.tsx",
+          "file": "frontend/features/admin/screens/DashboardPage.tsx",
           "symbol": "getPendingPosts"
         }
       ],
@@ -101,13 +101,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/adminApi.ts",
+          "file": "frontend/features/admin/api.ts",
           "symbol": "getAdminReports"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/app/dashboard/page.tsx",
+          "file": "frontend/features/admin/screens/DashboardPage.tsx",
           "symbol": "getAdminReports"
         }
       ],
@@ -124,13 +124,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/adminApi.ts",
+          "file": "frontend/features/admin/api.ts",
           "symbol": "moderateReport"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/app/dashboard/page.tsx",
+          "file": "frontend/features/admin/screens/DashboardPage.tsx",
           "symbol": "moderateReport"
         }
       ],
@@ -199,13 +199,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/adminApi.ts",
+          "file": "frontend/features/admin/api.ts",
           "symbol": "getAdminUsers"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/app/dashboard/page.tsx",
+          "file": "frontend/features/admin/screens/DashboardPage.tsx",
           "symbol": "getAdminUsers"
         }
       ],
@@ -222,13 +222,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/adminApi.ts",
+          "file": "frontend/features/admin/api.ts",
           "symbol": "unbanUser"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/app/dashboard/page.tsx",
+          "file": "frontend/features/admin/screens/DashboardPage.tsx",
           "symbol": "unbanUser"
         }
       ],
@@ -245,13 +245,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/adminApi.ts",
+          "file": "frontend/features/admin/api.ts",
           "symbol": "banUser"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/app/dashboard/page.tsx",
+          "file": "frontend/features/admin/screens/DashboardPage.tsx",
           "symbol": "banUser"
         }
       ],
@@ -268,14 +268,14 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/app/forgot-password/page.tsx",
-          "symbol": "/auth/forgot-password"
+          "file": "frontend/features/auth/api.ts",
+          "symbol": "requestPasswordReset"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/app/forgot-password/page.tsx",
-          "symbol": "/auth/forgot-password"
+          "file": "frontend/features/auth/screens/ForgotPasswordPage.tsx",
+          "symbol": "requestPasswordReset"
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
@@ -292,7 +292,7 @@
       "status": "Planned",
       "clients": [],
       "consumers": [],
-      "notes": "Deferred — Future Phase. Backend callback cũ còn đăng ký, provider là caller nếu bật lại OAuth. app/auth/callback/page.tsx chỉ nhận redirect/token, không gọi callback backend. Không là blocker release.",
+      "notes": "Deferred — Future Phase. Backend callback cũ còn đăng ký, provider là caller nếu bật lại OAuth. features/auth/screens/AuthCallbackPage.tsx chỉ nhận redirect/token, không gọi callback backend. Không là blocker release.",
       "maintainer": "Thiện (Thien-create)",
       "maintainer_evidence": [
         "user-assignment: Authentication APIs",
@@ -306,7 +306,7 @@
       "status": "Planned",
       "clients": [
         {
-          "file": "frontend/components/auth/RegisterForm.tsx",
+          "file": "frontend/features/auth/RegisterForm.tsx",
           "symbol": "googleLoginUrl"
         }
       ],
@@ -325,14 +325,14 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/components/auth/LoginForm.tsx",
-          "symbol": "/auth/login"
+          "file": "frontend/features/auth/api.ts",
+          "symbol": "login"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/auth/LoginForm.tsx",
-          "symbol": "/auth/login"
+          "file": "frontend/features/auth/LoginForm.tsx",
+          "symbol": "login"
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
@@ -349,17 +349,17 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/axios.ts",
+          "file": "frontend/features/auth/api.ts",
           "symbol": "logout"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/layout/Sidebar.tsx",
+          "file": "frontend/features/navigation/Sidebar.tsx",
           "symbol": "logout"
         },
         {
-          "file": "frontend/components/layout/Topbar.tsx",
+          "file": "frontend/features/navigation/Topbar.tsx",
           "symbol": "logout"
         }
       ],
@@ -377,33 +377,33 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/axios.ts",
+          "file": "frontend/features/auth/api.ts",
           "symbol": "fetchCurrentUser"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/lib/useAuthGuard.ts",
+          "file": "frontend/features/auth/useAuthGuard.ts",
           "symbol": "fetchCurrentUser"
         },
         {
-          "file": "frontend/components/auth/LoginForm.tsx",
+          "file": "frontend/features/auth/LoginForm.tsx",
           "symbol": "fetchCurrentUser"
         },
         {
-          "file": "frontend/app/complete-profile/page.tsx",
+          "file": "frontend/features/users/screens/CompleteProfilePage.tsx",
           "symbol": "fetchCurrentUser"
         },
         {
-          "file": "frontend/app/post/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
           "symbol": "fetchCurrentUser"
         },
         {
-          "file": "frontend/app/edit/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/EditPostPage.tsx",
           "symbol": "fetchCurrentUser"
         },
         {
-          "file": "frontend/lib/profileApi.ts",
+          "file": "frontend/features/users/api.ts",
           "symbol": "fetchCurrentUser"
         }
       ],
@@ -421,13 +421,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/axios.ts",
+          "file": "frontend/shared/api/axios.ts",
           "symbol": "refreshAccessToken"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/lib/axios.ts",
+          "file": "frontend/shared/api/axios.ts",
           "symbol": "refreshAccessToken"
         }
       ],
@@ -445,14 +445,14 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/components/auth/RegisterForm.tsx",
-          "symbol": "/auth/register"
+          "file": "frontend/features/auth/api.ts",
+          "symbol": "register"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/auth/RegisterForm.tsx",
-          "symbol": "/auth/register"
+          "file": "frontend/features/auth/RegisterForm.tsx",
+          "symbol": "register"
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
@@ -466,20 +466,10 @@
       "operation_id": "auth_resend_verification",
       "method": "POST",
       "path": "/api/v1/auth/resend-verification",
-      "status": "Integrated",
-      "clients": [
-        {
-          "file": "frontend/app/verify-email/page.tsx",
-          "symbol": "/auth/resend-verification"
-        }
-      ],
-      "consumers": [
-        {
-          "file": "frontend/app/verify-email/page.tsx",
-          "symbol": "/auth/resend-verification"
-        }
-      ],
-      "notes": "Frontend gọi thật nhưng backend chỉ validate và trả verification temporarily disabled; không có email verification hoạt động.",
+      "status": "Planned",
+      "clients": [],
+      "consumers": [],
+      "notes": "Backend chỉ trả thông báo tạm tắt. Trang verify-email giải thích trạng thái và dẫn về đăng nhập, không gửi yêu cầu.",
       "maintainer": "Thiện (Thien-create)",
       "maintainer_evidence": [
         "user-assignment: Authentication APIs",
@@ -493,14 +483,14 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/app/reset-password/page.tsx",
-          "symbol": "/auth/reset-password"
+          "file": "frontend/features/auth/api.ts",
+          "symbol": "resetPassword"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/app/reset-password/page.tsx",
-          "symbol": "/auth/reset-password"
+          "file": "frontend/features/auth/screens/ResetPasswordPage.tsx",
+          "symbol": "resetPassword"
         }
       ],
       "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
@@ -514,20 +504,10 @@
       "operation_id": "auth_verify_email",
       "method": "POST",
       "path": "/api/v1/auth/verify-email",
-      "status": "Integrated",
-      "clients": [
-        {
-          "file": "frontend/app/verify-email/page.tsx",
-          "symbol": "/auth/verify-email"
-        }
-      ],
-      "consumers": [
-        {
-          "file": "frontend/app/verify-email/page.tsx",
-          "symbol": "/auth/verify-email"
-        }
-      ],
-      "notes": "Frontend gọi thật nhưng backend chỉ validate và trả verification temporarily disabled; không có email verification hoạt động.",
+      "status": "Planned",
+      "clients": [],
+      "consumers": [],
+      "notes": "Backend chỉ trả thông báo tạm tắt. Trang verify-email giải thích trạng thái và dẫn về đăng nhập, không gửi yêu cầu.",
       "maintainer": "Thiện (Thien-create)",
       "maintainer_evidence": [
         "user-assignment: Authentication APIs",
@@ -541,21 +521,17 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/feed/api.ts",
           "symbol": "getFeed"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/post/PostList.tsx",
-          "symbol": "getFeed"
-        },
-        {
-          "file": "frontend/app/post/[id]/page.tsx",
+          "file": "frontend/features/feed/components/PostList.tsx",
           "symbol": "getFeed"
         }
       ],
-      "notes": "Feed search/tag/mode/sort; chi tiết dùng fallback khi similar thất bại. Query tag URL chưa được khôi phục vào state.",
+      "notes": "Feed dùng search/tag/mode/sort. Không thay thế kết quả similar bằng bài từ feed.",
       "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
       "maintainer_evidence": [
         "user-assignment: Feed, Search & Recommendation"
@@ -568,25 +544,25 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/mediaApi.ts",
+          "file": "frontend/features/media/api.ts",
           "symbol": "uploadImage"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/post/PostEditor.tsx",
+          "file": "frontend/features/posts/components/PostEditor.tsx",
           "symbol": "uploadImage"
         },
         {
-          "file": "frontend/components/ui/AvatarPicker.tsx",
+          "file": "frontend/features/media/AvatarPicker.tsx",
           "symbol": "uploadImage"
         },
         {
-          "file": "frontend/app/complete-profile/page.tsx",
+          "file": "frontend/features/users/screens/CompleteProfilePage.tsx",
           "symbol": "uploadImage"
         },
         {
-          "file": "frontend/app/profile/edit/page.tsx",
+          "file": "frontend/features/users/screens/EditProfilePage.tsx",
           "symbol": "uploadImage"
         }
       ],
@@ -604,13 +580,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/profileApi.ts",
+          "file": "frontend/features/notifications/api.ts",
           "symbol": "getMyNotifications"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/layout/Topbar.tsx",
+          "file": "frontend/features/notifications/NotificationMenu.tsx",
           "symbol": "getMyNotifications"
         }
       ],
@@ -628,13 +604,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/profileApi.ts",
+          "file": "frontend/features/notifications/api.ts",
           "symbol": "deleteReadNotification"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/layout/Topbar.tsx",
+          "file": "frontend/features/notifications/NotificationMenu.tsx",
           "symbol": "deleteReadNotification"
         }
       ],
@@ -652,13 +628,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/profileApi.ts",
+          "file": "frontend/features/notifications/api.ts",
           "symbol": "markNotificationRead"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/layout/Topbar.tsx",
+          "file": "frontend/features/notifications/NotificationMenu.tsx",
           "symbol": "markNotificationRead"
         }
       ],
@@ -676,17 +652,17 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "createPost"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/post/PostList.tsx",
+          "file": "frontend/features/feed/components/PostList.tsx",
           "symbol": "createPost"
         },
         {
-          "file": "frontend/app/create/page.tsx",
+          "file": "frontend/features/posts/screens/CreatePostPage.tsx",
           "symbol": "createPost"
         }
       ],
@@ -703,13 +679,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "deletePost"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/app/edit/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/EditPostPage.tsx",
           "symbol": "deletePost"
         }
       ],
@@ -726,21 +702,21 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "getPost"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/app/post/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
           "symbol": "getPost"
         },
         {
-          "file": "frontend/app/post/[id]/share/page.tsx",
+          "file": "frontend/features/posts/screens/SharePostPage.tsx",
           "symbol": "getPost"
         },
         {
-          "file": "frontend/app/edit/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/EditPostPage.tsx",
           "symbol": "getPost"
         }
       ],
@@ -757,13 +733,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "updatePost"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/app/edit/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/EditPostPage.tsx",
           "symbol": "updatePost"
         }
       ],
@@ -780,17 +756,17 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "unbookmarkPost"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/post/PostList.tsx",
+          "file": "frontend/features/feed/components/PostList.tsx",
           "symbol": "unbookmarkPost"
         },
         {
-          "file": "frontend/app/post/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
           "symbol": "unbookmarkPost"
         }
       ],
@@ -807,17 +783,17 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "bookmarkPost"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/post/PostList.tsx",
+          "file": "frontend/features/feed/components/PostList.tsx",
           "symbol": "bookmarkPost"
         },
         {
-          "file": "frontend/app/post/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
           "symbol": "bookmarkPost"
         }
       ],
@@ -834,13 +810,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "getComments"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/post/CommentSection.tsx",
+          "file": "frontend/features/posts/components/CommentSection.tsx",
           "symbol": "getComments"
         }
       ],
@@ -857,13 +833,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "createComment"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/post/CommentSection.tsx",
+          "file": "frontend/features/posts/components/CommentSection.tsx",
           "symbol": "createComment"
         }
       ],
@@ -880,13 +856,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "reportComment"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/post/CommentItem.tsx",
+          "file": "frontend/features/posts/components/CommentItem.tsx",
           "symbol": "reportComment"
         }
       ],
@@ -903,17 +879,17 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "unlikePost"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/post/PostList.tsx",
+          "file": "frontend/features/feed/components/PostList.tsx",
           "symbol": "unlikePost"
         },
         {
-          "file": "frontend/app/post/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
           "symbol": "unlikePost"
         }
       ],
@@ -930,17 +906,17 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "likePost"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/post/PostList.tsx",
+          "file": "frontend/features/feed/components/PostList.tsx",
           "symbol": "likePost"
         },
         {
-          "file": "frontend/app/post/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
           "symbol": "likePost"
         }
       ],
@@ -957,13 +933,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "reportPost"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/post/PostActions.tsx",
+          "file": "frontend/features/posts/components/PostActions.tsx",
           "symbol": "reportPost"
         }
       ],
@@ -980,17 +956,17 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "sharePostWithEdit"
         },
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "sharePost"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/app/post/[id]/share/page.tsx",
+          "file": "frontend/features/posts/screens/SharePostPage.tsx",
           "symbol": "sharePostWithEdit"
         }
       ],
@@ -1007,13 +983,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/posts/api.ts",
           "symbol": "recordPostView"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/app/post/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
           "symbol": "recordPostView"
         }
       ],
@@ -1030,7 +1006,7 @@
       "status": "No Consumer",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/feed/api.ts",
           "symbol": "getCollaborativeRecommendations"
         }
       ],
@@ -1048,13 +1024,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/feed/api.ts",
           "symbol": "getSimilarPosts"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/app/post/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
           "symbol": "getSimilarPosts"
         }
       ],
@@ -1071,7 +1047,7 @@
       "status": "No Consumer",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/feed/api.ts",
           "symbol": "getProfileBasedRecommendations"
         }
       ],
@@ -1089,7 +1065,7 @@
       "status": "No Consumer",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/feed/api.ts",
           "symbol": "getProfileAnalysis"
         }
       ],
@@ -1107,7 +1083,7 @@
       "status": "No Consumer",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/feed/api.ts",
           "symbol": "getUserProfileSummary"
         }
       ],
@@ -1138,29 +1114,29 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/forumApi.ts",
+          "file": "frontend/features/tags/api.ts",
           "symbol": "getTags"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/post/PostList.tsx",
+          "file": "frontend/features/feed/components/PostList.tsx",
           "symbol": "getAllTags"
         },
         {
-          "file": "frontend/components/post/PostEditor.tsx",
+          "file": "frontend/features/posts/components/PostEditor.tsx",
           "symbol": "getTags"
         },
         {
-          "file": "frontend/app/complete-profile/page.tsx",
+          "file": "frontend/features/users/screens/CompleteProfilePage.tsx",
           "symbol": "getTags"
         },
         {
-          "file": "frontend/app/profile/edit/page.tsx",
+          "file": "frontend/features/users/screens/EditProfilePage.tsx",
           "symbol": "getTags"
         }
       ],
-      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "notes": "Danh mục thật cho feed và editor. Onboarding chỉ tải sau khi auth/me xác nhận profile_completed.",
       "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
       "maintainer_evidence": [
         "user-assignment: Feed, Search & Recommendation"
@@ -1200,13 +1176,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/profileApi.ts",
+          "file": "frontend/features/users/api.ts",
           "symbol": "unfollowUser"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/profile/FollowButton.tsx",
+          "file": "frontend/features/users/FollowButton.tsx",
           "symbol": "unfollowUser"
         }
       ],
@@ -1223,13 +1199,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/profileApi.ts",
+          "file": "frontend/features/users/api.ts",
           "symbol": "followUser"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/profile/FollowButton.tsx",
+          "file": "frontend/features/users/FollowButton.tsx",
           "symbol": "followUser"
         }
       ],
@@ -1246,17 +1222,17 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/profileApi.ts",
+          "file": "frontend/features/users/api.ts",
           "symbol": "getUserProfile"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/profile/Profile.tsx",
+          "file": "frontend/features/users/screens/ProfilePage.tsx",
           "symbol": "getUserProfile"
         },
         {
-          "file": "frontend/app/post/[id]/page.tsx",
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
           "symbol": "getUserProfile"
         }
       ],
@@ -1274,13 +1250,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/profileApi.ts",
+          "file": "frontend/features/users/api.ts",
           "symbol": "getUserComments"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/profile/Profile.tsx",
+          "file": "frontend/features/users/screens/ProfilePage.tsx",
           "symbol": "getUserComments"
         }
       ],
@@ -1298,13 +1274,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/profileApi.ts",
+          "file": "frontend/features/users/api.ts",
           "symbol": "getUserPosts"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/profile/Profile.tsx",
+          "file": "frontend/features/users/screens/ProfilePage.tsx",
           "symbol": "getUserPosts"
         }
       ],
@@ -1322,25 +1298,25 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/profileApi.ts",
+          "file": "frontend/features/users/api.ts",
           "symbol": "getMyProfile"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/profile/Profile.tsx",
+          "file": "frontend/features/users/screens/ProfilePage.tsx",
           "symbol": "getMyProfile"
         },
         {
-          "file": "frontend/components/post/PostList.tsx",
+          "file": "frontend/features/feed/components/PostList.tsx",
           "symbol": "getMyProfile"
         },
         {
-          "file": "frontend/app/profile/edit/page.tsx",
+          "file": "frontend/features/users/screens/EditProfilePage.tsx",
           "symbol": "getMyProfile"
         },
         {
-          "file": "frontend/app/profile/current-user/page.tsx",
+          "file": "frontend/features/users/screens/CurrentUserProfilePage.tsx",
           "symbol": "getMyProfile"
         }
       ],
@@ -1358,13 +1334,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/profileApi.ts",
+          "file": "frontend/features/users/api.ts",
           "symbol": "updateMyProfile"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/app/profile/edit/page.tsx",
+          "file": "frontend/features/users/screens/EditProfilePage.tsx",
           "symbol": "updateMyProfile"
         }
       ],
@@ -1382,13 +1358,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/profileApi.ts",
+          "file": "frontend/features/users/api.ts",
           "symbol": "getUserBookmarks"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/components/profile/Profile.tsx",
+          "file": "frontend/features/users/screens/ProfilePage.tsx",
           "symbol": "getUserBookmarks"
         }
       ],
@@ -1406,13 +1382,13 @@
       "status": "Integrated",
       "clients": [
         {
-          "file": "frontend/lib/profileApi.ts",
+          "file": "frontend/features/users/api.ts",
           "symbol": "completeProfile"
         }
       ],
       "consumers": [
         {
-          "file": "frontend/app/complete-profile/page.tsx",
+          "file": "frontend/features/users/screens/CompleteProfilePage.tsx",
           "symbol": "completeProfile"
         }
       ],

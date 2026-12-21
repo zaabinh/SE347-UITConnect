@@ -1,0 +1,260 @@
+'use client';
+
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import PageLoading from '@/shared/ui/PageLoading';
+import Sidebar from '@/features/navigation/Sidebar';
+import Topbar from '@/features/navigation/Topbar';
+import AuthorCard from '@/features/posts/components/AuthorCard';
+import PostDetail from '@/features/posts/components/PostDetail';
+import RelatedPosts from '@/features/posts/components/RelatedPosts';
+import { fetchCurrentUser } from '@/features/auth/api';
+import { getSimilarPosts } from '@/features/feed/api';
+import { getPost, bookmarkPost, unbookmarkPost, likePost, unlikePost, recordPostView } from '@/features/posts/api';
+import { useI18n } from '@/shared/i18n';
+import { getUserProfile } from '@/features/users/api';
+import LoadError from '@/shared/ui/LoadError';
+import { useAuthGuard } from '@/features/auth/useAuthGuard';
+import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
+import type { ApiPost, Post } from '@/features/posts/types';
+import type { UserProfile } from '@/features/users/types';
+import { FALLBACK_AVATAR, mapAuthor, mapPost } from '@/features/posts/mappers';
+
+function mapPostDetail(post: ApiPost): Post {
+  return { ...mapPost(post), status: post.status };
+}
+
+async function loadAuthor(author: UserProfile) {
+  try {
+    const profile = await getUserProfile(author.username.replace(/^@/, ''));
+    return { ...author, followers: profile.followers_count, isFollowing: profile.is_following };
+  } catch {
+    return author;
+  }
+}
+
+async function loadRelatedPosts(postId: number) {
+  try {
+    const similar = await getSimilarPosts(postId, { limit: 5, min_similarity: 0.1 });
+    return (similar.items ?? []).map((item) => ({
+      post: mapPostDetail(item.post),
+      author: mapAuthor(item.post.author),
+      similarity_score: item.similarity_score,
+      similarity_reason: item.similarity_reason,
+    }));
+  } catch {
+    return null;
+  }
+}
+
+export default function PostDetailPage() {
+  const params = useParams<{ id: string }>();
+  const { t } = useI18n();
+  const { isCheckingAuth, userEmail, sessionError } = useAuthGuard();
+  const { isSidebarCollapsed, isMobileSidebarOpen, setIsSidebarCollapsed, setIsMobileSidebarOpen } = useResponsiveSidebar();
+  const [searchQuery, setSearchQuery] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [post, setPost] = useState<Post | null>(null);
+  const [author, setAuthor] = useState<UserProfile | null>(null);
+  const [relatedPosts, setRelatedPosts] = useState<Array<{ post: Post; author: UserProfile }>>([]);
+  const [liked, setLiked] = useState(false);
+  const [bookmarked, setBookmarked] = useState(false);
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [retry, setRetry] = useState(0);
+  const [relatedError, setRelatedError] = useState(false);
+  const postId = Number(params.id);
+  const viewedPostId = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (post?.id !== postId || viewedPostId.current === postId) return;
+    viewedPostId.current = postId;
+    void recordPostView(postId).catch(() => {});
+  }, [post, postId]);
+
+  useEffect(() => {
+    if (!Number.isFinite(postId)) {
+      setError(t('postInvalidId'));
+      setLoading(false);
+      return;
+    }
+
+    let isMounted = true;
+
+    const loadPost = async () => {
+      setLoading(true);
+      setError('');
+      try {
+        const [postData, currentUserData] = await Promise.all([
+          getPost(postId),
+          fetchCurrentUser(),
+        ]);
+
+        if (!isMounted) {
+          return;
+        }
+
+        setPost(mapPostDetail(postData));
+        const postAuthor = await loadAuthor(mapAuthor(postData.author));
+        if (!isMounted) return;
+        setAuthor(postAuthor);
+        setLiked(postData.is_liked);
+        setBookmarked(postData.is_bookmarked);
+        setCurrentUser({
+          id: currentUserData.id,
+          name: currentUserData.full_name || currentUserData.username || currentUserData.email,
+          username: currentUserData.username || currentUserData.email,
+          avatar: currentUserData.avatar_url || FALLBACK_AVATAR,
+          bio: currentUserData.bio || '',
+          role: currentUserData.role || 'Student',
+          followers: 0,
+          following: 0,
+          followingIds: [],
+          likedPostIds: [],
+          bookmarkedPostIds: [],
+          likedCommentIds: [],
+          isCurrentUser: true,
+        });
+
+        const related = await loadRelatedPosts(postId);
+        if (isMounted) {
+          setRelatedError(related === null);
+          setRelatedPosts(related ?? []);
+        }
+      } catch (loadError) {
+        const message =
+          typeof loadError === 'object' &&
+          loadError !== null &&
+          'response' in loadError &&
+          typeof loadError.response === 'object' &&
+          loadError.response !== null &&
+          'data' in loadError.response &&
+          typeof loadError.response.data === 'object' &&
+          loadError.response.data !== null &&
+          'detail' in loadError.response.data
+            ? String(loadError.response.data.detail)
+            : t('postLoadError');
+        if (isMounted) {
+          setError(message);
+        }
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void loadPost();
+    return () => {
+      isMounted = false;
+    };
+  }, [postId, t, retry]);
+
+  const isOwner = useMemo(() => (post ? post.authorId === currentUser?.id : false), [currentUser?.id, post]);
+  const isPendingOwnerView = Boolean(post?.status === 'pending' && isOwner);
+
+  const handleToggleLike = useCallback(async (id: number) => {
+    const next = !liked;
+    await (next ? likePost(id) : unlikePost(id));
+    setLiked(next);
+    setPost((prev) => prev?.id === id ? { ...prev, likes: Math.max(0, prev.likes + (next ? 1 : -1)) } : prev);
+    return next;
+  }, [liked]);
+
+  const handleToggleBookmark = useCallback(async (id: number) => {
+    const next = !bookmarked;
+    await (next ? bookmarkPost(id) : unbookmarkPost(id));
+    setBookmarked(next);
+    return next;
+  }, [bookmarked]);
+
+  const retryButton = <button type="button" className="mx-2 underline" onClick={() => setRetry((n) => n + 1)}>{t('retry')}</button>;
+
+  if (sessionError) return <LoadError />;
+  if (isCheckingAuth || loading) {
+    return <PageLoading label={t('postLoading')} />;
+  }
+
+  const sidebarOffsetClass = isSidebarCollapsed ? 'md:ml-16' : 'md:ml-60';
+
+  if (error || !post || !author) {
+    return (
+      <main className="min-h-screen bg-slate-100">
+        <Sidebar
+          isCollapsed={isSidebarCollapsed}
+          isMobileOpen={isMobileSidebarOpen}
+          onCloseMobile={() => setIsMobileSidebarOpen(false)}
+          onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
+        />
+        <Topbar
+          isSidebarCollapsed={isSidebarCollapsed}
+          onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
+          userEmail={userEmail}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+        />
+        <div className={`px-4 py-8 transition-all duration-200 ${sidebarOffsetClass}`}>
+          <div className="card-surface mx-auto max-w-3xl p-8">
+            <h1 className="text-2xl font-bold text-slate-900">{t('postLoadError')}</h1>
+            <p className="mt-3 text-sm text-slate-500">{error || t('postNotFoundDesc')} {retryButton}</p>
+            <Link href="/feed" className="mt-5 inline-flex rounded-2xl bg-forum-primary px-4 py-2 text-sm font-semibold text-white">
+              {t('postBackToFeed')}
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="min-h-screen bg-slate-100">
+      <Sidebar
+        isCollapsed={isSidebarCollapsed}
+        isMobileOpen={isMobileSidebarOpen}
+        onCloseMobile={() => setIsMobileSidebarOpen(false)}
+        onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
+      />
+      <Topbar
+        isSidebarCollapsed={isSidebarCollapsed}
+        onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
+        userEmail={userEmail}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+      />
+
+      <div className={`px-4 py-6 transition-all duration-200 ${sidebarOffsetClass}`}>
+        <div className="mx-auto grid max-w-[1600px] gap-6 xl:grid-cols-[minmax(0,760px)_320px] xl:justify-center">
+          <div className="space-y-4 lg:pr-2">
+            <Link href="/feed" className="inline-flex text-sm font-medium text-slate-500 transition-all duration-200 hover:text-forum-primary">
+              {t('postBackToFeed')}
+            </Link>
+            {isPendingOwnerView ? (
+              <div className="card-surface rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm font-medium text-amber-800">
+                Bài viết của bạn đang chờ duyệt. Bài chỉ hiển thị công khai sau khi admin phê duyệt.
+              </div>
+            ) : null}
+            <PostDetail
+              post={post}
+              author={author}
+              currentUser={currentUser}
+              isOwner={isOwner}
+              liked={liked}
+              bookmarked={bookmarked}
+              onLikeToggle={handleToggleLike}
+              onBookmarkToggle={handleToggleBookmark}
+            />
+          </div>
+          <aside className="hidden h-fit space-y-4 xl:sticky xl:top-24 xl:block">
+            {author.isFollowing === undefined ? (
+              <p role="alert" className="card-surface p-5">{t('authorError')} {retryButton}</p>
+            ) : <AuthorCard author={author} currentUserId={currentUser?.id} />}
+            {relatedError ? (
+              <p role="alert" className="card-surface p-5">{t('relatedError')} {retryButton}</p>
+            ) : <RelatedPosts posts={relatedPosts} />}
+          </aside>
+        </div>
+      </div>
+    </main>
+  );
+}

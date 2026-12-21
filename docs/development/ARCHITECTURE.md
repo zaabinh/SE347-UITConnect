@@ -44,9 +44,36 @@ flowchart LR
 ```
 
 - Backend: `backend/app/__main__.py`, `app/factory.py`, `app/main.py`, `app/core/` and `app/db/`; startup command `python -m app`. Router registration in factory defines effective API paths.
-- Frontend: `frontend/app/` routes, `components/` and `lib/`; `lib/axios.ts`, `forumApi.ts`, `profileApi.ts`, `adminApi.ts` are useful API entry points. Feature-based refactor is a target, not the current global folder structure.
+- Frontend: [FE-01 module map](#frontend-modules-fe-01) covers the current checkout. The diagram above describes the earlier baseline.
 - Optional outbox: `backend/app/db/outbox.py`, `backend/scripts/outbox_worker.py`; run independently of API. Existing password reset produces durable email events.
 - Deployment/migrations: `backend/Dockerfile`, `frontend/Dockerfile`, `docker-compose.yml`, `render.yaml`, `.github/workflows/`. See README and [Alembic runbook](../backend/alembic/README.md).
+
+### Frontend modules (FE-01)
+
+Paths below are relative to `frontend/`. The 19 App Router pages select a screen and keep route configuration in `app/`. The root layout mounts the language and toast providers and post storage cleanup. Both `/create` and `/post/create` select the same screen. See the [FE-03 UI audit](FE03_UI_AUDIT.md) for action availability and access rules.
+
+| Previous location | Owner and entry points | State and dependencies |
+| --- | --- | --- |
+| `app/page.tsx`, `components/landing/` | `features/landing/` | Landing selects the login or registration form by dynamic import from auth. |
+| Auth pages, `components/auth/`, `lib/authRedirect.ts`, `lib/useAuthGuard.ts` | `features/auth/` | Login, registration, password recovery and callback screens own form and redirect state. The verification page explains that verification is disabled. The guard checks the session and supports retry. |
+| Profile and completion pages, `components/profile/`, `lib/profileApi.ts` | `features/users/` | Profile tabs, follow state and edits use auth, navigation, media and tags. `FollowButton` is also used by posts. |
+| Post pages, `components/post/` except PostList, `components/report/`, `components/app/` | `features/posts/` | Editor drafts, detail, comments, reports and interactions use auth, navigation, users, media and tags. Detail reads similar posts from `feed/api.ts` and offers retry on failure. |
+| Feed page, `components/feed/`, `components/post/PostList.tsx` | `features/feed/` | Search, filters and visible item count stay local. Like and bookmark selections update after a successful write. The list uses auth, navigation, users, tags and the public post card, mappers and actions. |
+| `lib/forumApi.ts`, `lib/types.ts` | `features/{posts,feed,tags}/api.ts`, `features/{posts,feed,users}/types.ts` | Posts owns writes, comments and reports. Feed owns list and recommendation queries. Tags supplies the catalog to profiles and editors. Post response types are shared through type-only imports. |
+| `components/layout/`, `lib/useResponsiveSidebar.ts` | `features/navigation/` | Sidebar and Topbar coordinate menus, search callbacks, responsive state, logout and the notification menu. |
+| Notification logic in Topbar and `profileApi.ts` | `features/notifications/` | `NotificationMenu` loads items when opened and owns read, delete and error state. |
+| Dashboard page, `components/dashboard/`, `lib/adminApi.ts` | `features/admin/` | Dashboard owns moderation data, filters and pagination. It uses navigation. |
+| Settings page | `features/settings/screens/SettingsPage.tsx` | Redirects old links to `/profile/edit`. Settings mutations remain future work. |
+| `lib/mediaApi.ts`, `components/ui/AvatarPicker.tsx` | `features/media/` | Existing upload client and picker. Callers retain their form state. |
+| Remaining `components/ui/`, `lib/axios.ts`, i18n, dates and debounce | `shared/ui/`, `shared/api/axios.ts`, `shared/i18n.tsx`, `shared/dateTime.ts`, `shared/hooks/` | UI primitives, providers and utilities depend only on shared code and external libraries. |
+
+#### Import conventions
+
+- Use `@/features/<owner>/<module>` for public exports. A file at the feature root is an entry point, for example `posts/PostCard`, `auth/LoginForm` or `users/api`. Keep `components/` private. Only routes import another module's `screens/`. Features never import `app/`.
+- Use `import type` for cross-feature types. Keep query modules independent of screens. The feed list imports `posts/api` and post detail imports `feed/api`. Neither client imports the other's UI. Avoid barrels that re-export both screens and services.
+- All HTTP calls use the single Axios instance from `@/shared/api/axios`. It owns origin resolution, session storage and refresh coordination. Auth operations live in `features/auth/api.ts`. Keep request and response types beside their owner. Update the [consumer inventory](../../backend/tests/frontend_api_inventory.json) when moving a call, then regenerate the [API contract](../API_CONTRACT.md).
+- Keep password feedback and redirect policy in auth, future account controls in settings and upload changes in media. FE-03 covers the separate audit of visible actions and placeholders.
+- Run `npm run test:contract` from `frontend/` and `python -m pytest -q tests/test_frontend_api_inventory.py` from `backend/`. The latter checks local import cycles, layer boundaries and reachability from pages. Verify runtime behavior separately in the browser.
 
 ### Target delta (not all merged)
 
@@ -180,7 +207,7 @@ Review policy for email verification and OAuth before activation. Rate limiting,
 | REST v1 + single authoritative human-readable API contract | Candidate in API-01; approve and integrate before assuming v1 runtime |
 | Durable transactional outbox; separate worker | Existing code; INF-01 hardening and deployment pending |
 | R2 two private buckets + public assets | Design approved with changes; implementation/integration pending |
-| Feature-based frontend, remove active mocks | Planned FE-01/03; do not duplicate pages as permanent solution |
+| Feature-based frontend | FE-01 organizes this checkout by feature. FE-03 tracks the UI and API audit separately. |
 | Semantic tags using lightweight multilingual embedding + fallback | TG-01 scope; benchmark model/resource constraints; frontend prototype is not semantic backend evidence |
 | WebSocket + conditional Redis Pub/Sub | Planned; no direct messaging or online presence scope |
 | AI assistant/draft and retrieval | Proposed; use cases/contracts must be approved |

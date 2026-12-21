@@ -32,9 +32,11 @@ function loader(mocks = {}) {
     const nativeRequire = Module.createRequire(file);
     function requireSource(name) {
       if (name in mocks) return mocks[name];
-      if (mocks.__components && name.startsWith('@/components/')) return { __esModule: true, default: () => null };
       if (name.startsWith('@/')) {
         const target = path.resolve(root, name.slice(2));
+        if (mocks.__components && fs.existsSync(`${target}.tsx`)) {
+          return { __esModule: true, default: () => null };
+        }
         return load(fs.existsSync(`${target}.ts`) ? `${target}.ts` : `${target}.tsx`);
       }
       return nativeRequire(name);
@@ -46,11 +48,15 @@ function loader(mocks = {}) {
 }
 
 const load = loader();
-const auth = load('lib/axios.ts');
-const forum = load('lib/forumApi.ts');
-const profile = load('lib/profileApi.ts');
-const admin = load('lib/adminApi.ts');
-const media = load('lib/mediaApi.ts');
+const auth = load('shared/api/axios.ts');
+const authApi = load('features/auth/api.ts');
+const tags = load('features/tags/api.ts');
+const posts = load('features/posts/api.ts');
+const feed = load('features/feed/api.ts');
+const profile = load('features/users/api.ts');
+const notifications = load('features/notifications/api.ts');
+const admin = load('features/admin/api.ts');
+const media = load('features/media/api.ts');
 const tokens = { access_token: 'access-old', refresh_token: 'refresh-token', token_type: 'bearer', expires_in: 3600 };
 const identity = { id: 'user-id', username: 'student', email: 'student@example.test', profile_completed: true };
 const requests = [];
@@ -101,24 +107,24 @@ test('profile completion uses v1 PUT, preserves its payload and stores the retur
   assert.deepEqual(auth.getStoredUser(), identity);
 });
 
-test('forum clients send frozen paths, methods, bodies and preserve share IDs', async () => {
+test('post, tag and feed clients send frozen paths, methods, bodies and preserve share IDs', async () => {
   reset();
   const cases = [
-    [() => forum.getFeed({ page: 2, pageSize: 7, mode: 'following' }), 'get', '/feed'],
-    [() => forum.getPost(42), 'get', '/posts/42'],
-    [() => forum.createPost({ title: 'Title', content: 'Body', tags: ['api'] }), 'post', '/posts', { title: 'Title', content: 'Body', tags: ['api'] }],
-    [() => forum.updatePost(42, { cover_image: null }), 'patch', '/posts/42', { cover_image: null }],
-    [() => forum.deletePost(42), 'delete', '/posts/42'],
-    [() => forum.getComments(42), 'get', '/posts/42/comments'],
-    [() => forum.createComment(42, { content: 'Reply', parent_id: 3 }), 'post', '/posts/42/comments', { content: 'Reply', parent_id: 3 }],
-    [() => forum.reportPost(42, { reason: 'spam' }), 'post', '/posts/42/reports', { reason: 'spam', details: null }],
-    [() => forum.reportComment(42, 3, { reason: 'other', details: 'Explanation' }), 'post', '/posts/42/comments/3/reports', { reason: 'other', details: 'Explanation' }],
-    [() => forum.getTags(), 'get', '/tags'],
-    [() => forum.getSimilarPosts(42), 'get', '/recommendations/posts/42/similar'],
-    [() => forum.getCollaborativeRecommendations(), 'get', '/recommendations/collaborative'],
-    [() => forum.getProfileBasedRecommendations(), 'get', '/recommendations/profile'],
-    [() => forum.getUserProfileSummary(), 'get', '/recommendations/profile-summary'],
-    [() => forum.getProfileAnalysis(), 'get', '/recommendations/profile-analysis'],
+    [() => feed.getFeed({ page: 2, pageSize: 7, mode: 'following' }), 'get', '/feed'],
+    [() => posts.getPost(42), 'get', '/posts/42'],
+    [() => posts.createPost({ title: 'Title', content: 'Body', tags: ['api'] }), 'post', '/posts', { title: 'Title', content: 'Body', tags: ['api'] }],
+    [() => posts.updatePost(42, { cover_image: null }), 'patch', '/posts/42', { cover_image: null }],
+    [() => posts.deletePost(42), 'delete', '/posts/42'],
+    [() => posts.getComments(42), 'get', '/posts/42/comments'],
+    [() => posts.createComment(42, { content: 'Reply', parent_id: 3 }), 'post', '/posts/42/comments', { content: 'Reply', parent_id: 3 }],
+    [() => posts.reportPost(42, { reason: 'spam' }), 'post', '/posts/42/reports', { reason: 'spam', details: null }],
+    [() => posts.reportComment(42, 3, { reason: 'other', details: 'Explanation' }), 'post', '/posts/42/comments/3/reports', { reason: 'other', details: 'Explanation' }],
+    [() => tags.getTags(), 'get', '/tags'],
+    [() => feed.getSimilarPosts(42), 'get', '/recommendations/posts/42/similar'],
+    [() => feed.getCollaborativeRecommendations(), 'get', '/recommendations/collaborative'],
+    [() => feed.getProfileBasedRecommendations(), 'get', '/recommendations/profile'],
+    [() => feed.getUserProfileSummary(), 'get', '/recommendations/profile-summary'],
+    [() => feed.getProfileAnalysis(), 'get', '/recommendations/profile-analysis'],
   ];
   for (const [call, method, url, payload] of cases) {
     const count = requests.length;
@@ -130,19 +136,19 @@ test('forum clients send frozen paths, methods, bodies and preserve share IDs', 
     if (payload) assert.deepEqual(body(), payload);
   }
   assert.deepEqual(requests[0].params, { page: 2, page_size: 7, search: undefined, tag: undefined, mode: 'following', sort: 'latest' });
-  await forum.recordPostView(42);
+  await posts.recordPostView(42);
   assert.equal(requests.at(-1).url, '/posts/42/views');
   assert.equal(requests.at(-1).method, 'post');
   reply = () => ({ data: { post_id: 99, original_post_id: 42 } });
-  assert.deepEqual(await forum.sharePost(42), { post_id: 99, original_post_id: 42 });
-  assert.deepEqual(await forum.sharePostWithEdit(42, { caption: 'Caption' }), { post_id: 99, original_post_id: 42 });
+  assert.deepEqual(await posts.sharePost(42), { post_id: 99, original_post_id: 42 });
+  assert.deepEqual(await posts.sharePostWithEdit(42, { caption: 'Caption' }), { post_id: 99, original_post_id: 42 });
   assert.equal(requests.at(-1).url, '/posts/42/shares');
   assert.deepEqual(body(), { caption: 'Caption' });
 });
 
 test('memberships send desired state idempotently and accept empty 204 responses', async () => {
   reset();
-  for (const [add, remove, resource] of [[forum.likePost, forum.unlikePost, 'likes'], [forum.bookmarkPost, forum.unbookmarkPost, 'bookmarks']]) {
+  for (const [add, remove, resource] of [[posts.likePost, posts.unlikePost, 'likes'], [posts.bookmarkPost, posts.unbookmarkPost, 'bookmarks']]) {
     for (const desired of [true, true, false, false]) {
       const call = desired ? add : remove;
       assert.equal(await call(42), undefined);
@@ -156,9 +162,9 @@ test('memberships send desired state idempotently and accept empty 204 responses
   assert.equal(await profile.unfollowUser('user-id'), undefined);
   assert.equal(requests.at(-1).method, 'delete');
   assert.equal(requests.at(-1).url, '/users/user-id/followers/me');
-  assert.equal(await profile.deleteReadNotification(7), undefined);
-  assert.equal(await forum.deletePost(42), undefined);
-  await auth.logout();
+  assert.equal(await notifications.deleteReadNotification(7), undefined);
+  assert.equal(await posts.deletePost(42), undefined);
+  await authApi.logout();
   assert.equal(requests.at(-1).url, '/auth/logout');
   assert.equal(localStorage.getItem('access_token'), null);
 });
@@ -171,8 +177,8 @@ test('profile, notification and moderation clients preserve omitted PATCH fields
     [() => profile.getUserPosts('student'), 'get', '/users/by-username/student/posts'],
     [() => profile.getUserComments('student'), 'get', '/users/by-username/student/comments'],
     [() => profile.getUserBookmarks(), 'get', '/users/me/bookmarks'],
-    [() => profile.getMyNotifications(true), 'get', '/notifications'],
-    [() => profile.markNotificationRead(7), 'put', '/notifications/7/read'],
+    [() => notifications.getMyNotifications(true), 'get', '/notifications'],
+    [() => notifications.markNotificationRead(7), 'put', '/notifications/7/read'],
     [() => admin.getAdminOverview(), 'get', '/admin/analytics/overview'],
     [() => admin.getAdminUsers({}), 'get', '/admin/users'],
     [() => admin.getAdminReports({}), 'get', '/admin/reports'],
@@ -206,6 +212,26 @@ test('profile, notification and moderation clients preserve omitted PATCH fields
   assert.deepEqual(body(), { status: 'resolved', action: 'hide_post', notes: 'spam' });
 });
 
+test('auth forms use the original anonymous POST resources and payloads', async () => {
+  reset();
+  const { username, email } = identity;
+  const password = 'fixture';
+  const registration = { username, email, full_name: 'Test Student', password };
+  for (const [call, resource, payload] of [
+    [() => authApi.login(username, password), 'login', { identifier: username, password }],
+    [() => authApi.register(registration), 'register', registration],
+    [() => authApi.requestPasswordReset(email), 'forgot-password', { email }],
+    [() => authApi.resetPassword('fixture', password), 'reset-password', { token: 'fixture', password }],
+  ]) {
+    await call();
+    const request = requests.at(-1);
+    assert.equal(request.method, 'post');
+    assert.equal(request.url, `/auth/${resource}`);
+    assert.deepEqual(body(), payload);
+    assert.equal(request.headers.get('Authorization'), undefined);
+  }
+});
+
 test('anonymous auth requests carry no bearer and never trigger token refresh', async () => {
   reset();
   for (const name of ['login', 'register', 'refresh', 'logout', 'forgot-password', 'reset-password', 'verify-email', 'resend-verification']) {
@@ -233,12 +259,12 @@ test('private 401 retries once with rotated tokens; failed refresh clears sessio
     if (config.headers.get('Authorization') === 'Bearer access-old') throw problem(config);
     return { data: identity };
   };
-  assert.deepEqual(await auth.fetchCurrentUser(), identity);
+  assert.deepEqual(await authApi.fetchCurrentUser(), identity);
   assert.deepEqual(requests.map((r) => r.url), ['/auth/me', '/auth/refresh', '/auth/me']);
   assert.equal(requests.at(-1).headers.get('Authorization'), 'Bearer access-new');
   reset();
   reply = (config) => { throw problem(config); };
-  await assert.rejects(auth.fetchCurrentUser());
+  await assert.rejects(authApi.fetchCurrentUser());
   assert.deepEqual(requests.map((r) => r.url), ['/auth/me', '/auth/refresh']);
   assert.equal(auth.getAccessToken(), null);
 });
@@ -252,7 +278,7 @@ test('RFC 9457 errors retain detail and validation extension', async () => {
     error.response.data.detail = 'Request validation failed.';
     throw error;
   };
-  await assert.rejects(forum.createPost({ title: '', content: '', tags: [] }), (error) => {
+  await assert.rejects(posts.createPost({ title: '', content: '', tags: [] }), (error) => {
     assert.equal(auth.getErrorDetail(error, 'fallback'), 'Request validation failed.');
     assert.deepEqual(error.response.data.errors, errors);
     assert.equal(error.response.headers['content-type'], 'application/problem+json');
@@ -292,6 +318,7 @@ function componentHarness(file, initialState, additionalMocks = {}) {
       const slot = index++;
       return states[slot] ??= { current: value };
     },
+    memo: (fn) => fn,
     useMemo: (fn) => fn(),
     useCallback: (fn) => fn,
     useEffect: (fn) => effects.push(fn),
@@ -301,14 +328,18 @@ function componentHarness(file, initialState, additionalMocks = {}) {
     __components: true,
     react: hooks,
     'next/link': { __esModule: true, default: () => null },
-    'next/navigation': { useRouter: () => ({}), useParams: () => ({ id: '42' }) },
-    '@/lib/axios': auth,
-    '@/lib/forumApi': forum,
-    '@/lib/profileApi': profile,
-    '@/lib/i18n': { useI18n: () => ({ t: (key) => key }) },
-    '@/lib/useAuthGuard': { useAuthGuard: () => ({ isCheckingAuth: false }) },
-    '@/lib/useResponsiveSidebar': { useResponsiveSidebar: () => ({}) },
-    '@/components/ui/Toast': { useToast: () => ({ pushToast() {} }) },
+    'next/navigation': { useRouter: () => ({}), usePathname: () => '/feed', useSearchParams: () => new URLSearchParams(), useParams: () => ({ id: '42' }) },
+    '@/shared/api/axios': auth,
+    '@/features/auth/api': authApi,
+    '@/features/posts/api': posts,
+    '@/features/feed/api': feed,
+    '@/features/tags/api': tags,
+    '@/features/users/api': profile,
+    '@/features/notifications/api': notifications,
+    '@/shared/i18n': { useI18n: () => ({ t: (key) => key }) },
+    '@/features/auth/useAuthGuard': { useAuthGuard: () => ({ isCheckingAuth: false }) },
+    '@/features/navigation/useResponsiveSidebar': { useResponsiveSidebar: () => ({}) },
+    '@/shared/ui/Toast': { useToast: () => ({ pushToast() {} }) },
     ...additionalMocks,
   })(file).default;
   return {
@@ -335,8 +366,10 @@ const postFixture = { id: 42, authorId: 'author', title: 'Title', content: 'Body
 const authorFixture = { id: 'author', username: 'author', name: 'Author' };
 
 function paginatedFeed(t, getFeed, actions = {}) {
-  const harness = componentHarness('components/post/PostList.tsx', [], {
-    '@/lib/forumApi': { getFeed, getTags: async () => [], ...actions },
+  const harness = componentHarness('features/feed/components/PostList.tsx', [], {
+    '@/features/feed/api': { getFeed },
+    '@/features/tags/api': { getTags: async () => [] },
+    '@/features/posts/api': { ...posts, ...actions },
   });
   let intersect;
   const original = global.IntersectionObserver;
@@ -350,13 +383,13 @@ function paginatedFeed(t, getFeed, actions = {}) {
     start(searchQuery = '', initialFeedMode = 'for-you') {
       const tree = harness.render({ searchQuery, initialFeedMode });
       findProps(tree, (props) => props.ref && props.className === 'h-6').ref.current = {};
-      return harness.effects[1]();
+      return harness.effects[2]();
     },
     render: harness.render,
     async scroll() {
       harness.render();
       intersect = null;
-      harness.effects[2]();
+      harness.effects[3]();
       intersect?.();
       intersect?.();
       await new Promise(setImmediate);
@@ -427,7 +460,7 @@ test('feed keeps cards on failure, retries the same page and ignores stale resul
   await new Promise(setImmediate);
   for (let i = 0; i < 5; i++) await feed.scroll();
   assert.ok(findProps(feed.render(), (props) => props.post?.id === 16));
-  findProps(feed.render(), (props) => props.children === 'feedRetry').onClick();
+  findProps(feed.render(), (props) => props.children === 'retry').onClick();
   stop();
   feed.start('python');
   await new Promise(setImmediate);
@@ -456,13 +489,13 @@ test('Trending uses server scores and rank after liking and restores an unlike o
   feed.start('python', 'trending');
   await new Promise(setImmediate);
   const card = () => findProps(feed.render(), (props) => props.post?.id === 2);
-  card().onLikeToggle(2);
+  const liking = card().onLikeToggle(2);
   assert.equal(card().post.trendingScore, 0);
+  await liking;
   await new Promise(setImmediate);
   assert.equal(findProps(feed.render(), (props) => !!props.post).post.id, 2);
   assert.equal(card().post.trendingScore, 1);
-  card().onLikeToggle(2);
-  await new Promise(setImmediate);
+  await assert.rejects(card().onLikeToggle(2), /offline/);
   assert.ok(card().liked);
   assert.equal(card().post.likes, 1);
   assert.equal(card().post.trendingScore, 1);
@@ -489,24 +522,50 @@ test('Trending deduplicates overlapping pages and retries a failed refresh of bo
   };
   const expected = Array.from({ length: 25 }, (_, i) => i + 1);
   assert.deepEqual(ids(), expected);
-  findProps(feed.render(), (props) => props.post?.id === 25).onLikeToggle(25);
+  await findProps(feed.render(), (props) => props.post?.id === 25).onLikeToggle(25);
   await new Promise(setImmediate);
   assert.deepEqual(ids(), expected);
-  findProps(feed.render(), (props) => props.children === 'feedRetry').onClick();
+  findProps(feed.render(), (props) => props.children === 'retry').onClick();
   await new Promise(setImmediate);
   assert.deepEqual(ids(), expected.reverse());
   assert.deepEqual(calls, [[1, 16], [2, 16], [1, 32], [1, 32]]);
 });
 
-test('feed optimistic callbacks send the new liked and bookmarked states', async () => {
+test('quick publish distinguishes pending moderation from active posts', async () => {
+  for (const [status, locale, expected] of [
+    ['pending', 'en', 'Post submitted for moderation.'],
+    ['pending', 'vi', 'Bài viết đã được gửi và đang chờ duyệt.'],
+    ['active', 'en', 'Post published successfully.'],
+  ]) {
+    reset();
+    const messages = [];
+    const { LanguageProvider } = loader({
+      react: { ...require('react'), useEffect() {}, useMemo: (fn) => fn(), useState: () => [locale, () => {}] },
+    })('shared/i18n.tsx');
+    const translations = LanguageProvider({ children: null }).props.value;
+    const harness = componentHarness('features/feed/components/PostList.tsx', [], {
+      'next/navigation': { useRouter: () => ({ replace() {} }) },
+      '@/shared/i18n': { useI18n: () => translations },
+      '@/shared/ui/Toast': { useToast: () => ({ pushToast: (message) => messages.push(message) }) },
+    });
+    reply = () => ({ data: { ...postFixture, author: authorFixture, status } });
+    const content = findProps(harness.render(), (props) => props.placeholder === translations.t('feedQuickContentPlaceholder'));
+    content.onChange({ target: { value: 'Test post' } });
+    const publish = findProps(harness.render(), (props) => props.children?.includes?.(translations.t('feedPublish')));
+    await publish.onClick();
+    assert.deepEqual(messages, [expected]);
+  }
+});
+
+test('feed callbacks send the new liked and bookmarked states', async () => {
   reset();
   for (const initiallySelected of [false, true]) {
     const state = [ [postFixture], { author: authorFixture }, [], false, '', 'for-you', null, 'latest', 4, false,
       initiallySelected ? [42] : [], initiallySelected ? [42] : [] ];
-    const harness = componentHarness('components/post/PostList.tsx', state);
+    const harness = componentHarness('features/feed/components/PostList.tsx', state);
     let actions = findProps(harness.render(), (props) => props.post?.id === 42 && props.onLikeToggle);
-    assert.equal(actions.onLikeToggle(42), !initiallySelected);
-    assert.equal(actions.onBookmarkToggle(42), !initiallySelected);
+    assert.equal(await actions.onLikeToggle(42), !initiallySelected);
+    assert.equal(await actions.onBookmarkToggle(42), !initiallySelected);
     await new Promise(setImmediate);
     assert.deepEqual(requests.slice(-2).map((r) => [r.method, r.url]), [
       [initiallySelected ? 'delete' : 'put', '/posts/42/likes/me'],
@@ -522,15 +581,15 @@ test('detail callbacks send desired state and record one view per mount', async 
   reset();
   for (const initiallySelected of [false, true]) {
     const state = ['', false, '', postFixture, authorFixture, [], initiallySelected, initiallySelected, { id: 'viewer' }];
-    const harness = componentHarness('app/post/[id]/page.tsx', state);
+    const harness = componentHarness('features/posts/screens/PostDetailPage.tsx', state);
     const actions = findProps(harness.render(), (props) => props.post?.id === 42 && props.onLikeToggle);
     harness.effects[0]();
     harness.render();
     harness.effects[0]();
     await new Promise(setImmediate);
     assert.equal(requests.filter((r) => r.url.endsWith('/views')).length, initiallySelected ? 2 : 1);
-    actions.onLikeToggle(42);
-    actions.onBookmarkToggle(42);
+    await actions.onLikeToggle(42);
+    await actions.onBookmarkToggle(42);
     await new Promise(setImmediate);
     assert.deepEqual(requests.slice(-2).map((r) => [r.method, r.url]), [
       [initiallySelected ? 'delete' : 'put', '/posts/42/likes/me'],
@@ -539,11 +598,34 @@ test('detail callbacks send desired state and record one view per mount', async 
   }
 });
 
+test('post detail keeps the embedded author and offers retry without mislabelling unrelated posts when optional requests fail', async () => {
+  reset();
+  const post = { ...postFixture, user_id: authorFixture.id, author: authorFixture };
+  reply = ({ url }) => {
+    if (url === '/posts/42') return { data: post };
+    if (url === '/auth/me') return { data: identity };
+    throw new Error('Optional data unavailable');
+  };
+  const harness = componentHarness('features/posts/screens/PostDetailPage.tsx', []);
+  harness.render();
+  const cleanup = harness.effects[1]();
+  await new Promise(setImmediate);
+  const detail = harness.render();
+  assert.equal(findProps(detail, (props) => props.onLikeToggle).author.id, authorFixture.id);
+  assert.equal(findProps(detail, (props) => props.posts), undefined);
+  assert.ok(findProps(detail, (props) => props.role === 'alert'));
+  assert.ok(findProps(detail, (props) => props.children === 'retry'));
+  assert.deepEqual(requests.slice(-2).map(({ url }) => url), [
+    '/users/by-username/author', '/recommendations/posts/42/similar',
+  ]);
+  cleanup();
+});
+
 test('follow button accepts unfollow 204 and passes intended state to parent', async () => {
   reset();
   for (const isFollowing of [false, true]) {
     let changed;
-    const harness = componentHarness('components/profile/FollowButton.tsx', []);
+    const harness = componentHarness('features/users/FollowButton.tsx', []);
     const button = findProps(harness.render({ userId: 'author', isFollowing, onToggle: (value) => { changed = value; } }), (props) => props.onClick);
     await button.onClick();
     assert.equal(changed, !isFollowing);
@@ -552,8 +634,103 @@ test('follow button accepts unfollow 204 and passes intended state to parent', a
   }
 });
 
+test('failed post writes keep the original state and never announce success', async () => {
+  reset();
+  reply = (config) => { throw problem(config, 503); };
+  const messages = [];
+  const toasts = { '@/shared/ui/Toast': { useToast: () => ({ pushToast: (text) => messages.push(text) }) } };
+  const actions = componentHarness('features/posts/components/PostActions.tsx', [], toasts);
+  for (const page of [
+    componentHarness('features/feed/components/PostList.tsx', [[postFixture], { author: authorFixture }, [], false]),
+    componentHarness('features/posts/screens/PostDetailPage.tsx', ['', false, '', postFixture, authorFixture]),
+  ]) {
+    const current = () => findProps(page.render(), (props) => props.post?.id === 42 && props.onLikeToggle);
+    const like = findProps(actions.render(current()), (p) => p['aria-label'] === 'Like');
+    const save = findProps(actions.render(current()), (p) => p.children?.includes?.('Save'));
+    await like.onClick();
+    await save.onClick();
+    assert.equal(current().liked, false);
+    assert.equal(current().bookmarked, false);
+    assert.equal(current().post.likes, 1);
+  }
+  assert.deepEqual(messages, Array(4).fill('actionFailed'));
+  assert.equal(requests.length, 4);
+});
+
+test('a transient refresh failure preserves the session for retry', async () => {
+  reset();
+  reply = (config) => { throw problem(config, config.url === '/auth/refresh' ? 503 : 401); };
+  await assert.rejects(authApi.fetchCurrentUser(), (err) => err.response.status === 503);
+  assert.equal(auth.getRefreshToken(), tokens.refresh_token);
+  assert.equal(auth.getAccessToken(), tokens.access_token);
+});
+
+test('verification links show disabled status and cannot submit a token or resend', () => {
+  reset();
+  const page = componentHarness('features/auth/screens/VerifyEmailPage.tsx', []);
+  const tree = page.render();
+  assert.ok(findProps(tree, (p) => p.children === 'verificationDisabled'));
+  assert.ok(findProps(tree, (p) => p.href === '/login'));
+  assert.equal(findProps(tree, (p) => p.onSubmit || p.onClick), undefined);
+  assert.equal(page.effects.length, 0);
+  assert.equal(requests.length, 0);
+});
+
+test('bookmark navigation targets the signed-in profile and only owners see the saved tab', () => {
+  reset();
+  const sidebar = componentHarness('features/navigation/Sidebar.tsx', []);
+  assert.ok(findProps(sidebar.render(), (p) => p.href === '/profile/student?tab=bookmarks'));
+  const tabs = componentHarness('features/users/components/ProfileTabs.tsx', []);
+  for (const showBookmarks of [true, false]) {
+    assert.equal(tabs.render({ showBookmarks }).props.items.some((item) => item.value === 'bookmarks'), showBookmarks);
+  }
+});
+
+test('notification failures do not mark read or remove a saved row locally', async () => {
+  reset();
+  reply = (config) => { throw problem(config, 503); };
+  for (const is_read of [false, true]) {
+    const row = { id: 9, is_read, title: 'Test notification', created_at: postFixture.createdAt };
+    const menu = componentHarness('features/notifications/NotificationMenu.tsx', [[row]]);
+    const props = findProps(menu.render({ isNotificationOpen: true }), (p) => is_read ? p['aria-label'] === 'topbarNotificationsDelete' : p.onClick && p.disabled === false);
+    await props.onClick();
+    const result = menu.render({ isNotificationOpen: true });
+    assert.ok(findProps(result, (p) => p.role === 'alert'));
+    assert.ok(findProps(result, (p) => p.children === 'retry'));
+    assert.equal(Boolean(findProps(result, (p) => p.children === 1)), !is_read);
+  }
+});
+
+test('landing, feed, cards and dashboard have no sample UI or unbacked actions', () => {
+  for (const [page, unsupported] of [
+    ['features/landing/screens/LandingPage.tsx', /Testimonials|landing\/components\/(?:Features|FAQ|Footer)/],
+    ['features/landing/components/LandingCollage.tsx', /landingCollageApply|Internship|contributors/i],
+    ['features/feed/components/PostList.tsx', /feedAiDraft|feedAddMedia|Math\.random/],
+    ['features/posts/PostCard.tsx', /Feed wireframe|Post card|AI relevance/i],
+    ['features/posts/components/CommentItem.tsx', /Comment liked|setLikes?\(/],
+    ['features/admin/screens/DashboardPage.tsx', /StatsCards|ModernTable|AI usage/],
+  ]) {
+    assert.doesNotMatch(fs.readFileSync(path.resolve(root, page), 'utf8'), unsupported, page);
+  }
+});
+
+test('post and feed mappers retain author fallbacks, counts and preview length', () => {
+  const { mapAuthor, mapPost } = load('features/posts/mappers.ts');
+  const author = mapAuthor({ id: 'author', username: null, full_name: '', avatar_url: null, bio: null, role: '' });
+  assert.equal(author.username, 'author');
+  assert.equal(author.name, 'author');
+  assert.equal(author.avatar, '/images/uit.png');
+  assert.equal(author.role, 'Student');
+  const post = mapPost({ id: 42, user_id: author.id, content: 'x'.repeat(121), cover_image: null, likes_count: 2 });
+  assert.equal(post.authorId, author.id);
+  assert.equal(post.excerpt, 'x'.repeat(120) + '...');
+  assert.equal(post.image, '');
+  assert.equal(post.likes, 2);
+  assert.equal(post.comments, 0);
+});
+
 test('public author type contains exactly the frozen fields and permits null username', () => {
-  const source = ts.createSourceFile('forumApi.ts', fs.readFileSync(path.resolve(root, 'lib/forumApi.ts'), 'utf8'), ts.ScriptTarget.Latest, true);
+  const source = ts.createSourceFile('types.ts', fs.readFileSync(path.resolve(root, 'features/posts/types.ts'), 'utf8'), ts.ScriptTarget.Latest, true);
   const author = source.statements.find((node) => ts.isTypeAliasDeclaration(node) && node.name.text === 'ApiAuthor');
   assert.deepEqual(author.type.members.map((member) => member.name.text).sort(), [...contract.conventions.public_author_fields].sort());
   const username = author.type.members.find((member) => member.name.text === 'username');
@@ -562,11 +739,17 @@ test('public author type contains exactly the frozen fields and permits null use
 
 test('production API consumers use frozen resources without legacy mock imports', () => {
   let checked = 0;
-  for (const folder of ['app', 'components', 'lib']) {
+  for (const folder of ['app', 'features', 'shared']) {
     for (const file of fs.readdirSync(path.resolve(root, folder), { recursive: true })) {
       if (!/\.tsx?$/.test(file)) continue;
       const source = ts.createSourceFile(file, fs.readFileSync(path.resolve(root, folder, file), 'utf8'), ts.ScriptTarget.Latest, true);
       function visit(node) {
+        if (ts.isJsxOpeningElement(node) && node.tagName.getText(source) === 'button') {
+          const props = node.attributes.properties;
+          const handled = props.some((p) => ts.isJsxSpreadAttribute(p) || ['onClick', 'onMouseDown'].includes(p.name?.getText(source))
+            || (p.name?.getText(source) === 'type' && p.initializer?.text === 'submit'));
+          assert.ok(handled, file + ': native button requires a handler or form submit');
+        }
         if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
           assert.ok(!/(?:^|\/)(?:mockData|forumStore)(?:\.[jt]sx?)?$/.test(node.moduleSpecifier.text),
             `${file}: production consumers must not import the legacy mock store or seed`);
@@ -582,6 +765,7 @@ test('production API consumers use frozen resources without legacy mock imports'
           const method = node.expression.name.text.toUpperCase();
           assert.ok(contract.endpoints.some((entry) => entry.method === method
             && new RegExp(`^${entry.path.replace(/\{[^}]+\}/g, '[^/]+')}$`).test(`/api/v1${url}`)), `${file}: ${method} ${url} absent from frozen contract`);
+          assert.ok(!['/auth/verify-email', '/auth/resend-verification'].includes(url), file + ': disabled verification');
           checked++;
         }
         ts.forEachChild(node, visit);
@@ -593,7 +777,7 @@ test('production API consumers use frozen resources without legacy mock imports'
 });
 
 test('OAuth next target permits local paths and rejects external navigation', () => {
-  const { getLocalRedirectPath } = load('lib/authRedirect.ts');
+  const { getLocalRedirectPath } = load('features/auth/authRedirect.ts');
   for (const target of ['/feed', '/post/42?tab=comments#reply']) assert.equal(getLocalRedirectPath(target), target);
   for (const target of [null, '', '//evil.test', 'https://evil.test', 'javascript:alert(1)', '/\\evil.test', '\\evil.test', '/%2fevil.test', '/%5cevil.test', '/\nevil.test', '/%']) {
     assert.equal(getLocalRedirectPath(target), '/feed');

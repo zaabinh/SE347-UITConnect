@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
-import PostStorageCleanup from '@/components/app/PostStorageCleanup';
+import PostStorageCleanup from '@/features/posts/PostStorageCleanup';
 import './globals.css';
-import Providers from '@/components/ui/Providers';
+import Providers from '@/shared/ui/Providers';
 
 export const metadata: Metadata = {
   title: 'UITConnect',
-  description: 'Modern AI-powered technology community platform',
+  description: 'UITConnect student forum for technology discussions and knowledge sharing',
   icons: {
     icon: '/images/uit.png',
     shortcut: '/images/uit.png',
