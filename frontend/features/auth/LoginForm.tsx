@@ -15,6 +15,7 @@ export default function LoginForm() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
   const [error, setError] = useState('');
 
   const bannedMessage = useMemo(
@@ -31,6 +32,8 @@ export default function LoginForm() {
       saveAuthSession(tokenResponse.data);
       const currentUser = await fetchCurrentUser();
       saveStoredUser(currentUser);
+      // Keep the button busy until the next route renders; this form unmounts on navigation.
+      setRedirecting(true);
       const skipKey = `profile_details_skipped:${currentUser.id || currentUser.email}`;
       const hasExtendedProfile = Boolean(
         (currentUser.major && currentUser.major.trim()) ||
@@ -48,7 +51,6 @@ export default function LoginForm() {
       router.replace('/feed');
     } catch (submitError: any) {
       setError(submitError?.response?.data?.detail || 'Unable to login.');
-    } finally {
       setLoading(false);
     }
   };
@@ -79,7 +81,14 @@ export default function LoginForm() {
         {showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
       </button>
       <Button type="submit" className="w-full" disabled={loading}>
-        {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
+        {loading ? (
+          <span className="inline-flex items-center gap-2" aria-live="polite">
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+            {redirecting ? 'Đang tải bảng tin...' : 'Đang đăng nhập...'}
+          </span>
+        ) : (
+          'Đăng nhập'
+        )}
       </Button>
       {bannedMessage ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-600">{bannedMessage}</p> : null}
       {error ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-600">{error}</p> : null}
