@@ -479,8 +479,8 @@ test('failed post writes keep the original state and never announce success', as
     componentHarness('features/posts/screens/PostDetailPage.tsx', ['', false, '', postFixture, authorFixture]),
   ]) {
     const current = () => findProps(page.render(), (props) => props.post?.id === 42 && props.onLikeToggle);
-    const like = findProps(actions.render(current()), (p) => p['aria-label'] === 'Like');
-    const save = findProps(actions.render(current()), (p) => p.children?.includes?.('Save'));
+    const like = findProps(actions.render(current()), (p) => p['aria-label'] === 'postLike');
+    const save = findProps(actions.render(current()), (p) => p.children?.includes?.('postSave'));
     await like.onClick();
     await save.onClick();
     assert.equal(current().liked, false);

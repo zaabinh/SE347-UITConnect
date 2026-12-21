@@ -14,6 +14,9 @@ import { getMyProfile, getUserBookmarks, getUserComments, getUserPosts, getUserP
 import { useAuthGuard } from '@/features/auth/useAuthGuard';
 import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
 
+// Marker for the generic load error; translated at render so switching language needs no refetch.
+const LOAD_FAILED = 'load-failed';
+
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('en-US', {
     month: 'short',
@@ -23,6 +26,7 @@ function formatDate(value: string) {
 }
 
 function PostList({ posts, emptyMessage, viewPostLabel }: Readonly<{ posts: ProfilePost[]; emptyMessage: string; viewPostLabel: string }>) {
+  const { t } = useI18n();
   if (!posts.length) {
     return <div className="card-surface p-6 text-sm text-ink-600">{emptyMessage}</div>;
   }
@@ -35,10 +39,10 @@ function PostList({ posts, emptyMessage, viewPostLabel }: Readonly<{ posts: Prof
             <div className="flex items-center gap-2">
               <h3 className="text-lg font-semibold text-ink-900">{post.title}</h3>
               {post.status === 'pending' ? (
-                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-700">Pending</span>
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-700">{t('statusPending')}</span>
               ) : null}
               {post.status === 'rejected' ? (
-                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-700">Rejected</span>
+                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-700">{t('statusRejected')}</span>
               ) : null}
             </div>
             <span className="shrink-0 text-xs text-ink-500">{formatDate(post.created_at)}</span>
@@ -80,27 +84,27 @@ function AboutPanel({ profile }: Readonly<{ profile: ProfileSummary }>) {
   const { t } = useI18n();
   return (
     <section className="dashboard-card p-6">
-      <p className="eyebrow">About</p>
-      <h2 className="mt-3 text-2xl font-semibold tracking-tight text-ink-900">Profile details</h2>
+      <p className="eyebrow">{t('profileTabAbout')}</p>
+      <h2 className="mt-3 text-2xl font-semibold tracking-tight text-ink-900">{t('profileDetailsTitle')}</h2>
       <div className="mt-6 grid gap-4 md:grid-cols-2">
         <div className="rounded-[24px] border border-uit-100 bg-white/75 p-5">
-          <p className="text-xs uppercase tracking-[0.28em] text-ink-400">Bio</p>
+          <p className="text-xs uppercase tracking-[0.28em] text-ink-400">{t('profileBio')}</p>
           <p className="mt-3 text-sm leading-7 text-ink-600">{profile.bio || t('profileNoBio')}</p>
         </div>
         <div className="rounded-[24px] border border-uit-100 bg-white/75 p-5">
-          <p className="text-xs uppercase tracking-[0.28em] text-ink-400">Major</p>
-          <p className="mt-3 text-sm leading-7 text-ink-600">{profile.major || 'Not set'}</p>
+          <p className="text-xs uppercase tracking-[0.28em] text-ink-400">{t('profileMajor')}</p>
+          <p className="mt-3 text-sm leading-7 text-ink-600">{profile.major || t('profileNotSet')}</p>
         </div>
         <div className="rounded-[24px] border border-uit-100 bg-white/75 p-5">
-          <p className="text-xs uppercase tracking-[0.28em] text-ink-400">Academic year</p>
-          <p className="mt-3 text-sm leading-7 text-ink-600">{profile.academic_year || 'Not set'}</p>
+          <p className="text-xs uppercase tracking-[0.28em] text-ink-400">{t('profileAcademicYear')}</p>
+          <p className="mt-3 text-sm leading-7 text-ink-600">{profile.academic_year || t('profileNotSet')}</p>
         </div>
         <div className="rounded-[24px] border border-uit-100 bg-white/75 p-5">
-          <p className="text-xs uppercase tracking-[0.28em] text-ink-400">Career goal</p>
-          <p className="mt-3 text-sm leading-7 text-ink-600">{profile.career_goal || 'Not set'}</p>
+          <p className="text-xs uppercase tracking-[0.28em] text-ink-400">{t('profileCareerGoal')}</p>
+          <p className="mt-3 text-sm leading-7 text-ink-600">{profile.career_goal || t('profileNotSet')}</p>
         </div>
         <div className="rounded-[24px] border border-uit-100 bg-white/75 p-5 md:col-span-2">
-          <p className="text-xs uppercase tracking-[0.28em] text-ink-400">Interest tags</p>
+          <p className="text-xs uppercase tracking-[0.28em] text-ink-400">{t('profileInterestTags')}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {profile.interest_tags?.length ? (
               profile.interest_tags.map((tag) => (
@@ -109,7 +113,7 @@ function AboutPanel({ profile }: Readonly<{ profile: ProfileSummary }>) {
                 </span>
               ))
             ) : (
-              <p className="text-sm text-ink-600">Not set</p>
+              <p className="text-sm text-ink-600">{t('profileNotSet')}</p>
             )}
           </div>
         </div>
@@ -187,7 +191,7 @@ export default function Profile() {
           loadError.response.data !== null &&
           'detail' in loadError.response.data
             ? String(loadError.response.data.detail)
-            : 'Unable to load this profile.';
+            : LOAD_FAILED;
         if (isMounted) {
           setError(message);
         }
@@ -223,7 +227,7 @@ export default function Profile() {
       <main className="flex min-h-screen items-center justify-center px-4">
         <div className="card-surface max-w-xl p-6">
           <h1 className="text-2xl font-bold text-ink-900">{t('profileUnavailable')}</h1>
-          <p className="mt-3 text-sm text-ink-600">{error || t('profileNotFound')}</p>
+          <p className="mt-3 text-sm text-ink-600">{error === LOAD_FAILED ? t('profileLoadThisFailed') : error || t('profileNotFound')}</p>
           <button type="button" className="mt-3 underline" onClick={() => setRetry((n) => n + 1)}>{t('retry')}</button>
         </div>
       </main>
@@ -249,7 +253,7 @@ export default function Profile() {
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
       />
-      <div className={`px-4 py-6 transition-all duration-300 ${sidebarOffsetClass}`}>
+      <div className={`px-4 py-6 transition-[margin] duration-300 ease-in-out ${sidebarOffsetClass}`}>
         <div className="mx-auto max-w-[1100px]">
           <section className="space-y-5">
             <ProfileHeader

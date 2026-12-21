@@ -10,8 +10,10 @@ import { getPost, sharePostWithEdit } from '@/features/posts/api';
 import LoadError from '@/shared/ui/LoadError';
 import { useAuthGuard } from '@/features/auth/useAuthGuard';
 import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
+import { useI18n } from '@/shared/i18n';
 
 export default function SharePostPage() {
+  const { t } = useI18n();
   const params = useParams<{ id: string }>();
   const postId = Number(params.id);
   const router = useRouter();
@@ -53,9 +55,9 @@ export default function SharePostPage() {
 
   if (sessionError) return <LoadError />;
   if (isCheckingAuth || loading) {
-    return <main className="flex min-h-screen items-center justify-center bg-slate-100">Loading...</main>;
+    return <main className="flex min-h-screen items-center justify-center bg-slate-100">{t('loading')}</main>;
   }
-  if (!original) return <LoadError message="Cannot load post to share." />;
+  if (!original) return <LoadError message={t('shareLoadFailed')} />;
 
   const sidebarOffsetClass = isSidebarCollapsed ? 'md:ml-16' : 'md:ml-60';
 
@@ -74,42 +76,42 @@ export default function SharePostPage() {
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
       />
-      <div className={`px-4 py-6 transition-all duration-200 ${sidebarOffsetClass}`}>
+      <div className={`px-4 py-6 transition-[margin] duration-300 ease-in-out ${sidebarOffsetClass}`}>
         <div className="mx-auto max-w-3xl space-y-4">
-          <h1 className="text-3xl font-bold text-slate-900">Share post</h1>
+          <h1 className="text-3xl font-bold text-slate-900">{t('shareTitle')}</h1>
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-card">
-            <label htmlFor="share-caption" className="mb-2 block text-sm font-semibold text-slate-700">Say something about this post</label>
+            <label htmlFor="share-caption" className="mb-2 block text-sm font-semibold text-slate-700">{t('shareCaptionLabel')}</label>
             <textarea
               id="share-caption"
               value={caption}
               onChange={(e) => setCaption(e.target.value)}
               className="min-h-28 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-forum-primary"
-              placeholder="Write your caption..."
+              placeholder={t('shareCaptionPlaceholder')}
             />
           </section>
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-card">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Original post (read-only)</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t('shareOriginal')}</p>
             <h2 className="mt-2 text-xl font-bold text-slate-900">{original.title}</h2>
             <p className="mt-1 text-sm text-slate-500">From @{original.author}</p>
             <p className="mt-3 whitespace-pre-line text-sm text-slate-700">{original.content}</p>
           </section>
           <div className="flex justify-end gap-3">
             <Button type="button" variant="outline" onClick={() => router.back()}>
-              Cancel
+              {t('cancel')}
             </Button>
             <Button
               type="button"
               onClick={async () => {
                 try {
                   const result = await sharePostWithEdit(postId, { caption });
-                  pushToast('Share submitted');
+                  pushToast(t('shareSubmitted'));
                   router.push(`/post/${result.post_id}`);
                 } catch {
-                  pushToast('Failed to share post');
+                  pushToast(t('shareFailed'));
                 }
               }}
             >
-              Share now
+              {t('shareNow')}
             </Button>
           </div>
         </div>

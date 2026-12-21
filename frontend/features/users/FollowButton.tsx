@@ -40,7 +40,7 @@ export default function FollowButton({ userId, isFollowing, onToggle }: FollowBu
 
   return (
     <Button variant={isFollowing ? 'outline' : 'primary'} onClick={handleToggle} disabled={loading || !userId}>
-      {loading ? 'Saving...' : isFollowing ? 'Following' : 'Follow'}
+      {loading ? t('followSaving') : isFollowing ? t('followFollowing') : t('followFollow')}
     </Button>
   );
 }

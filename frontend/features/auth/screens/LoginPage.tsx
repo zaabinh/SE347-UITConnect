@@ -2,6 +2,7 @@
 
 import { Suspense } from 'react';
 import LoginForm from '@/features/auth/LoginForm';
+import { useI18n } from '@/shared/i18n';
 
 function LoginPageContent() {
   return (
@@ -14,11 +15,12 @@ function LoginPageContent() {
 }
 
 export default function LoginPage() {
+  const { t } = useI18n();
   return (
     <Suspense
       fallback={
         <main className="flex min-h-screen items-center justify-center bg-slate-100">
-          <div className="rounded-2xl bg-white px-6 py-4 text-sm text-slate-700 shadow-card">Loading...</div>
+          <div className="rounded-2xl bg-white px-6 py-4 text-sm text-slate-700 shadow-card">{t('loading')}</div>
         </main>
       }
     >

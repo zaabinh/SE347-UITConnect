@@ -30,8 +30,10 @@ const CAREER_GOALS_BY_MAJOR: Record<string, string[]> = {
 };
 
 import LoadError from '@/shared/ui/LoadError';
+import { useI18n } from '@/shared/i18n';
 
 export default function EditProfilePage() {
+  const { t } = useI18n();
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -110,7 +112,7 @@ export default function EditProfilePage() {
       const url = await uploadImage(file);
       setForm((prev) => ({ ...prev, avatar_url: url }));
     } catch (error) {
-      setError(getErrorDetail(error, 'Unable to upload avatar.'));
+      setError(getErrorDetail(error, t('profileUploadFailed')));
       return;
     } finally {
       setUploading(false);
@@ -129,11 +131,11 @@ export default function EditProfilePage() {
   }, [avatarPreview]);
 
   if (loadFailed) {
-    return <LoadError message="Unable to load profile." />;
+    return <LoadError message={t('profileLoadFailed')} />;
   }
 
   if (loading) {
-    return <main className="flex min-h-screen items-center justify-center bg-slate-100">Loading...</main>;
+    return <main className="flex min-h-screen items-center justify-center bg-slate-100">{t('loading')}</main>;
   }
 
   return (
@@ -141,39 +143,39 @@ export default function EditProfilePage() {
       <section className="mx-auto w-full max-w-4xl rounded-3xl border border-white/70 bg-white/90 p-6 shadow-card backdrop-blur sm:p-8">
         <div className="mb-6 flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-5">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Edit Profile</h1>
-            <p className="mt-1 text-sm text-slate-500">Update your personal info and recommendation preferences.</p>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">{t('profileEditTitle')}</h1>
+            <p className="mt-1 text-sm text-slate-500">{t('profileEditDesc')}</p>
           </div>
           <button
             type="button"
             onClick={() => router.back()}
             className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:border-slate-300"
           >
-            Back
+            {t('back')}
           </button>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
           <aside className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Avatar</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">{t('profileAvatar')}</p>
             <div className="mt-3 flex items-center gap-3">
               <div className="h-16 w-16 overflow-hidden rounded-2xl border border-slate-200 bg-white">
                 {avatarPreview || form.avatar_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={avatarPreview || form.avatar_url} alt="Avatar preview" className="h-full w-full object-cover" />
+                  <img src={avatarPreview || form.avatar_url} alt={t('profileAvatarPreview')} className="h-full w-full object-cover" />
                 ) : (
-                  <div className="flex h-full w-full items-center justify-center text-xs text-slate-400">No image</div>
+                  <div className="flex h-full w-full items-center justify-center text-xs text-slate-400">{t('postNoImage')}</div>
                 )}
               </div>
               <label className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:border-slate-300">
-                <span>Upload</span>
+                <span>{t('profileUpload')}</span>
                 <input type="file" accept="image/jpeg,image/png" disabled={uploading} className="hidden" onChange={(e) => onAvatarUpload(e.target.files?.[0])} />
               </label>
             </div>
             <div className="mt-3">
               <Input
                 id="avatar-url"
-                label="Or Avatar URL"
+                label={t('profileAvatarUrl')}
                 value={form.avatar_url}
                 onChange={(e) => setForm((p) => ({ ...p, avatar_url: e.target.value }))}
               />
@@ -182,18 +184,18 @@ export default function EditProfilePage() {
 
           <div className="space-y-5">
             <div className="grid gap-4 sm:grid-cols-2">
-              <Input id="full-name" label="Full name" value={form.full_name} onChange={(e) => setForm((p) => ({ ...p, full_name: e.target.value }))} />
+              <Input id="full-name" label={t('profileFullName')} value={form.full_name} onChange={(e) => setForm((p) => ({ ...p, full_name: e.target.value }))} />
               <label className="block space-y-2">
-                <span className="text-sm font-medium text-slate-700">Academic year</span>
+                <span className="text-sm font-medium text-slate-700">{t('profileAcademicYear')}</span>
                 <select
                   value={form.academic_year}
                   onChange={(e) => setForm((p) => ({ ...p, academic_year: e.target.value }))}
                   className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
                 >
-                  <option value="">Select year</option>
+                  <option value="">{t('profileSelectYear')}</option>
                   {[1, 2, 3, 4, 5, 6].map((y) => (
                     <option key={y} value={`Year ${y}`}>
-                      Year {y}
+                      {t('profileYear')} {y}
                     </option>
                   ))}
                 </select>
@@ -202,7 +204,7 @@ export default function EditProfilePage() {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="block space-y-2">
-                <span className="text-sm font-medium text-slate-700">Major</span>
+                <span className="text-sm font-medium text-slate-700">{t('profileMajor')}</span>
                 <select
                   value={majorSelection}
                   onChange={(e) =>
@@ -213,7 +215,7 @@ export default function EditProfilePage() {
                   }
                   className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
                 >
-                  <option value="">Select major</option>
+                  <option value="">{t('profileSelectMajor')}</option>
                   {MAJORS.map((m) => (
                     <option key={m} value={m}>
                       {m}
@@ -223,7 +225,7 @@ export default function EditProfilePage() {
                 {majorSelection === 'Other' ? (
                   <Input
                     id="custom-major"
-                    label="Custom major"
+                    label={t('profileCustomMajor')}
                     value={form.custom_major}
                     onChange={(e) => setForm((p) => ({ ...p, custom_major: e.target.value, major: e.target.value }))}
                   />
@@ -231,7 +233,7 @@ export default function EditProfilePage() {
               </label>
 
               <label className="block space-y-2">
-                <span className="text-sm font-medium text-slate-700">Career goal</span>
+                <span className="text-sm font-medium text-slate-700">{t('profileCareerGoal')}</span>
                 <select
                   value={goalSelection}
                   onChange={(e) =>
@@ -242,7 +244,7 @@ export default function EditProfilePage() {
                   }
                   className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
                 >
-                  <option value="">Select career goal</option>
+                  <option value="">{t('profileSelectCareerGoal')}</option>
                   {goalOptions.map((g) => (
                     <option key={g} value={g}>
                       {g}
@@ -252,7 +254,7 @@ export default function EditProfilePage() {
                 {goalSelection === 'Other' ? (
                   <Input
                     id="custom-goal"
-                    label="Custom career goal"
+                    label={t('profileCustomCareerGoal')}
                     value={form.custom_goal}
                     onChange={(e) => setForm((p) => ({ ...p, custom_goal: e.target.value, career_goal: e.target.value }))}
                   />
@@ -261,8 +263,8 @@ export default function EditProfilePage() {
             </div>
 
             <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
-              <p className="text-sm font-semibold text-slate-800">Interest tags</p>
-              <p className="mt-1 text-xs text-slate-500">Choose topics to improve feed recommendations.</p>
+              <p className="text-sm font-semibold text-slate-800">{t('profileInterestTags')}</p>
+              <p className="mt-1 text-xs text-slate-500">{t('profileInterestTagsHint')}</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 {availableTags.map((tag) => {
                   const active = selectedTags.has(tag);
@@ -283,12 +285,12 @@ export default function EditProfilePage() {
             </div>
 
             <label className="block space-y-2">
-              <span className="text-sm font-medium text-slate-700">Bio</span>
+              <span className="text-sm font-medium text-slate-700">{t('profileBio')}</span>
               <textarea
                 value={form.bio}
                 onChange={(e) => setForm((p) => ({ ...p, bio: e.target.value }))}
                 className="min-h-28 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
-                placeholder="Write a short intro..."
+                placeholder={t('profileBioPlaceholder')}
               />
             </label>
           </div>
@@ -298,7 +300,7 @@ export default function EditProfilePage() {
 
         <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-5">
           <Button type="button" variant="outline" onClick={() => router.back()}>
-            Cancel
+            {t('cancel')}
           </Button>
           <Button
             type="button"
@@ -320,13 +322,13 @@ export default function EditProfilePage() {
                 const username = updatedProfile?.username?.trim();
                 router.push(username ? `/profile/${username}` : '/profile/current-user');
               } catch {
-                setError('Unable to save profile.');
+                setError(t('profileSaveFailed'));
               } finally {
                 setSaving(false);
               }
             }}
           >
-            {saving ? 'Saving...' : 'Save changes'}
+            {saving ? t('saving') : t('profileSaveChanges')}
           </Button>
         </div>
       </section>

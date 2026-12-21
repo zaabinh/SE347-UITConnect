@@ -1,3 +1,5 @@
+import { useI18n } from '@/shared/i18n';
+
 type ModalProps = {
   open: boolean;
   title: string;
@@ -12,11 +14,12 @@ export default function Modal({
   open,
   title,
   description,
-  confirmLabel = 'Confirm',
-  cancelLabel = 'Cancel',
+  confirmLabel,
+  cancelLabel,
   onConfirm,
   onCancel,
 }: ModalProps) {
+  const { t } = useI18n();
   if (!open) return null;
 
   return (
@@ -30,14 +33,14 @@ export default function Modal({
             onClick={onCancel}
             className="rounded-2xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 transition-all duration-200 hover:border-slate-300 hover:text-slate-900"
           >
-            {cancelLabel}
+            {cancelLabel ?? t('cancel')}
           </button>
           <button
             type="button"
             onClick={onConfirm}
             className="rounded-2xl bg-rose-500 px-4 py-2 text-sm font-semibold text-white transition-all duration-200 hover:bg-rose-600"
           >
-            {confirmLabel}
+            {confirmLabel ?? t('confirm')}
           </button>
         </div>
       </div>

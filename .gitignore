@@ -26,7 +26,9 @@ backend/*.sqlite3
 backend/.packages/
 
 # Environment variables
-backend/.env
+.env
+backend/.env.*
+!backend/.env*.example
 backend/.env.local
 backend/.env.docker
 
@@ -122,3 +124,6 @@ pytest.ini
 # Graphify local cache and machine-specific state; graph/report exports stay visible.
 graphify-out/cache/
 graphify-out/.*
+
+# TypeScript incremental build cache
+*.tsbuildinfo

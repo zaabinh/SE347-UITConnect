@@ -28,6 +28,8 @@ type PostListProps = {
 };
 
 const INITIAL_FEED_PAGE_SIZE = 16;
+// Marker for the generic load error; translated at render so switching language needs no refetch.
+const LOAD_FAILED = 'load-failed';
 const QUICK_TAG_LIMIT = 5;
 
 function parseInterestTags(raw: unknown): string[] {
@@ -163,7 +165,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
           loadError.response.data !== null &&
           'detail' in loadError.response.data
             ? String(loadError.response.data.detail)
-            : 'Failed to load posts.';
+            : LOAD_FAILED;
         if (isMounted) {
           setError(message);
           setPosts([]);
@@ -309,7 +311,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
     <section className="space-y-5">
       <section className="dashboard-card overflow-hidden p-5">
         <div className="flex items-start gap-4">
-          <Avatar src={currentUser?.avatar || FALLBACK_AVATAR} alt={currentUser?.name || 'Current user'} size={52} />
+          <Avatar src={currentUser?.avatar || FALLBACK_AVATAR} alt={currentUser?.name || t('feedCurrentUser')} size={52} />
           <div className="min-w-0 flex-1">
             <div className="rounded-[26px] border border-uit-100 bg-gradient-to-r from-uit-50 via-white to-ai-cyan/10 p-4">
               <input
@@ -327,7 +329,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
               />
               {tags.length > 0 && (
                 <div className="mt-3 space-y-2">
-                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-ink-500">Tags</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-ink-500">{t('feedTags')}</p>
                   <div className="flex flex-wrap gap-2">
                     {quickSuggestedTags.map((tag) => {
                       const active = quickSelectedTags.includes(tag);
@@ -406,7 +408,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
       ) : null}
 
       {!loading && error ? <div className="card-surface p-6 text-center text-sm text-rose-600" role="alert">
-        {error} <button type="button" className="underline" onClick={() => setRetry((n) => n + 1)}>{t('retry')}</button>
+        {error === LOAD_FAILED ? t('feedLoadFailed') : error} <button type="button" className="underline" onClick={() => setRetry((n) => n + 1)}>{t('retry')}</button>
       </div> : null}
 
       {!loading && !error && !posts.length ? (
@@ -415,7 +417,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
           <p className="mt-2 text-sm text-ink-600">{t('feedNoPostsDesc')}</p>
         </div>
       ) : (
-        <div className="grid gap-5 2xl:grid-cols-2">
+        <div className="grid gap-5 md:grid-cols-2">
           {!loading && !error && visiblePosts.map((post) => {
             const author = usersById[post.authorId];
             if (!author) {
@@ -440,7 +442,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
       )}
 
       {isLoadingMore ? (
-        <div className="grid gap-3">
+        <div className="grid gap-5 md:grid-cols-2">
           {Array.from({ length: 2 }).map((_, index) => (
             <div key={index} className="card-surface p-5">
               <Skeleton className="h-5 w-1/3" />
