@@ -79,26 +79,30 @@ export default function RegisterForm() {
   };
 
   return (
-    <form className="space-y-4" onSubmit={onSubmit}>
-      <Input id="register-username" label={t('registerUsername')} value={form.username} onChange={(e) => updateField('username', e.target.value)} required />
+    <form className="space-y-3" onSubmit={onSubmit}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Input id="register-username" label={t('registerUsername')} value={form.username} onChange={(e) => updateField('username', e.target.value)} required />
+        <Input id="register-full-name" label={t('registerFullName')} value={form.fullName} onChange={(e) => updateField('fullName', e.target.value)} required />
+      </div>
       <Input id="register-email" label={t('registerEmail')} type="email" value={form.email} onChange={(e) => updateField('email', e.target.value)} required />
-      <Input id="register-full-name" label={t('registerFullName')} value={form.fullName} onChange={(e) => updateField('fullName', e.target.value)} required />
-      <Input
-        id="register-password"
-        label={t('registerPassword')}
-        type={showPassword ? 'text' : 'password'}
-        value={form.password}
-        onChange={(e) => updateField('password', e.target.value)}
-        required
-      />
-      <Input
-        id="register-confirm-password"
-        label={t('registerConfirmPassword')}
-        type={showPassword ? 'text' : 'password'}
-        value={form.confirmPassword}
-        onChange={(e) => updateField('confirmPassword', e.target.value)}
-        required
-      />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Input
+          id="register-password"
+          label={t('registerPassword')}
+          type={showPassword ? 'text' : 'password'}
+          value={form.password}
+          onChange={(e) => updateField('password', e.target.value)}
+          required
+        />
+        <Input
+          id="register-confirm-password"
+          label={t('registerConfirmPassword')}
+          type={showPassword ? 'text' : 'password'}
+          value={form.confirmPassword}
+          onChange={(e) => updateField('confirmPassword', e.target.value)}
+          required
+        />
+      </div>
       <button type="button" className="text-xs text-forum-primary" onClick={() => setShowPassword((prev) => !prev)}>
         {showPassword ? t('registerHidePassword') : t('registerShowPassword')}
       </button>
