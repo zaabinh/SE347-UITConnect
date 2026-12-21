@@ -39,9 +39,9 @@ function CodeWindow() {
       </div>
       <div className="space-y-3 px-5 py-5">
         {code.map(([indent, ...segments], row) => (
-          <div key={row} className={`flex items-center gap-2 ${indent}`}>
-            {segments.map(([width, tone], i) => (
-              <span key={i} className={`h-2.5 rounded-full ${width} ${tone}`} />
+          <div key={segments.map(([width]) => width).join('-')} className={`flex items-center gap-2 ${indent}`}>
+            {segments.map(([width, tone]) => (
+              <span key={`${width}-${tone}`} className={`h-2.5 rounded-full ${width} ${tone}`} />
             ))}
             {row === code.length - 1 ? <span className="h-4 w-1.5 animate-pulse rounded-sm bg-ai-cyan" /> : null}
           </div>
@@ -52,16 +52,16 @@ function CodeWindow() {
 }
 
 const tasks = [
-  { width: 'w-32', done: true },
-  { width: 'w-24', done: true },
-  { width: 'w-28', done: false },
+  { id: 'design', width: 'w-32', done: true },
+  { id: 'review', width: 'w-24', done: true },
+  { id: 'deploy', width: 'w-28', done: false },
 ];
 
 function TaskList() {
   return (
     <div className="space-y-3 rounded-3xl bg-white p-5 shadow-card ring-1 ring-uit-100">
-      {tasks.map(({ width, done }, i) => (
-        <div key={i} className="flex items-center gap-3">
+      {tasks.map(({ id, width, done }) => (
+        <div key={id} className="flex items-center gap-3">
           <span
             className={`flex h-6 w-6 items-center justify-center rounded-lg ${
               done ? 'bg-uit-600 text-white' : 'border-2 border-uit-200'
