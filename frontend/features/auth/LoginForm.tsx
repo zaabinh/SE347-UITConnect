@@ -8,6 +8,10 @@ import Input from '@/shared/ui/Input';
 import { fetchCurrentUser, login } from '@/features/auth/api';
 import { saveAuthSession, saveStoredUser } from '@/shared/api/axios';
 
+// Public demo account, inlined at build time; the button is hidden when either value is unset.
+const DEMO_EMAIL = process.env.NEXT_PUBLIC_DEMO_EMAIL?.trim() || '';
+const DEMO_PASSWORD = process.env.NEXT_PUBLIC_DEMO_PASSWORD || '';
+
 export default function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -23,12 +27,11 @@ export default function LoginForm() {
     [searchParams]
   );
 
-  const onSubmit = async (event: FormEvent) => {
-    event.preventDefault();
+  const signIn = async (loginIdentifier: string, loginPassword: string) => {
     setError('');
     setLoading(true);
     try {
-      const tokenResponse = await login(identifier.trim(), password);
+      const tokenResponse = await login(loginIdentifier, loginPassword);
       saveAuthSession(tokenResponse.data);
       const currentUser = await fetchCurrentUser();
       saveStoredUser(currentUser);
@@ -55,8 +58,13 @@ export default function LoginForm() {
     }
   };
 
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    void signIn(identifier.trim(), password);
+  };
+
   return (
-    <form className="space-y-4" onSubmit={onSubmit}>
+    <form className="space-y-3" onSubmit={onSubmit}>
       <h1 className="text-2xl font-bold text-slate-900">Đăng nhập</h1>
       <Input
         id="login-identifier"
@@ -104,6 +112,11 @@ export default function LoginForm() {
           Đăng ký
         </Link>
       </p>
+      {DEMO_EMAIL && DEMO_PASSWORD ? (
+        <Button type="button" variant="outline" className="w-full border-dashed" disabled={loading} onClick={() => void signIn(DEMO_EMAIL, DEMO_PASSWORD)}>
+          Dùng thử với tài khoản demo
+        </Button>
+      ) : null}
     </form>
   );
 }
