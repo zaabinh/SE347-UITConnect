@@ -31,15 +31,14 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
         />
       </Suspense>
 
-      <div className={`transition-all duration-200 ${isSidebarCollapsed ? 'md:ml-16' : 'md:ml-60'}`}>
-        <Topbar
-          isSidebarCollapsed={isSidebarCollapsed}
-          onOpenMobileSidebar={toggleMobileSidebar}
-          userEmail={userEmail}
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-        />
-
+      <Topbar
+        isSidebarCollapsed={isSidebarCollapsed}
+        onOpenMobileSidebar={toggleMobileSidebar}
+        userEmail={userEmail}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+      />
+      <div className={`transition-[margin] duration-300 ease-in-out ${isSidebarCollapsed ? 'md:ml-16' : 'md:ml-60'}`}>
         <main className="p-8 space-y-8">
           {isAdmin ? children : <p role="alert">Administrator access is required.</p>}
         </main>

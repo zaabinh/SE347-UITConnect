@@ -94,7 +94,7 @@ export default function EditPostPage() {
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
       />
-      <div className={`px-4 py-6 transition-all duration-200 ${sidebarOffsetClass}`}>
+      <div className={`px-4 py-6 transition-[margin] duration-300 ease-in-out ${sidebarOffsetClass}`}>
         <div className="mx-auto max-w-[1500px] space-y-5">
           <div>
             <h1 className="text-3xl font-bold text-slate-900">Edit post</h1>

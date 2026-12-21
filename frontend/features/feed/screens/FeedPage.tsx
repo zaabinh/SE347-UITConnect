@@ -55,8 +55,8 @@ function FeedPageContent() {
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
       />
-      <div className={`h-[calc(100dvh-5.25rem)] min-h-0 px-4 pt-6 pb-0 transition-[margin] duration-300 ease-in-out ${sidebarOffsetClass}`}>
-        <section className="scroll-panel h-full w-full min-w-0 overflow-y-auto">
+      <div className={`h-[calc(100dvh-5.25rem)] min-h-0 px-0 pt-0 pb-0 transition-[margin] duration-300 ease-in-out ${sidebarOffsetClass}`}>
+        <section className="scroll-panel h-full w-full min-w-0 overflow-y-auto px-3 pt-6 pb-6">
           <PostList searchQuery={debouncedSearch} initialFeedMode={initialFeedMode} />
         </section>
       </div>

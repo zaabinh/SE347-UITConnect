@@ -249,7 +249,7 @@ export default function Profile() {
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
       />
-      <div className={`px-4 py-6 transition-all duration-300 ${sidebarOffsetClass}`}>
+      <div className={`px-4 py-6 transition-[margin] duration-300 ease-in-out ${sidebarOffsetClass}`}>
         <div className="mx-auto max-w-[1100px]">
           <section className="space-y-5">
             <ProfileHeader
