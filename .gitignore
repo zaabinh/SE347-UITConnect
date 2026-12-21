@@ -9,6 +9,7 @@ frontend/dist/
 frontend/*.log
 
 # Environment variables
+/docker-compose.override.yml
 frontend/.env
 frontend/.env.local
 frontend/.env.docker

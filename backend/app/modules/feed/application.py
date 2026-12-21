@@ -12,10 +12,12 @@ from app.modules.feed.repository import (
 )
 
 
-def get_posts_feed(db, current_user, page=1, page_size=10, search=None, tag=None, mode='for-you', sort='latest'):
+def get_posts_feed(db, current_user, page=1, page_size=10, search=None, tag=None,
+                   mode='for-you', sort='latest', *, hybrid=False, semantic_dir=None):
     current_user_id = current_user.id if current_user else None
     rows, pagination, use_fast_path = get_feed_rows(
         db, current_user_id, search, tag, mode, sort, page, page_size,
+        hybrid=hybrid, semantic_dir=semantic_dir,
     )
 
     if use_fast_path:

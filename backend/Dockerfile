@@ -32,8 +32,9 @@ RUN apt-get update \
 COPY pyproject.toml .
 COPY app ./app
 COPY scripts ./scripts
+ARG INSTALL_SEMANTIC=false
 RUN pip install --upgrade pip \
-    && pip install .
+    && if [ "$INSTALL_SEMANTIC" = "true" ]; then pip install '.[semantic]'; else pip install .; fi
 
 COPY . .
 

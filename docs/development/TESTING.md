@@ -40,6 +40,21 @@ python -m pytest -q
 
 Run a targeted test before full suite, e.g. `python -m pytest -q tests/test_auth_transactions.py`. Select files on the checked-out branch. Do not commit local env, caches or ad hoc helper scripts.
 
+**Optional local semantic search.** In `backend/`, install `pip install -e '.[dev,semantic]'`.
+Place `tokenizer.json` and `onnx/model_qint8_avx512_vnni.onnx` from the
+[pinned multilingual MiniLM revision](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/tree/e8f8c211226b894fcb81acc59f3b34ba3efd5f42)
+side by side in `.tmp/mini/`. Set `SEMANTIC_SEARCH_ENABLED=true` in development or test.
+For Docker, pass the backend build argument `INSTALL_SEMANTIC=true`, mount
+`./backend/.tmp/mini:/models/minilm:ro` and set `SEMANTIC_MODEL_DIR=/models/minilm` and the flag
+in the backend service environment. Keep the override and model files local.
+
+Use For You with Latest selected. Try a translated title, a Vietnamese phrase without accents,
+a tag filter and a second page. Verify hidden content stays excluded. Repeat without model files
+to check SQL fallback. Only the latest 200 eligible posts plus up to 200 SQL matches are
+considered, with at most 200 results. Model input is capped at 64 chunks per post.
+For the offline benchmark install `psutil`, set `SEARCH_PROFILE=mini` and `SEARCH_MODEL` to the
+ONNX file path, then run `python -m pytest -q -s tests/benchmark_semantic_search.py`.
+
 Frontend from `frontend/`:
 
 ```bash

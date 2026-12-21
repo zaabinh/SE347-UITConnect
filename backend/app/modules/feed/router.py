@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.modules.auth.dependencies import require_active_verified_user
@@ -17,6 +17,7 @@ router = APIRouter(tags=['Discovery'])
 
 @router.get("/feed", response_model=PostListResponse, operation_id="feed_list")
 def get_posts_feed(
+    request: Request,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=10, ge=1, le=50),
     search: str | None = None,
@@ -26,7 +27,11 @@ def get_posts_feed(
     db: Session = Depends(get_db),
     current_user: User | None = Depends(require_active_verified_user),
 ):
+    settings = request.app.state.settings
+    experimental = settings.app_env in {"development", "test"}
     return application.get_posts_feed(
+        hybrid=experimental and settings.hybrid_feed_enabled,
+        semantic_dir=settings.semantic_model_dir if experimental and settings.semantic_search_enabled else None,
         page=page,
         page_size=page_size,
         search=search,

@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     )
 
     app_env: Literal["development", "test", "staging", "production"] = "development"
+    hybrid_feed_enabled: bool = False
+    semantic_search_enabled: bool = False
+    semantic_model_dir: Path = BACKEND_DIR / ".tmp" / "mini"
     database_url: str = Field(min_length=1, repr=False)
     frontend_url: HttpUrl = "http://localhost:3000"
     cors_allowed_origins: Annotated[list[str], NoDecode] = Field(min_length=1)

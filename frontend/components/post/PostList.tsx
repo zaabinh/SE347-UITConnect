@@ -1,6 +1,6 @@
 'use client';
 
-import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { FiImage, FiPlusCircle, FiSend, FiZap } from 'react-icons/fi';
 import FeedFilter from '@/components/feed/FeedFilter';
@@ -101,6 +101,9 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
   const [quickSelectedTags, setQuickSelectedTags] = useState<string[]>([]);
   const [quickPostSubmitting, setQuickPostSubmitting] = useState(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
+  const requestNext = useRef<(() => void) | null>(null);
+  const refreshTrending = useRef<(() => void) | null>(null);
+  const pendingLikes = useRef(new Set<number>());
   const storedUser = useMemo(() => getStoredUser(), []);
   const currentUser = useMemo<UserProfile | null>(() => {
     if (!storedUser) {
@@ -128,58 +131,70 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
   }, [initialFeedMode]);
 
   useEffect(() => {
-    let isMounted = true;
+    // Each filter combination owns its cursor and pending request.
+    let active = true;
+    let pending = false;
+    let refreshQueued = false;
+    let page = 1;
+    const seen = new Set<number>();
+    setVisibleCount(4);
+    setPosts([]);
+    setIsLoadingMore(false);
 
-    const loadFeed = async () => {
-      setLoading(true);
+    const loadPage = async (refresh = false) => {
+      if (!active || pending) return;
+      pending = true;
+      const first = page === 1 || refresh;
+      if (page === 1) setLoading(true);
+      else setIsLoadingMore(true);
       setError('');
       try {
+        const filters = { search: searchQuery, tag: activeTag, mode: feedMode, sort: sortBy };
+        // A like can move a card across pages. Refresh the loaded range in batches
+        // of up to three pages (48 items, below the API limit of 50).
+        const loadedPages = Math.max(1, page - 1);
+        const batchSize = refresh ? Math.min(3, loadedPages) : 1;
         const [response, allTags] = await Promise.all([
-          getFeed({
-            page: 1,
-            pageSize: INITIAL_FEED_PAGE_SIZE,
-            search: searchQuery,
-            tag: activeTag,
-            mode: feedMode,
-            sort: sortBy,
-          }),
-          cachedTags ? Promise.resolve(cachedTags.map((name) => ({ id: 0, name, slug: name }))) : getAllTags(),
+          getFeed({ ...filters, page: refresh ? 1 : page, pageSize: batchSize * INITIAL_FEED_PAGE_SIZE }),
+          first && !cachedTags ? getAllTags() : null,
         ]);
-        if (!isMounted) {
-          return;
+        if (!active) return;
+        const rows = [...response.items];
+        if (refresh) {
+          for (let batch = 2; batch <= response.meta.total_pages && rows.length < loadedPages * INITIAL_FEED_PAGE_SIZE; batch++) {
+            const more = await getFeed({ ...filters, page: batch, pageSize: batchSize * INITIAL_FEED_PAGE_SIZE });
+            if (!active) return;
+            rows.push(...more.items);
+          }
+          rows.length = Math.min(rows.length, loadedPages * INITIAL_FEED_PAGE_SIZE);
         }
 
-        const mappedPosts = response.items.map(mapPost);
-        const mappedUsers = response.items.reduce<Record<string, UserProfile>>((acc, item) => {
-          acc[item.author.id] = mapAuthor(item.author);
-          return acc;
-        }, storedUser
-          ? {
-              [storedUser.id]: {
-                id: storedUser.id,
-                name: storedUser.full_name || storedUser.username || storedUser.email,
-                username: storedUser.username || storedUser.email,
-                avatar: storedUser.avatar_url || FALLBACK_AVATAR,
-                bio: storedUser.bio || '',
-                role: storedUser.role || 'Student',
-                followers: 0,
-                following: 0,
-                followingIds: [],
-                likedPostIds: [],
-                bookmarkedPostIds: [],
-                likedCommentIds: [],
-                isCurrentUser: true,
-              },
-            }
-          : {});
+        if (allTags) cachedTags = [...new Set(allTags.map((item) => item.name))].sort();
+        if (first) setTags(cachedTags ?? []);
 
-        setPosts(mappedPosts);
-        setUsersById(mappedUsers);
-        const nextTags = Array.from(new Set(allTags.map((item) => item.name))).sort();
-        cachedTags = nextTags;
-        setTags(nextTags);
-        setLikedPostIds(response.items.filter((item) => item.is_liked).map((item) => item.id));
-        setBookmarkedPostIds(response.items.filter((item) => item.is_bookmarked).map((item) => item.id));
+        // Rankings can shift between requests. Keep earlier cards and local toggles.
+        const previousIds = refresh ? new Set(seen) : null;
+        if (refresh) seen.clear();
+        const items = rows.filter(({ id }) => {
+          if (seen.has(id)) return false;
+          seen.add(id);
+          return true;
+        });
+        const mappedPosts = items.map(mapPost);
+        const authors = Object.fromEntries(items.map(({ author }) => [author.id, mapAuthor(author)]));
+        const liked = items.filter((item) => item.is_liked).map((item) => item.id);
+        const bookmarked = items.filter((item) => item.is_bookmarked).map((item) => item.id);
+        setPosts((prev) => first ? mappedPosts : [...prev, ...mappedPosts]);
+        setUsersById((prev) => first ? authors : { ...prev, ...authors });
+        setLikedPostIds((prev) => first ? liked : [...prev, ...liked]);
+        setBookmarkedPostIds((prev) => {
+          if (previousIds) return [...prev, ...bookmarked.filter((id) => !previousIds.has(id) && !prev.includes(id))];
+          return first ? bookmarked : [...prev, ...bookmarked];
+        });
+        if (!refresh) page = response.meta.page + 1;
+        const hasMore = refresh ? loadedPages * INITIAL_FEED_PAGE_SIZE < response.meta.total
+          : response.meta.page < response.meta.total_pages;
+        requestNext.current = hasMore ? loadPage : null;
       } catch (loadError) {
         const message =
           typeof loadError === 'object' &&
@@ -193,22 +208,38 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
           'detail' in loadError.response.data
             ? String(loadError.response.data.detail)
             : 'Failed to load posts.';
-        if (isMounted) {
+        if (active) {
+          if (refresh) requestNext.current = () => void loadPage(true);
           setError(message);
-          setPosts([]);
         }
       } finally {
-        if (isMounted) {
+        pending = false;
+        if (active) {
           setLoading(false);
+          setIsLoadingMore(false);
+          if (refreshQueued && page > 1) {
+            refreshQueued = false;
+            void loadPage(true);
+          }
         }
       }
     };
 
-    loadFeed();
+    requestNext.current = loadPage;
+    if (feedMode === 'trending' || sortBy === 'trending') {
+      refreshTrending.current = () => {
+        if (pending) refreshQueued = true;
+        else if (page === 1) void loadPage();
+        else void loadPage(true);
+      };
+    }
+    void loadPage();
     return () => {
-      isMounted = false;
+      active = false;
+      requestNext.current = null;
+      refreshTrending.current = null;
     };
-  }, [activeTag, feedMode, searchQuery, sortBy, storedUser]);
+  }, [activeTag, feedMode, searchQuery, sortBy]);
 
   const handleSelectTag = useCallback((tag: string) => setActiveTag(tag), []);
   const handleClearTag = useCallback(() => setActiveTag(null), []);
@@ -239,6 +270,10 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
 
   const handleToggleLike = useCallback(
     (postId: number) => {
+      if (pendingLikes.current.has(postId)) return likedPostIds.includes(postId);
+      pendingLikes.current.add(postId);
+      const refresh = refreshTrending.current;
+      const delta = refresh ? 0 : 4;
       const nextLiked = !likedPostIds.includes(postId);
       setLikedPostIds((prev) => (nextLiked ? [...prev, postId] : prev.filter((id) => id !== postId)));
       setPosts((prev) =>
@@ -247,12 +282,15 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
             ? {
                 ...post,
                 likes: nextLiked ? post.likes + 1 : Math.max(0, post.likes - 1),
-                trendingScore: nextLiked ? post.trendingScore + 4 : Math.max(0, post.trendingScore - 4),
+                trendingScore: nextLiked ? post.trendingScore + delta : Math.max(0, post.trendingScore - delta),
               }
             : post
         )
       );
-      import('@/lib/forumApi').then(({ likePost, unlikePost }) => nextLiked ? likePost(postId) : unlikePost(postId)).catch(() => {
+      import('@/lib/forumApi').then(({ likePost, unlikePost }) => nextLiked ? likePost(postId) : unlikePost(postId)).then(() => {
+        refreshTrending.current?.();
+      }).catch(() => {
+        if (refresh !== refreshTrending.current) return;
         setLikedPostIds((prev) => (nextLiked ? prev.filter((id) => id !== postId) : [...prev, postId]));
         setPosts((prev) =>
           prev.map((post) =>
@@ -260,12 +298,12 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
               ? {
                   ...post,
                   likes: nextLiked ? Math.max(0, post.likes - 1) : post.likes + 1,
-                  trendingScore: nextLiked ? Math.max(0, post.trendingScore - 4) : post.trendingScore + 4,
+                  trendingScore: nextLiked ? Math.max(0, post.trendingScore - delta) : post.trendingScore + delta,
                 }
               : post
           )
         );
-      });
+      }).finally(() => pendingLikes.current.delete(postId));
       return nextLiked;
     },
     [likedPostIds]
@@ -333,43 +371,29 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
 
   const visiblePosts = posts.slice(0, visibleCount);
 
-  const loadMore = useCallback(() => {
-    if (isLoadingMore || visibleCount >= posts.length) {
-      return;
-    }
-    setIsLoadingMore(true);
-    window.requestAnimationFrame(() => {
-      startTransition(() => {
-        setVisibleCount((prev) => prev + 4);
-      });
-      setIsLoadingMore(false);
-    });
-  }, [isLoadingMore, posts.length, visibleCount]);
-
-  useEffect(() => {
-    setVisibleCount(4);
-  }, [feedMode, activeTag, sortBy, searchQuery]);
-
   useEffect(() => {
     const target = sentinelRef.current;
-    if (!target) {
-      return;
-    }
+    if (!target || loading || isLoadingMore || error) return;
+    if (visibleCount >= posts.length && !requestNext.current) return;
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            loadMore();
-          }
-        });
-      },
-      { rootMargin: '220px' }
-    );
+    let observing = true;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!observing || !entry.isIntersecting) return;
+      observing = false;
+      observer.disconnect();
+      if (visibleCount < posts.length) {
+        setVisibleCount(visibleCount + 4);
+      } else {
+        requestNext.current?.();
+      }
+    }, { rootMargin: '220px' });
 
     observer.observe(target);
-    return () => observer.disconnect();
-  }, [loadMore]);
+    return () => {
+      observing = false;
+      observer.disconnect();
+    };
+  }, [loading, isLoadingMore, error, visibleCount, posts.length]);
 
   return (
     <section className="space-y-5">
@@ -493,8 +517,6 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
         </div>
       ) : null}
 
-      {!loading && error ? <div className="card-surface p-6 text-center text-sm text-rose-600">{error}</div> : null}
-
       {!loading && !error && !posts.length ? (
         <div className="card-surface p-6 text-center">
           <h3 className="font-semibold text-ink-900">{t('feedNoPostsTitle')}</h3>
@@ -538,6 +560,14 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
         </div>
       ) : null}
 
+      {error && (
+        <div role="alert" className="card-surface p-6 text-center text-sm text-rose-600">
+          {error}
+          <button type="button" className="ml-3 font-semibold underline" onClick={() => requestNext.current?.()}>
+            {t('feedRetry')}
+          </button>
+        </div>
+      )}
       <div ref={sentinelRef} className="h-6" />
     </section>
   );

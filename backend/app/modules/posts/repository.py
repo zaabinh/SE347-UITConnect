@@ -1,9 +1,9 @@
 """SQLAlchemy persistence for posts, tags and feed reads."""
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 from types import SimpleNamespace
-from datetime import datetime
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session, joinedload
 from app.db.repository import Repository
@@ -140,15 +140,14 @@ def paginate_latest_posts_fast(
     mode: str,
     page: int,
     page_size: int,
+    *,
+    rerank: Callable[[Session, User, list[Post], dict[int, float]], list[int] | None] | None = None,
+    search_ranker: Callable[[list[Post]], list[int] | None] | None = None,
 ):
     page, page_size = _paginate_bounds(page, page_size)
     offset = (page - 1) * page_size
 
     post_ids_query = select(Post.id).where(Post.status == "active")
-
-    if search:
-        term = f"%{search.strip()}%"
-        post_ids_query = post_ids_query.where((Post.title.ilike(term)) | (Post.content.ilike(term)))
 
     if tag:
         post_ids_query = (
@@ -160,8 +159,35 @@ def paginate_latest_posts_fast(
     if mode == "following" and current_user_id:
         post_ids_query = post_ids_query.join(Follow, Follow.following_id == Post.user_id).where(Follow.follower_id == current_user_id)
 
-    total = db.execute(select(func.count()).select_from(post_ids_query.distinct().subquery())).scalar_one()
-    if mode == "for-you" and current_user_id:
+    search_ids = None
+    if search:
+        if search_ranker:
+            post_ids_query = post_ids_query.where(
+                Post.original_post_id.is_(None) | Post.original_post.has(Post.status == "active")
+            )
+        term = f"%{search.strip()}%"
+        literal = post_ids_query.where(Post.title.ilike(term) | Post.content.ilike(term))
+        if search_ranker and current_user_id and mode == "for-you":
+            # Retrieve independently so a literal miss can still match across languages.
+            order = (Post.created_at.desc(), Post.id.desc())
+            recent = db.scalars(post_ids_query.order_by(*order).limit(200)).all()
+            matches = db.scalars(literal.order_by(*order).limit(200)).all()
+            pool = set(recent).union(matches)
+            candidates = db.scalars(
+                select(Post).where(Post.id.in_(post_ids_query.where(Post.id.in_(pool))))
+                .options(joinedload(Post.tags).joinedload(PostTag.tag)).order_by(*order)
+            ).unique().all()
+            search_ids = search_ranker(candidates) if candidates else []
+        if search_ids is None:
+            post_ids_query = literal
+
+    if search_ids is not None:
+        # Recheck status and tag membership after inference, before slicing the page.
+        visible = set(db.scalars(post_ids_query.where(Post.id.in_(search_ids))))
+        ranked_ids = [pid for pid in search_ids if pid in visible][:200]
+        total = len(ranked_ids)
+        page_ids = ranked_ids[offset:offset + page_size]
+    elif mode == "for-you" and current_user_id:
         candidate_ids = db.execute(post_ids_query.order_by(Post.created_at.desc(), Post.id.desc()).limit(200)).scalars().all()
         total = len(candidate_ids)
         if candidate_ids:
@@ -194,20 +220,28 @@ def paginate_latest_posts_fast(
                 popularity = float(likes_map.get(post_id, 0)) * 2.0 + float(comments_map.get(post_id, 0)) * 2.5 + float(shares_map.get(post_id, 0)) * 1.5 + float(views_map.get(post_id, 0)) * 0.2
                 return tag_overlap * 4.0 + follow_score + popularity
 
-            ranked_ids = sorted(candidate_ids, key=lambda post_id: (score(post_id), post_id), reverse=True)
+            scores = {post.id: score(post.id) for post in candidate_posts}
+            ranked_ids = rerank(db, user, candidate_posts, scores) if rerank and user else None
+            if ranked_ids is None:
+                ranked_ids = sorted(scores, key=lambda post_id: (scores[post_id], post_id), reverse=True)
             page_ids = ranked_ids[offset: offset + page_size]
         else:
             page_ids = []
     else:
+        total = db.execute(select(func.count()).select_from(post_ids_query.distinct().subquery())).scalar_one()
         page_ids = db.execute(post_ids_query.order_by(Post.created_at.desc(), Post.id.desc()).offset(offset).limit(page_size)).scalars().all()
 
     if not page_ids:
         return [], Pagination(page=page, page_size=page_size, total=total)
 
+    page_filter = Post.id.in_(page_ids)
+    if search_ranker:
+        page_filter = Post.id.in_(post_ids_query.where(page_filter))
     posts = (
         db.query(Post)
         .options(joinedload(Post.author), joinedload(Post.tags).joinedload(PostTag.tag))
-        .filter(Post.id.in_(page_ids))
+        .filter(page_filter, Post.status == "active")
+        .populate_existing()
         .all()
     )
     post_by_id = {post.id: post for post in posts}
@@ -297,11 +331,14 @@ def paginate_trending_posts_fast(
     )
     post_by_id = {post.id: post for post in posts}
 
+    # Match the database clock used for Post.created_at, once for all candidates.
+    ranked_at = db.scalar(select(func.now()))
+
     def score(post_id: int) -> float:
         post = post_by_id.get(post_id)
         if not post:
             return 0.0
-        age_hours = max((datetime.now() - post.created_at).total_seconds() / 3600, 0.0)
+        age_hours = max((ranked_at - post.created_at).total_seconds() / 3600, 0.0)
         decay = math.exp(-age_hours / 72)
         popularity = (
             float(likes_map.get(post_id, 0)) * 4.0
@@ -311,7 +348,8 @@ def paginate_trending_posts_fast(
         )
         return popularity * decay
 
-    ranked_ids = sorted(candidate_ids, key=lambda post_id: (score(post_id), post_id), reverse=True)
+    scores = {post_id: score(post_id) for post_id in candidate_ids}
+    ranked_ids = sorted(candidate_ids, key=lambda post_id: (scores[post_id], post_id), reverse=True)
     page_ids = ranked_ids[offset: offset + page_size]
     ordered_posts = [post_by_id[post_id] for post_id in page_ids if post_id in post_by_id]
 
@@ -342,7 +380,7 @@ def paginate_trending_posts_fast(
             comments_count=comments_count,
             views_count=views_count,
             shares_count=shares_count,
-            trending_score=int(score(post.id)),
+            trending_score=int(scores[post.id]),
             is_liked=post.id in liked_set,
             is_bookmarked=post.id in bookmarked_set,
         )

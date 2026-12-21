@@ -1,12 +1,14 @@
 """Read persistence for trending, similar and personalized feeds."""
 
 from datetime import datetime, timedelta
+from functools import partial
 from types import SimpleNamespace
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session, joinedload
 from app.modules.comments.models import Comment
 from app.modules.posts.models import Post, PostLike, PostShare, PostTag, PostView, Tag, Bookmark
 from app.modules.users.models import Follow, User
+from app.modules.feed.semantic_search import rank_search
 from app.modules.posts.repository import (
     Pagination, build_post_query, paginate_latest_posts_fast,
     paginate_trending_posts_fast, paginate_query,
@@ -15,7 +17,7 @@ from app.modules.feed.domain import (
     calculate_time_decay, calculate_trending_score, get_trending_reason,
     preprocess_text, calculate_tag_similarity, calculate_text_similarity, calculate_content_similarity,
     _parse_interest_tags, calculate_user_tag_similarity, calculate_post_overlap, calculate_follow_overlap,
-    _parse_tags_from_string, _extract_keywords_from_text, calculate_profile_relevance_score,
+    _parse_tags_from_string, calculate_profile_relevance_score, hybrid_scores, profile_keywords, rank_mmr,
 )
 
 
@@ -47,7 +49,8 @@ def get_trending_posts(
     page_size = min(max(1, page_size), 50)
 
     # Tính thời gian bắt đầu
-    time_threshold = datetime.utcnow() - timedelta(hours=hours)
+    ranked_at = db.scalar(select(func.now()))
+    time_threshold = ranked_at - timedelta(hours=hours)
 
     query = select(Post).where(Post.status == "active", Post.created_at >= time_threshold)
     if tag_filter:
@@ -116,7 +119,7 @@ def get_trending_posts(
         views = int(views_map.get(post.id, 0))
         shares = int(shares_map.get(post.id, 0))
 
-        score = calculate_trending_score(likes, comments, views, shares, post.created_at)
+        score = calculate_trending_score(likes, comments, views, shares, post.created_at, now=ranked_at)
         reason = get_trending_reason(likes, comments, views, shares)
 
         posts_with_scores.append({
@@ -709,17 +712,7 @@ def analyze_user_profile(db: Session, user_id: str) -> dict:
     # 1. Interest tags
     interest_tags = _parse_tags_from_string(user.interest_tags)
 
-    # 2. Keywords từ Major
-    major_keywords = _extract_keywords_from_text(user.major) if user.major else []
-
-    # 3. Keywords từ Career goal
-    career_keywords = _extract_keywords_from_text(user.career_goal, max_words=5)
-
-    # 4. Keywords từ Bio
-    bio_keywords = _extract_keywords_from_text(user.bio, max_words=3)
-
-    # Merge keywords
-    all_keywords = list(set(major_keywords + career_keywords + bio_keywords))
+    all_keywords = profile_keywords(user.major, user.career_goal, user.bio)
 
     # 5. Tags từ bài viết user đã like
     liked_tags = {
@@ -971,12 +964,48 @@ def get_user_profile_summary(db: Session, user_id: str) -> dict:
 
 
 
-def get_feed_rows(db, current_user_id, search, tag, mode, sort, page, page_size):
+def _rank_hybrid(db: Session, user: User, candidates: list[Post], baseline: dict[int, float]) -> list[int] | None:
+    """Use only active history and aggregate peer votes without per-user queries."""
+    history = db.scalars(
+        select(Post).join(PostLike, Post.id == PostLike.post_id)
+        .options(joinedload(Post.tags).joinedload(PostTag.tag))
+        .where(PostLike.user_id == user.id, Post.status == "active")
+        .order_by(PostLike.created_at.desc(), PostLike.post_id.desc()).limit(10)
+    ).unique().all()
+    votes = {}
+    if history:
+        recent_ids = [post.id for post in history]
+        overlap = func.count().label("overlap")
+        peers = (
+            select(PostLike.user_id, overlap).join(User, User.id == PostLike.user_id)
+            .where(PostLike.post_id.in_(recent_ids), PostLike.user_id != user.id, User.status == "active")
+            .group_by(PostLike.user_id).order_by(overlap.desc(), PostLike.user_id).limit(50)
+            .subquery()
+        )
+        votes = dict(db.execute(
+            select(PostLike.post_id, func.sum(peers.c.overlap))
+            .join(peers, peers.c.user_id == PostLike.user_id)
+            .where(PostLike.post_id.in_(list(baseline))).group_by(PostLike.post_id)
+        ).all())
+    profile = {
+        "interest_tags": _parse_interest_tags(user.interest_tags),
+        "keywords": profile_keywords(user.major, user.career_goal, user.bio),
+    }
+    scores = hybrid_scores(candidates, baseline, history, votes, profile)
+    return rank_mmr(candidates, scores) if scores is not None else None
+
+
+def get_feed_rows(db, current_user_id, search, tag, mode, sort, page, page_size, *, hybrid=False, semantic_dir=None):
     if mode == "trending" or sort == "trending":
         rows, pagination = paginate_trending_posts_fast(db, current_user_id, search, tag, page, page_size)
         return rows, pagination, True
     if sort == "latest" and mode != "trending":
-        rows, pagination = paginate_latest_posts_fast(db, current_user_id, search, tag, mode, page, page_size)
+        semantic = semantic_dir and mode == "for-you" and search and search.strip()
+        rows, pagination = paginate_latest_posts_fast(
+            db, current_user_id, search, tag, mode, page, page_size,
+            rerank=_rank_hybrid if hybrid and mode == "for-you" else None,
+            search_ranker=partial(rank_search, search, semantic_dir) if semantic else None,
+        )
         return rows, pagination, True
     query = build_post_query(current_user_id, search, tag, mode, sort)
     rows, pagination = paginate_query(db, query, page, page_size)
