@@ -7,7 +7,7 @@ from pathlib import Path
 from alembic import context
 from alembic.operations import ops
 
-from scripts.db_schema import differences, inventory, split_batches
+from scripts.db_schema import comparable, differences, inventory, split_batches
 
 BASELINE_REVISION = '20261119_01'
 MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / 'alembic'
@@ -31,9 +31,9 @@ def baseline_statements() -> list[str]:
 
 
 def verify_baseline(connection) -> None:
-    drift = differences(baseline_snapshot(), inventory(connection))
+    drift = differences(comparable(baseline_snapshot()), comparable(inventory(connection)))
     if drift:
-        raise RuntimeError('Schema differs from verified baseline; refusing adoption:\n' + '\n'.join(drift[:30]))
+        raise RuntimeError('Schema differs from verified baseline; refusing adoption:\n' + '\n'.join(drift))
 
 
 def verify_version_step(ctx, step, heads, run_args) -> None:
