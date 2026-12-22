@@ -1,0 +1,29 @@
+# Local overlay. AI never joins the database or frontend network.
+services:
+  backend:
+    networks: [default, ai_private]
+  ai-service:
+    profiles: [ai]
+    build: ./ai-service
+    hostname: ai-service
+    environment:
+      AI_BIND_HOST: ai-service
+      PORT: "8080"
+    env_file:
+      - path: ./ai-service/.env
+        required: false
+    networks: [ai_private]
+    volumes:
+      - ./ai-service/models:/srv/models:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://ai-service:8080/ready', timeout=2)"]
+      interval: 15s
+      timeout: 3s
+      start_period: 90s
+      retries: 3
+networks:
+  ai_private:
+    internal: true
