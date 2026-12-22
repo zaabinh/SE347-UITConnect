@@ -35,8 +35,18 @@ jobs:
           python -m pip install --only-binary :all: --require-hashes -r requirements-ci.txt
       - name: Install checksum-pinned OpenAPI compatibility checker
         run: python -m scripts.install_oasdiff
-      - name: Run tests
-        run: python -m pytest -q
+      - name: Run tests with branch coverage
+        run: |
+          python -m coverage run -m pytest -q
+          python -m coverage xml -o coverage.xml
+          # Sonar scans from the repository root, pytest runs from backend/.
+          sed -i 's|<source>app</source>|<source>backend/app</source>|' coverage.xml
+          grep -q '<source>backend/app</source>' coverage.xml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage
+          path: backend/coverage.xml
+          if-no-files-found: error
       - name: Validate frozen API contract and documentation
         env:
           APP_ENV: test
@@ -85,6 +95,33 @@ jobs:
             docker logs uitconnect-backend-ci
             docker rm uitconnect-backend-ci
           fi
+
+  sonar:
+    if: >-
+      vars.SONAR_CI_ENABLED == 'true' &&
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository ||
+       github.event_name == 'push' && github.ref == 'refs/heads/develop')
+    needs: backend
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: backend-coverage
+          path: backend
+      - uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: https://sonarcloud.io
+        with:
+          args: >
+            -Dsonar.organization=zaabinh
+            -Dsonar.projectKey=zaabinh_SE347-UITConnect
+            -Dsonar.python.coverage.reportPaths=backend/coverage.xml
 
   frontend:
     runs-on: ubuntu-latest
