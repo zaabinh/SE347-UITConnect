@@ -41,6 +41,14 @@ backend/ENV/
 # =========================
 # AI / Models / Data
 # =========================
+ai-service/models/
+ai-service/.env.*
+!ai-service/.env.example
+ai-service/.venv/
+ai-service/__pycache__/
+ai-service/*.onnx
+/docker-compose.override.yml
+backend/coverage.xml
 ai/models/
 ai/checkpoints/
 ai/data/
