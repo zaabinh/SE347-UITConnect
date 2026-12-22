@@ -1,12 +1,18 @@
 """Read use cases and response assembly for feed endpoints."""
 
 import logging
+from hashlib import sha256
+from anyio import from_thread
 from datetime import datetime
 from types import SimpleNamespace
 from sqlalchemy import Select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
-from app.modules.feed import domain, repository
-from app.modules.feed.snapshots import FeedOrders
+from app.core.ai_client import AIServiceClient, AIUnavailable, REVISION
+from app.core.config import Settings
+from app.db.session import release_read_session
+from app.modules.feed import domain, repository, search as retrieval
+from app.modules.feed.snapshots import FeedOrders, Snapshot
 from app.modules.users.models import User
 from app.modules.feed.schemas import (
     TrendingPostResponse, SimilarPostResponse, CollaborativePostResponse,
@@ -71,12 +77,66 @@ def _page_items(db: Session, viewer: str, query: Select, ids: list[int], sort: s
     return items
 
 
+def _search_snapshot(db: Session, query: Select, text: str, settings: Settings,
+                     client: AIServiceClient | None) -> Snapshot:
+    docs = repository.search_pool(db, query, text, settings.semantic_recent_limit,
+                                  settings.semantic_lexical_limit)
+    lexical = retrieval.lexical_rank(text, docs)
+    ranking = lexical
+    vectors = {}
+    if client and docs and not (db.new or db.dirty or db.deleted or db.info.get("unit_of_work")):
+        try:
+            vectors = repository.indexed_vectors(db, docs, REVISION)
+        except SQLAlchemyError:
+            release_read_session(db)
+            logger.warning("Search index unavailable, using lexical results")
+    if vectors:
+        # The auth read and candidate reads share this read-only request session.
+        # Retain only immutable document values and packed vectors across remote I/O.
+        release_read_session(db)
+        try:
+            vector, = from_thread.run(client.embed, [text])
+            scores = {pid: score for pid, blob in vectors.items()
+                      if (score := retrieval.similarity(vector, blob)) is not None}
+            ranking = retrieval.fuse(lexical, scores, settings.semantic_threshold, settings.semantic_rrf_k)
+        except AIUnavailable:
+            logger.info("Semantic search unavailable, using lexical results")
+    ids = tuple(ranking[:settings.semantic_result_limit])
+    selected = set(ids)
+    return Snapshot(ids, {doc.id: doc.digest for doc in docs if doc.id in selected})
+
+
+def _search_feed(db: Session, viewer: str, text: str, tag: str, page: int, page_size: int,
+                 orders: FeedOrders | None, settings: Settings, client: AIServiceClient | None) -> dict:
+    query = repository.feed_ids(viewer, "", tag, "for-you")
+    key = (viewer, sha256(text.encode()).hexdigest(), tag, "semantic", REVISION, bool(client))
+    snapshot = orders.lookup(key) if orders and page > 1 else None
+    if snapshot is None:
+        snapshot = _search_snapshot(db, query, text, settings, client)
+        if orders:
+            orders.put(key, snapshot.ids, snapshot.versions)
+    start = (page - 1) * page_size
+    ids = list(snapshot.ids[start:start + page_size])
+    rows = _page_items(db, viewer, query, ids, "latest")
+    versions = snapshot.versions or {}
+    items = [row for row in rows if versions.get(row["id"]) ==
+             retrieval.Document(row["id"], row["title"], row["content"]).digest]
+    total = len(snapshot.ids)
+    return {"items": items, "meta": {"page": page, "page_size": page_size, "total": total,
+                                     "total_pages": (total + page_size - 1) // page_size}}
+
+
 def get_posts_feed(db: Session, current_user: User, page: int = 1, page_size: int = 10,
                    search: str | None = None, tag: str | None = None,
                    mode: str = "for-you", sort: str = "latest", *, hybrid: bool = False,
-                   orders: FeedOrders | None = None) -> dict:
+                   orders: FeedOrders | None = None, settings: Settings | None = None,
+                   client: AIServiceClient | None = None) -> dict:
     viewer = current_user.id
     search, tag = (search or "").strip(), (tag or "").strip()
+    if (settings and settings.semantic_search_enabled and mode == "for-you"
+            and sort == "latest" and search and len(search) <= 1024):
+        return _search_feed(db, viewer, search, tag, page, page_size, orders, settings,
+                            client if settings.ai_service_enabled else None)
     if mode == "trending":
         sort = "trending"
     query = repository.feed_ids(viewer, search, tag, mode)

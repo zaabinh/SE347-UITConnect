@@ -198,3 +198,10 @@ Run the workflow for the reviewed release commit and explicit upgrade revision,
 then deploy that application release after it succeeds. This workflow does not
 trigger Render deployments or change its auto-deploy configuration; coordinate
 Render's deployment trigger so it cannot race ahead of the migration step.
+
+### Semantic Search — `20261222_04`
+
+Revision expand nối tiếp `20261122_03`, tạo bảng `post_embeddings` rỗng, không gọi AI.
+Bình kiểm tra Alembic head và triển khai migration trước khi chạy [tác vụ lập chỉ mục](../../docs/development/TESTING.md#semantic-search-việtanh).
+Để rollback ứng dụng, dừng tác vụ và tắt cả ba feature flag. Có thể giữ bảng rỗng hoặc dữ liệu đã lập chỉ mục.
+Downgrade xóa chỉ mục, cần duyệt riêng theo quy trình contract.

@@ -2,6 +2,12 @@
 services:
   backend:
     networks: [default, ai_private]
+    environment:
+      AI_SERVICE_URL: http://ai-service:8080
+      AI_SERVICE_TOKEN: "${AI_SERVICE_TOKEN:-}"
+      AI_SERVICE_ENABLED: "${AI_SERVICE_ENABLED:-false}"
+      SEMANTIC_SEARCH_ENABLED: "${SEMANTIC_SEARCH_ENABLED:-false}"
+      EMBEDDING_PRECOMPUTE_ENABLED: "${EMBEDDING_PRECOMPUTE_ENABLED:-false}"
   ai-service:
     profiles: [ai]
     build: ./ai-service

@@ -62,6 +62,95 @@ python -m pytest -q -s tests/benchmark_feed.py
 
 Trong thư mục `frontend/`, chạy `npm run test:contract` để kiểm tra việc chuyển trang, thử lại yêu cầu (retry), bỏ qua phản hồi từ yêu cầu đã lỗi thời (stale requests) và tải lại danh sách sau khi thích bài. Xem [kết quả benchmark Feed](FEED_BENCHMARK.md) để hiểu phạm vi truy xuất, giới hạn của snapshot và cách diễn giải các chỉ số đánh giá offline.
 
+### Semantic Search Việt–Anh
+
+CoreAPI giữ quyền xem, lọc tag, xếp hạng và phân trang. Chỉ nhánh For You với
+`sort=latest` và truy vấn dài 1–1.024 ký tự sau khi trim dùng tìm kiếm mới.
+Các chế độ khác, truy vấn rỗng hoặc quá dài và trường hợp tắt `SEMANTIC_SEARCH_ENABLED`
+đi theo luồng cũ. Frontend dùng API v1 hiện có.
+
+**Chạy local bằng PowerShell** từ thư mục gốc với DB thử nghiệm. Chuẩn bị model đã
+xác minh theo [README AI Service](../../ai-service/README.md), tạo `ai-service/.env`
+với `AI_SERVICE_TOKEN` ngẫu nhiên tối thiểu 32 ký tự ASCII, không khoảng trắng.
+Đảm bảo biến cùng tên trong shell không ghi đè token của Compose. Không in cấu hình
+chứa secret. Giữ batch mặc định 8 và dùng một tiến trình lập chỉ mục.
+
+```powershell
+$dc = @('compose','--env-file','ai-service/.env','-f','docker-compose.yml','-f','docker-compose.ai.yml','--profile','ai')
+$env:AI_SERVICE_ENABLED = 'true'
+$env:EMBEDDING_PRECOMPUTE_ENABLED = 'true'
+$env:SEMANTIC_SEARCH_ENABLED = 'true'
+docker @dc config --quiet
+docker @dc up -d --build ai-service backend
+docker @dc ps
+docker @dc exec backend python -m scripts.migrate status
+docker @dc exec backend python -m scripts.index_embeddings
+```
+
+Kiểm tra DB đã áp dụng `20261222_04` trước lệnh cuối. Thêm `--interval 60` để quét
+định kỳ. Tác vụ đọc từng trang 32 bài theo ID, so sánh hash tiêu đề/nội dung và
+revision, chỉ encode phần thay đổi rồi kiểm tra lại trước khi ghi. Mỗi bài dùng tối đa
+8 đoạn 256 ký tự, ưu tiên đầu và cuối nếu quá dài. Đoạn vượt giới hạn token được
+chia nhỏ có giới hạn. Bài bị ẩn, kể cả share có bản gốc bị ẩn, được dọn ở lần quét sau.
+Tác vụ riêng tránh đưa event mới vào Outbox đang xử lý email. Chi phí đọc mỗi vòng
+tăng theo tổng số bài. Khi AI lỗi, lần quét tiếp theo tiếp tục bỏ qua các bài đã cập nhật.
+Khi đổi model, đồng bộ revision hai bên và chạy lại tác vụ. Nếu đổi cách chia đoạn,
+tăng phiên bản trong `Document.digest`.
+
+**Kiểm tra chức năng**
+
+1. Tạo bài tiếng Anh và tiếng Việt, chạy index rồi thử truy vấn khác ngôn ngữ, không dấu và lọc tag.
+2. Sửa hoặc ẩn bài giữa hai trang. CoreAPI phải bỏ qua bản cũ dù chưa quét lại.
+3. Chạy `docker @dc stop ai-service`, tìm lại từ khóa khớp trực tiếp ở trang 1.
+   Feed phải trả kết quả lexical. Khởi động lại bằng `docker @dc start ai-service`.
+4. Đặt cả ba biến trên về `'false'`, chạy `docker @dc up -d --no-deps backend` và kiểm tra Feed cũ.
+
+Khi bật tìm kiếm, CoreAPI lấy hợp của 200 bài gần nhất và 200 bài khớp lexical gần nhất.
+Lexical ưu tiên tiêu đề trùng hoàn toàn, tiếp theo là chứa từ khóa ở tiêu đề rồi nội dung.
+SQL Server dùng CHARINDEX với collation CI_AI và xử lý Đ/đ. Phép dò có thể quét nhiều dòng.
+**Bài cũ ngoài cả hai nhóm sẽ không được tìm thấy bằng ngữ nghĩa**, dù đã lập chỉ mục.
+Ba giới hạn tương ứng là `SEMANTIC_RECENT_LIMIT`, `SEMANTIC_LEXICAL_LIMIT` và `SEMANTIC_RESULT_LIMIT`.
+
+CoreAPI giải phóng transaction đọc trước khi gửi truy vấn tới AI. Điểm semantic
+là cosine lớn nhất trong các đoạn hợp lệ. RRF cộng `1 / (k + rank)` từ hai danh sách,
+ưu tiên lexical khi bằng điểm. Snapshot lưu tối đa 200 kết quả theo mặc định.
+`total` là số ID trong snapshot. Trang 1 tạo lại thứ tự, các trang sau dùng cache
+trong cùng process tối đa 120 giây. Hết hạn, bị đẩy khỏi cache hoặc đổi worker có thể
+làm thay đổi thứ tự. Kiểm tra lại quyền và hash có thể làm trang ngắn hơn.
+
+Khi thiếu index, tắt client, lỗi mạng, HTTP lỗi hoặc vector sai, CoreAPI dùng lexical.
+Mặc định timeout kết nối 200 ms, tổng 1.000 ms. Sau 3 lỗi liên tiếp, client ngừng gọi
+30 giây rồi cho một request thử lại. Không giữ kết nối DB trong lúc chờ AI.
+Staging/production yêu cầu HTTPS, giữ nguyên APP_ENV. Bình phụ trách migration, smoke
+và duyệt bật từng flag. Không bật mặc định khi deploy.
+
+**Benchmark local** dùng `python -m pytest -q -s tests/benchmark_semantic_search.py`
+từ `backend` trong môi trường test có pytest, kết nối mạng riêng với AI Service đã warmup,
+cùng token và `AI_SERVICE_URL=http://ai-service:8080`. Đặt `AI_REQUESTS_PER_MINUTE=600`
+cho container benchmark riêng. Test thường chạy bằng `python -m pytest -q tests/test_semantic_search.py`
+và không cần model.
+
+Docker Python 3.12, MiniLM INT8 thật, SQLite và TestClient, 46 bài tổng hợp.
+Tập hiệu chỉnh có 6 truy vấn dương và 6 âm. Với ngưỡng 0,40, 0,45 và 0,474 đều đạt
+Recall@5 5/6 và 0/6 dương giả. Ngưỡng 0,30 có 2/6 dương giả, 0,50 chỉ còn 4/6 đúng.
+Giữ `SEMANTIC_THRESHOLD=0.474` và `SEMANTIC_RRF_K=60`. Chưa phân biệt được k = 10, 30 và 60.
+
+| Phương pháp | Precision@5 | Recall@5 | NDCG@5 | MRR@5 | Dương giả |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Lexical | 0,070 | 0,350 | 0,3500 | 0,3500 | 0/5 |
+| Semantic | 0,135 | 0,675 | 0,6289 | 0,6125 | 0/5 |
+| Hybrid | 0,165 | 0,825 | 0,7789 | 0,7625 | 0/5 |
+
+Tập đánh giá có 40 truy vấn dương, mỗi truy vấn gán một bài đúng nên Precision@5 tối đa
+0,20. Hybrid đạt 5/5 ở từng nhóm Việt→Anh, Anh→Việt, mixed, không dấu và exact,
+3/5 ở từng nhóm Việt→Việt và Anh→Anh, 2/5 với từ đồng nghĩa. Năm truy vấn âm chưa đủ
+để kết luận tỷ lệ dương giả trong thực tế.
+
+Một lượt lập chỉ mục mất 0,387 giây. Trên 57 request tuần tự gồm cả tập hiệu chỉnh,
+p50/p95 của Feed là 16,52/19,27 ms. Số liệu này chỉ mô tả bộ thử nhỏ với service đã nạp model.
+SQL Server 2022 được thử riêng với vector giả cho migration, lưu/đọc và tìm bài cũ không dấu.
+Chưa đo tải đồng thời, cold start toàn hệ thống hay staging trên Render.
+
 ## 3. Existing CI and database verification
 
 CI của backend chạy `python -m coverage run -m pytest -q` và `python -m coverage xml`. Workflow ánh xạ đường dẫn mã nguồn trong XML tới `backend/app` tính từ thư mục gốc của repository, sau đó tải báo cáo lên dưới dạng artifact `backend-coverage`. Báo cáo này chỉ đo coverage của Python. Các contract test của frontend chưa xuất báo cáo LCOV.

@@ -31,6 +31,8 @@ def get_posts_feed(
     experimental = settings.app_env in {"development", "test"}
     return application.get_posts_feed(
         orders=request.app.state.feed_orders,
+        settings=settings,
+        client=getattr(request.app.state, "ai_client", None),
         hybrid=experimental and settings.hybrid_feed_enabled,
         page=page,
         page_size=page_size,

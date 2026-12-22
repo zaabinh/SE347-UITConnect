@@ -25,7 +25,7 @@ def test_media_revision_is_additive_offline_sqlserver(monkeypatch):
     }))
     config = alembic_config()
     config.output_buffer = StringIO()
-    assert ScriptDirectory.from_config(config).get_current_head() == "20261122_03"
+    assert ScriptDirectory.from_config(config).get_revision("20261122_03").down_revision == "20261119_02"
     command.upgrade(config, "20261119_02:20261122_03", sql=True)
     ddl = config.output_buffer.getvalue()
     assert "CREATE TABLE media" in ddl
