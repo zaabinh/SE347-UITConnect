@@ -44,9 +44,24 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         ]}, receive)
 
     async def error(self, code, **opts):
+        request = self.request(**opts)
         with self.assertRaises(HTTPException) as raised:
-            await main.embeddings(self.request(**opts))
+            await main.embeddings(request)
         self.assertEqual(raised.exception.status_code, code)
+
+    def test_bind_host_defaults_to_loopback(self):
+        self.assertEqual(main.bind_host(), "127.0.0.1")
+        os.environ["AI_BIND_HOST"] = " "
+        self.assertEqual(main.bind_host(), "127.0.0.1")
+        os.environ["AI_BIND_HOST"] = "ai-service"
+        self.assertEqual(main.bind_host(), "ai-service")
+
+    def test_internal_error_responses(self):
+        paths = main.app.openapi()["paths"]
+        errors = paths["/internal/v1/embeddings"]["post"]["responses"]
+        self.assertEqual(set(errors), {"200", "401", "413", "415", "422", "429", "503", "504"})
+        self.assertIn("503", paths["/ready"]["get"]["responses"])
+        self.assertIsNone(main.app.openapi_url)
 
     async def test_validation(self):
         await self.error(401, token="")

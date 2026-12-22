@@ -28,11 +28,13 @@ python -c "from pathlib import Path; import secrets; p=Path('ai-service'); s=(p/
 $dc = @('-f','docker-compose.yml','-f','docker-compose.ai.yml','--profile','ai')
 docker compose @dc up -d --build ai-service
 docker compose @dc ps ai-service
-docker compose @dc exec -T ai-service python -c "from urllib.request import urlopen; print(urlopen('http://localhost:8080/ready').read())"
+docker compose @dc exec -T ai-service python -c "from urllib.request import urlopen; print(urlopen('http://ai-service:8080/ready').read())"
 docker compose @dc stop ai-service
 ```
 
 Mặc định Compose chạy không có AI. Overlay tạo network nội bộ `ai_private` cho backend và AI Service. Không publish cổng AI ra host. Muốn thử cả stack, dùng `docker compose @dc up -d --build` với cấu hình DB local đã chuẩn bị. Backend không có `depends_on` tới AI. URL nội bộ dự kiến cho PR 3 là `http://ai-service:8080`. HTTP chỉ dành cho môi trường local cách ly.
+
+Khi chạy trực tiếp, service chỉ lắng nghe trên `127.0.0.1` nếu `AI_BIND_HOST` trống hoặc chưa đặt. Compose đặt hostname và `AI_BIND_HOST` thành `ai-service` để lắng nghe trên địa chỉ của container trong mạng `ai_private`. Benchmark luôn dùng loopback.
 
 ## API nội bộ
 
@@ -127,5 +129,6 @@ Truy vấn “điện toán đám mây” có cosine 0.728 với “Cloud comput
 - [ ] Chưa bật AI trên Render Free với cấu hình đã đo. [Render Free](https://render.com/docs/free) có thể đưa service về trạng thái ngủ sau 15 phút không nhận traffic và dùng chung 750 giờ miễn phí mỗi tháng theo workspace. Cold start của nền tảng có thể kéo dài khoảng một phút, ngoài thời gian tải model đo local.
 - [ ] Thử staging trên VPS hoặc instance từ 1 CPU, 1 GiB dành riêng cho AI. Kiểm tra RAM khi bổ sung provider của Duy. Đo lại peak RSS, concurrency, tỷ lệ 429, thời gian khởi động và timeout trên máy đích. Chưa có kết quả staging hoặc production.
 - [ ] Với Render, dùng build context `ai-service/`, Dockerfile trong thư mục này, cấp model khi build bằng `--build-arg BUNDLE_MODEL=true` hoặc triển khai image đã bundle và xác minh. Với VPS có thể mount thư mục model đã provision vào `/srv/models:ro`. Chạy một worker, cấu hình PORT và probe /ready.
+- [ ] Với VPS, chỉ bind vào loopback nếu reverse proxy cùng máy hoặc địa chỉ mạng riêng mà proxy truy cập được. Riêng [Render Web Service](https://render.com/docs/web-services#port-binding) yêu cầu đặt `AI_BIND_HOST=0.0.0.0` trong cấu hình của dịch vụ trên Render và dùng `PORT` do nền tảng cấp. Không dùng cấu hình này làm mặc định cho local hoặc Compose.
 - [ ] Cấp token độc lập theo môi trường bằng secret manager. Dùng HTTPS, kiểm tra chứng chỉ, giới hạn nguồn gọi ở reverse proxy nếu có thể. Không đưa token vào URL, log, Docker build args hay frontend.
 - [ ] Kiểm tra token sai, model thiếu/hỏng, cold start, timeout, 429, dữ liệu sai và AI bị dừng. Giữ feature flags CoreAPI tắt đến khi PR 3 qua smoke test và Bình phê duyệt. Khi rollback, tắt tính năng bên CoreAPI trước khi dừng service.

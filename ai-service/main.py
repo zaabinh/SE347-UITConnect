@@ -121,7 +121,7 @@ async def health():
     return {"status": "ok"}
 
 
-@app.get("/ready")
+@app.get("/ready", responses={503: {"description": "Embedding model not ready"}})
 async def ready(response: Response):
     if app.state.runtime.model is None:
         response.status_code = 503
@@ -129,7 +129,18 @@ async def ready(response: Response):
     return {"embeddings": True}
 
 
-@app.post("/internal/v1/embeddings")
+@app.post(
+    "/internal/v1/embeddings",
+    responses={
+        401: {"description": "Missing or invalid service token"},
+        413: {"description": "Request body exceeds 32 KiB"},
+        415: {"description": "Expected application/json"},
+        422: {"description": "Invalid batch, duplicate ID or passage exceeds the token limit"},
+        429: {"description": "Concurrency or rate limit reached"},
+        503: {"description": "Embedding model not ready or inference failed"},
+        504: {"description": "Embedding deadline exceeded"},
+    },
+)
 async def embeddings(request: Request):
     runtime: Runtime = request.app.state.runtime
     runtime.admit(request)
@@ -160,8 +171,12 @@ async def embeddings(request: Request):
             runtime.busy -= 1
 
 
+def bind_host() -> str:
+    return os.getenv("AI_BIND_HOST", "").strip() or "127.0.0.1"
+
+
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "8080")), access_log=False,
+    uvicorn.run(app, host=bind_host(), port=int(os.getenv("PORT", "8080")), access_log=False,
                 proxy_headers=False, ws="none")

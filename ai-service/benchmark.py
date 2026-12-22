@@ -106,6 +106,7 @@ if __name__ == "__main__":
     start = time.monotonic()
     process = subprocess.Popen([sys.executable, "main.py"], env={
         **os.environ, "AI_SERVICE_TOKEN": TOKEN, "AI_REQUESTS_PER_MINUTE": "500", "PORT": "8080",
+        "AI_BIND_HOST": "127.0.0.1",
     })
     try:
         run(process, start)

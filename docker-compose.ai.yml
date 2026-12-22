@@ -5,6 +5,10 @@ services:
   ai-service:
     profiles: [ai]
     build: ./ai-service
+    hostname: ai-service
+    environment:
+      AI_BIND_HOST: ai-service
+      PORT: "8080"
     env_file:
       - path: ./ai-service/.env
         required: false
@@ -15,7 +19,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     healthcheck:
-      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8080/ready', timeout=2)"]
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://ai-service:8080/ready', timeout=2)"]
       interval: 15s
       timeout: 3s
       start_period: 90s
