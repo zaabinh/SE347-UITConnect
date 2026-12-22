@@ -25,7 +25,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest==8.3.5"]
+dev = ["pytest==8.3.5", "coverage==7.18.0"]
 
 [tool.setuptools.packages.find]
 include = ["app*", "scripts*"]
@@ -37,3 +37,8 @@ scripts = ["data.json"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.coverage.run]
+branch = true
+relative_files = true
+source = ["app"]

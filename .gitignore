@@ -24,8 +24,11 @@ backend/*.pyd
 backend/*.db
 backend/*.sqlite3
 backend/.packages/
+backend/.coverage
+backend/coverage.xml
 
 # Environment variables
+/docker-compose.override.yml
 .env
 backend/.env.*
 !backend/.env*.example

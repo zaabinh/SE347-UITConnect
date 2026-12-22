@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
+from app.modules.feed.snapshots import FeedOrders
 from app.core.exceptions import register_exception_handlers
 from app.core.lifespan import lifespan
 from app.core.middleware import RequestIdMiddleware
@@ -53,6 +54,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
+    app.state.feed_orders = FeedOrders()
     register_middleware(app)
     register_exception_handlers(app)
     register_routers(app)

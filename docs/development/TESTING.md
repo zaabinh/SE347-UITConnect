@@ -50,9 +50,29 @@ npm run build
 
 These are configured CI commands. `npm run build` checks production compilation; optionally run `npx --no-install tsc --noEmit` when the installed toolchain supports it. `develop` does not declare a general `npm test` script; do not assume one exists or install new test dependencies merely for a status check. If lint/build fails, report actual error and distinguish pre-existing failures from regressions.
 
+### Kiểm thử hồi quy và benchmark cho Feed
+
+Sau khi cài các dependency dùng trong CI, chạy các lệnh sau từ thư mục `backend/`.
+
+```sh
+python -m pytest -q tests/test_content_v1.py tests/test_feed_upload_api.py
+python -m pytest -q -s tests/test_hybrid_feed.py
+python -m pytest -q -s tests/benchmark_feed.py
+```
+
+Trong thư mục `frontend/`, chạy `npm run test:contract` để kiểm tra việc chuyển trang, thử lại yêu cầu (retry), bỏ qua phản hồi từ yêu cầu đã lỗi thời (stale requests) và tải lại danh sách sau khi thích bài. Xem [kết quả benchmark Feed](FEED_BENCHMARK.md) để hiểu phạm vi truy xuất, giới hạn của snapshot và cách diễn giải các chỉ số đánh giá offline.
+
 ## 3. Existing CI and database verification
 
-On `refactor/api-standard`, backend CI installs `backend/requirements-ci.txt` with `--only-binary :all: --require-hashes`. This Python 3.12/Linux lock includes runtime and test dependencies; modules run directly from the backend checkout. Regenerate intentionally from `backend/` with `uv pip compile pyproject.toml --extra dev --python-version 3.12 --python-platform x86_64-unknown-linux-gnu --generate-hashes --no-header --no-annotate --quiet -o requirements-ci.txt`, then review version changes and run CI. Frontend CI uses `npm ci`, dependency audit, `npm run typecheck`, lint, contract tests and build.
+CI của backend chạy `python -m coverage run -m pytest -q` và `python -m coverage xml`. Workflow ánh xạ đường dẫn mã nguồn trong XML tới `backend/app` tính từ thư mục gốc của repository, sau đó tải báo cáo lên dưới dạng artifact `backend-coverage`. Báo cáo này chỉ đo coverage của Python. Các contract test của frontend chưa xuất báo cáo LCOV.
+
+Để chuyển SonarCloud sang phân tích qua CI, người quản lý dự án cần cấu hình repository secret `SONAR_TOKEN`, tắt Automatic Analysis trên SonarCloud và đặt biến GitHub Actions `SONAR_CI_ENABLED=true` trong cùng đợt cấu hình.
+
+Workflow quét các PR có nhánh nguồn trong cùng repository và các lần push lên `develop`. Việc tải artifact lên GitHub Actions chưa đủ để SonarCloud hiển thị coverage. Hãy kiểm tra log của scanner để xác nhận SonarCloud đã đọc báo cáo Python, sau đó kiểm tra coverage trên các file đã thay đổi.
+
+CI của backend cài các dependency trong `backend/requirements-ci.txt` với tùy chọn `--only-binary :all: --require-hashes`. Lock file dành cho Python 3.12 trên Linux này bao gồm cả dependency dùng khi chạy ứng dụng và khi kiểm thử. Các module chạy trực tiếp từ mã nguồn backend đã checkout.
+
+Khi cần cập nhật lock file, chạy `uv pip compile pyproject.toml --extra dev --python-version 3.12 --python-platform x86_64-unknown-linux-gnu --generate-hashes --no-header --no-annotate --quiet -o requirements-ci.txt` từ thư mục `backend/`, rà soát các thay đổi phiên bản rồi chạy CI. CI của frontend chạy `npm ci`, kiểm tra bảo mật dependency, chạy `npm run typecheck`, lint, contract test và build.
 
 `python -m scripts.check_api_contract --export <path>` creates a new `.json` file inside the repository or system/runner temporary directory. Existing files are rejected; choose a fresh output path for repeated exports. This limits accidental overwrites and traversal through CLI arguments.
 

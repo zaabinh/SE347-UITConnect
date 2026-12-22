@@ -1,102 +1,154 @@
 """Read use cases and response assembly for feed endpoints."""
 
+import logging
 from datetime import datetime
+from types import SimpleNamespace
+from sqlalchemy import Select
+from sqlalchemy.orm import Session
+from app.modules.feed import domain, repository
+from app.modules.feed.snapshots import FeedOrders
+from app.modules.users.models import User
 from app.modules.feed.schemas import (
     TrendingPostResponse, SimilarPostResponse, CollaborativePostResponse,
     ProfileBasedPostResponse, UserProfileSummary, ProfileAnalysisResponse,
 )
-from app.modules.posts.service import serialize_post
+from app.modules.posts.service import serialize_post, Pagination
 from app.modules.feed.repository import (
-    get_feed_rows, get_trending_posts, get_trending_tags, get_similar_posts,
+    get_trending_tags, get_similar_posts,
     get_collaborative_recommendations, get_profile_based_recommendations, get_user_profile_summary,
 )
 
 
-def get_posts_feed(db, current_user, page=1, page_size=10, search=None, tag=None, mode='for-you', sort='latest'):
-    current_user_id = current_user.id if current_user else None
-    rows, pagination, use_fast_path = get_feed_rows(
-        db, current_user_id, search, tag, mode, sort, page, page_size,
-    )
-
-    if use_fast_path:
-        items = [serialize_post(row[0], row[1], current_user_id) for row in rows]
-    else:
-        items = [serialize_post(row[0], row, current_user_id) for row in rows]
-    return {
-        "items": items,
-        "meta": {
-            "page": pagination.page,
-            "page_size": pagination.page_size,
-            "total": pagination.total,
-            "total_pages": pagination.total_pages,
-        },
-    }
+logger = logging.getLogger(__name__)
 
 
+def _personalized(db: Session, viewer: User, query: Select, ids: list[int], hybrid: bool) -> list[int]:
+    posts = repository.load_posts(db, query, ids, hydrate=False)
+    interests = domain._parse_interest_tags(viewer.interest_tags)
+    baseline = domain.baseline_scores(posts, repository.engagement(db, ids), interests,
+                                      repository.followed_authors(db, viewer.id))
+    if hybrid:
+        history, votes = repository.hybrid_history(db, viewer, ids)
+        profile = {"interest_tags": interests,
+                   "keywords": domain.profile_keywords(viewer.major, viewer.career_goal, viewer.bio)}
+        try:
+            scores = domain.hybrid_scores(posts, baseline, history, votes, profile)
+            if scores:
+                return domain.rank_mmr(posts, scores)
+        except (ArithmeticError, ValueError, TypeError, KeyError):
+            logger.warning("Hybrid scoring failed, using baseline order")
+    return sorted(baseline, key=lambda pid: (baseline[pid], pid), reverse=True)
 
-def get_trending_suggestions(db, current_user, page=1, page_size=10, hours=24, tag=None):
-    """
-    Lấy danh sách bài viết gợi ý theo xu hướng.
 
-    - **page**: Trang hiện tại (mặc định 1)
-    - **page_size**: Số bài mỗi trang (mặc định 10, tối đa 50)
-    - **hours**: Lấy bài viết trong bao nhiêu giờ qua (mặc định 24, tối đa 168)
-    - **tag**: Lọc theo tag cụ thể (nếu có)
+def _rank(db: Session, viewer: User, query: Select, mode: str, sort: str, hybrid: bool) -> list[int]:
+    if sort == "trending":
+        ids = repository.ordered_ids(db, query, sort, domain.TRENDING_LIMIT)
+        now = repository.database_time(db)
+        scores = {pid: stats.trending(created, now)
+                  for pid, (created, stats) in repository.ranking_inputs(db, ids).items()}
+        return sorted(scores, key=lambda pid: (scores[pid], pid), reverse=True)
+    if mode == "for-you" and sort == "latest":
+        ids = repository.ordered_ids(db, query, sort, domain.FOR_YOU_LIMIT)
+        return _personalized(db, viewer, query, ids, hybrid) if ids else []
+    return repository.ordered_ids(db, query, sort, None)
 
-    Ví dụ:
-    - GET /posts/trending/suggestions → Top 10 trending posts 24h
-    - GET /posts/trending/suggestions?hours=7&page_size=20 → Top 20 trending posts 7 ngày
-    - GET /posts/trending/suggestions?tag=python → Trending posts về Python
-    """
-    current_user_id = current_user.id if current_user else None
 
-    posts_with_scores, pagination = get_trending_posts(
-        db=db,
-        current_user_id=current_user_id,
-        page=page,
-        page_size=page_size,
-        hours=hours,
-        tag_filter=tag,
-        user_personalize=True
-    )
-
+def _page_items(db: Session, viewer: str, query: Select, ids: list[int], sort: str) -> list[dict]:
+    if not ids:
+        return []
+    counts = repository.engagement(db, ids)
+    liked, saved = repository.interaction_ids(db, viewer, ids)
+    now = repository.database_time(db) if sort == "trending" else None
     items = []
-    for idx, post_data in enumerate(posts_with_scores, start=1):
-        post = post_data["post"]
+    # Reapply all visibility and membership predicates as the final read.
+    for post in repository.load_posts(db, query, ids, hydrate=True):
+        stats = counts[post.id]
+        score = (stats.trending(post.created_at, now) if now else
+                 4 * stats.likes_count + 3 * stats.comments_count + stats.views_count)
+        row = SimpleNamespace(**vars(stats), is_liked=post.id in liked,
+                              is_bookmarked=post.id in saved, trending_score=score)
+        items.append(serialize_post(post, row, viewer))
+    return items
 
-        # Tạo stats object
-        stats = type("Stats", (), {
-            "likes_count": post_data["likes"],
-            "comments_count": post_data["comments"],
-            "views_count": post_data["views"],
-            "shares_count": post_data["shares"],
-            "trending_score": int(post_data["score"]),
-            "is_liked": post_data["is_liked"],
-            "is_bookmarked": post_data["is_bookmarked"]
-        })()
 
-        # Serialize post
-        post_response = serialize_post(post, stats, current_user_id)
+def get_posts_feed(db: Session, current_user: User, page: int = 1, page_size: int = 10,
+                   search: str | None = None, tag: str | None = None,
+                   mode: str = "for-you", sort: str = "latest", *, hybrid: bool = False,
+                   orders: FeedOrders | None = None) -> dict:
+    viewer = current_user.id
+    search, tag = (search or "").strip(), (tag or "").strip()
+    if mode == "trending":
+        sort = "trending"
+    query = repository.feed_ids(viewer, search, tag, mode)
+    key = (viewer, search, tag, mode, sort, hybrid)
+    order = orders.get(key) if orders and page > 1 else None
+    if order is None:
+        order = tuple(_rank(db, current_user, query, mode, sort, hybrid))
+        if orders:
+            orders.put(key, order)
+    start = (page - 1) * page_size
+    items = _page_items(db, viewer, query, list(order[start:start + page_size]), sort)
+    return {"items": items, "meta": {
+        "page": page, "page_size": page_size, "total": len(order),
+        "total_pages": (len(order) + page_size - 1) // page_size,
+    }}
 
-        # Tạo trending response
-        trending_response = TrendingPostResponse(
-            post=post_response,
-            trend_rank=(page - 1) * page_size + idx,
-            hot_score=post_data["score"],
-            trending_reason=post_data["reason"]
+
+def get_trending_posts(db: Session, current_user_id: str | None, page: int = 1, page_size: int = 10,
+                       hours: int = 24, tag_filter: str | None = None, user_personalize: bool = True,
+                       *, orders: FeedOrders | None = None) -> tuple[list[dict], Pagination]:
+    """Preserve the legacy service result and the hours-based suggestions formula."""
+    page, page_size = max(1, page), max(1, min(50, page_size))
+    viewer, tag = current_user_id or "", tag_filter
+    key = (viewer, str(hours), tag or "", "suggestions", "trending", False)
+    order = orders.get(key) if orders and page > 1 else None
+    now = repository.database_time(db)
+    query = repository.trending_ids(now, hours, tag)
+    if order is None:
+        scores = {pid: domain.calculate_trending_score(**vars(stats), created_at=created, now=now)
+                  for pid, (created, stats) in repository.ranking_inputs(db, query).items()}
+        order = tuple(sorted(scores, key=lambda pid: (scores[pid], pid), reverse=True))
+        if orders:
+            orders.put(key, order)
+
+    start = (page - 1) * page_size
+    ids = list(order[start:start + page_size])
+    ranks = {pid: start + idx for idx, pid in enumerate(ids, 1)}
+    pagination = Pagination(page=page, page_size=page_size, total=len(order))
+    if not ids:
+        return [], pagination
+    counts = repository.engagement(db, ids)
+    liked, saved = repository.interaction_ids(db, viewer, ids) if viewer else (set(), set())
+    results = []
+    for post in repository.load_posts(db, query, ids, hydrate=True):
+        stats = counts[post.id]
+        results.append({
+            "post": post, "rank": ranks[post.id],
+            "likes": stats.likes_count, "comments": stats.comments_count,
+            "views": stats.views_count, "shares": stats.shares_count,
+            "score": domain.calculate_trending_score(**vars(stats), created_at=post.created_at, now=now),
+            "reason": domain.get_trending_reason(**vars(stats)),
+            "is_liked": post.id in liked, "is_bookmarked": post.id in saved,
+        })
+    return results, pagination
+
+
+def get_trending_suggestions(db: Session, current_user: User, page: int = 1, page_size: int = 10,
+                             hours: int = 24, tag: str | None = None, *,
+                             orders: FeedOrders | None = None) -> dict:
+    rows, pagination = get_trending_posts(db, current_user.id, page, page_size, hours, tag, orders=orders)
+    items = []
+    for row in rows:
+        stats = SimpleNamespace(
+            likes_count=row["likes"], comments_count=row["comments"], views_count=row["views"],
+            shares_count=row["shares"], trending_score=row["score"], is_liked=row["is_liked"],
+            is_bookmarked=row["is_bookmarked"],
         )
-        items.append(trending_response)
-
-    return {
-        "items": items,
-        "meta": {
-            "page": pagination.page,
-            "page_size": pagination.page_size,
-            "total": pagination.total,
-            "total_pages": pagination.total_pages,
-        },
-    }
-
+        items.append(TrendingPostResponse(
+            post=serialize_post(row["post"], stats, current_user.id), trend_rank=row["rank"],
+            hot_score=row["score"], trending_reason=row["reason"],
+        ))
+    return {"items": items, "meta": {**vars(pagination), "total_pages": pagination.total_pages}}
 
 
 def get_trending_tags_endpoint(db, current_user, limit=10, hours=24):
