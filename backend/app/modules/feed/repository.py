@@ -2,171 +2,32 @@
 
 from datetime import datetime, timedelta
 from types import SimpleNamespace
-from sqlalchemy import and_, func, select
+from sqlalchemy import Select, case, func, select
 from sqlalchemy.orm import Session, joinedload
 from app.modules.comments.models import Comment
 from app.modules.posts.models import Post, PostLike, PostShare, PostTag, PostView, Tag, Bookmark
 from app.modules.users.models import Follow, User
-from app.modules.posts.repository import (
-    Pagination, build_post_query, paginate_latest_posts_fast,
-    paginate_trending_posts_fast, paginate_query,
-)
+from app.modules.posts.repository import Pagination
+from app.modules.posts.domain import slugify
 from app.modules.feed.domain import (
-    calculate_time_decay, calculate_trending_score, get_trending_reason,
+    HISTORY_LIMIT, PEER_LIMIT, Engagement,
     preprocess_text, calculate_tag_similarity, calculate_text_similarity, calculate_content_similarity,
     _parse_interest_tags, calculate_user_tag_similarity, calculate_post_overlap, calculate_follow_overlap,
-    _parse_tags_from_string, _extract_keywords_from_text, calculate_profile_relevance_score,
+    _parse_tags_from_string, calculate_profile_relevance_score, profile_keywords,
 )
 
 
-def get_trending_posts(
-    db: Session,
-    current_user_id: str | None,
-    page: int = 1,
-    page_size: int = 10,
-    hours: int = 24,
-    tag_filter: str | None = None,
-    user_personalize: bool = True
-) -> tuple[list, Pagination]:
-    """
-    Lấy danh sách bài viết trending.
-
-    Args:
-        db: Database session
-        current_user_id: ID user hiện tại (nếu có)
-        page: Số trang
-        page_size: Số bài mỗi trang
-        hours: Lấy bài viết trong bao nhiêu giờ qua (mặc định 24)
-        tag_filter: Lọc theo tag cụ thể (nếu có)
-        user_personalize: Personalize theo interest_tags của user
-
-    Returns:
-        (danh sách bài viết, pagination info)
-    """
-    page = max(1, page)
-    page_size = min(max(1, page_size), 50)
-
-    # Tính thời gian bắt đầu
-    time_threshold = datetime.utcnow() - timedelta(hours=hours)
-
-    # Tạo query lấy stats của bài viết
-    likes_count = func.count(func.distinct(PostLike.user_id)).label("likes_count")
-    comments_count = func.count(func.distinct(Comment.id)).label("comments_count")
-    views_count = func.count(func.distinct(PostView.id)).label("views_count")
-    shares_count = func.count(func.distinct(PostShare.id)).label("shares_count")
-
-    query = (
-        select(Post)
-        .outerjoin(PostLike, PostLike.post_id == Post.id)
-        .outerjoin(Comment, Comment.post_id == Post.id)
-        .outerjoin(PostView, PostView.post_id == Post.id)
-        .outerjoin(PostShare, PostShare.post_id == Post.id)
-        .where(
-            and_(
-                Post.status == "active",
-                Post.created_at >= time_threshold
-            )
-        )
-        .group_by(Post.id)
+def visible_post():
+    return (Post.status == "active") & (
+        Post.original_post_id.is_(None) | Post.original_post.has(Post.status == "active")
     )
 
-    # Nếu có tag_filter, join với tag
-    if tag_filter:
-        query = query.join(PostTag, PostTag.post_id == Post.id).join(
-            Tag, Tag.id == PostTag.tag_id
-        ).where(Tag.name.ilike(f"%{tag_filter}%"))
 
-    # Lấy tổng số bài viết
-    total = db.execute(select(func.count()).select_from(query.subquery())).scalar_one()
-
-    # Offset và limit
-    offset = (page - 1) * page_size
-
-    # Lấy bài viết
-    posts = db.execute(
-        query.order_by(Post.created_at.desc()).offset(offset).limit(page_size)
-    ).scalars().all()
-
-    # Load relationships
-    for post in posts:
-        db.refresh(post, ["author", "tags", "likes", "comments", "views", "shares"])
-
-    if not posts:
-        return [], Pagination(page=page, page_size=page_size, total=total)
-
-    post_ids = [p.id for p in posts]
-
-    # Lấy stats cho mỗi bài viết
-    likes_map = dict(
-        db.query(PostLike.post_id, func.count())
-        .filter(PostLike.post_id.in_(post_ids))
-        .group_by(PostLike.post_id)
-        .all()
-    )
-    comments_map = dict(
-        db.query(Comment.post_id, func.count())
-        .filter(Comment.post_id.in_(post_ids))
-        .group_by(Comment.post_id)
-        .all()
-    )
-    views_map = dict(
-        db.query(PostView.post_id, func.count())
-        .filter(PostView.post_id.in_(post_ids))
-        .group_by(PostView.post_id)
-        .all()
-    )
-    shares_map = dict(
-        db.query(PostShare.post_id, func.count())
-        .filter(PostShare.post_id.in_(post_ids))
-        .group_by(PostShare.post_id)
-        .all()
-    )
-
-    # Lấy liked/bookmarked set của user
-    liked_set = set()
-    bookmarked_set = set()
-    if current_user_id:
-        liked_set = {
-            post_id
-            for (post_id,) in db.query(PostLike.post_id)
-            .filter(PostLike.user_id == current_user_id, PostLike.post_id.in_(post_ids))
-            .all()
-        }
-        bookmarked_set = {
-            post_id
-            for (post_id,) in db.query(Bookmark.post_id)
-            .filter(Bookmark.user_id == current_user_id, Bookmark.post_id.in_(post_ids))
-            .all()
-        }
-
-    # Tính trending score cho mỗi bài viết
-    posts_with_scores = []
-    for post in posts:
-        likes = int(likes_map.get(post.id, 0))
-        comments = int(comments_map.get(post.id, 0))
-        views = int(views_map.get(post.id, 0))
-        shares = int(shares_map.get(post.id, 0))
-
-        score = calculate_trending_score(likes, comments, views, shares, post.created_at)
-        reason = get_trending_reason(likes, comments, views, shares)
-
-        posts_with_scores.append({
-            "post": post,
-            "likes": likes,
-            "comments": comments,
-            "views": views,
-            "shares": shares,
-            "score": score,
-            "reason": reason,
-            "is_liked": post.id in liked_set,
-            "is_bookmarked": post.id in bookmarked_set
-        })
-
-    # Sắp xếp theo score giảm dần
-    posts_with_scores.sort(key=lambda x: x["score"], reverse=True)
-
-    return posts_with_scores, Pagination(page=page, page_size=page_size, total=total)
-
+def trending_ids(now: datetime, hours: int, tag: str | None) -> Select:
+    query = select(Post.id).where(visible_post(), Post.created_at >= now - timedelta(hours=hours))
+    if tag:
+        query = query.where(Post.tags.any(PostTag.tag.has(Tag.name.ilike(f"%{tag}%"))))
+    return query
 
 
 def get_trending_tags(
@@ -187,46 +48,36 @@ def get_trending_tags(
     """
     time_threshold = datetime.utcnow() - timedelta(hours=hours)
 
-    # Query lấy tag và số bài viết
-    trending_tags = (
-        db.query(
-            Tag.name,
-            func.count(func.distinct(Post.id)).label("post_count"),
-            func.sum(
-                func.count(func.distinct(PostLike.user_id)) * 4 +
-                func.count(func.distinct(Comment.id)) * 3 +
-                func.count(func.distinct(PostView.id))
-            ).label("trend_score")
+    # Aggregate each post first: SQL Server forbids SUM(COUNT(...)).
+    post_scores = (
+        select(
+            Post.id.label("post_id"),
+            (func.count(func.distinct(PostLike.user_id)) * 4
+             + func.count(func.distinct(Comment.id)) * 3
+             + func.count(func.distinct(PostView.id))).label("trend_score"),
         )
-        .join(PostTag, PostTag.tag_id == Tag.id)
-        .join(Post, Post.id == PostTag.post_id)
         .outerjoin(PostLike, PostLike.post_id == Post.id)
         .outerjoin(Comment, Comment.post_id == Post.id)
         .outerjoin(PostView, PostView.post_id == Post.id)
-        .where(
-            and_(
-                Post.status == "active",
-                Post.created_at >= time_threshold
-            )
-        )
+        .where(visible_post(), Post.created_at >= time_threshold)
+        .group_by(Post.id)
+        .subquery()
+    )
+    score = func.sum(post_scores.c.trend_score)
+    trending_tags = (
+        db.query(Tag.name, func.count(post_scores.c.post_id), score)
+        .join(PostTag, PostTag.tag_id == Tag.id)
+        .join(post_scores, post_scores.c.post_id == PostTag.post_id)
         .group_by(Tag.id, Tag.name)
-        .order_by(func.sum(
-            func.count(func.distinct(PostLike.user_id)) * 4 +
-            func.count(func.distinct(Comment.id)) * 3 +
-            func.count(func.distinct(PostView.id))
-        ).desc())
+        .order_by(score.desc(), Tag.id.desc())
         .limit(limit)
         .all()
     )
-
     return [
-        {
-            "tag_name": tag_name,
-            "post_count": post_count or 0,
-            "trend_score": float(trend_score or 0)
-        }
-        for tag_name, post_count, trend_score in trending_tags
+        {"tag_name": name, "post_count": count, "trend_score": float(trend_score or 0)}
+        for name, count, trend_score in trending_tags
     ]
+
 
 
 
@@ -257,7 +108,7 @@ def get_similar_posts(
     reference_post = (
         db.query(Post)
         .options(joinedload(Post.tags).joinedload(PostTag.tag))
-        .filter(Post.id == post_id, Post.status == "active")
+        .filter(Post.id == post_id, visible_post())
         .first()
     )
 
@@ -268,7 +119,7 @@ def get_similar_posts(
     similar_posts = (
         db.query(Post)
         .options(joinedload(Post.author), joinedload(Post.tags).joinedload(PostTag.tag))
-        .filter(Post.status == "active", Post.id != post_id)
+        .filter(visible_post(), Post.id != post_id)
         .all()
     )
 
@@ -285,7 +136,7 @@ def get_similar_posts(
             })
 
     # Sắp xếp theo similarity giảm dần
-    posts_with_similarity.sort(key=lambda x: x["similarity"], reverse=True)
+    posts_with_similarity.sort(key=lambda x: (x["similarity"], x["post"].id), reverse=True)
 
     # Lấy stats cho các bài
     post_ids = [p["post"].id for p in posts_with_similarity[:limit]]
@@ -482,6 +333,7 @@ def find_similar_users(
     all_users = (
         db.query(User.id)
         .filter(User.id != user_id, User.status == "active")
+        .order_by(User.id)
         .limit(500)
         .all()
     )
@@ -495,7 +347,7 @@ def find_similar_users(
             user_similarities.append((other_user_id, similarity))
 
     # Sắp xếp theo similarity giảm dần
-    user_similarities.sort(key=lambda x: x[1], reverse=True)
+    user_similarities.sort(key=lambda x: (x[1], x[0]), reverse=True)
 
     return user_similarities[:limit]
 
@@ -554,7 +406,7 @@ def get_collaborative_recommendations(
             PostLike.post_id,
             func.count(func.distinct(PostLike.user_id)).label("like_count"),
             func.sum(
-                func.case(
+                case(
                     (PostLike.user_id.in_(similar_user_ids), 1),
                     else_=0
                 )
@@ -562,7 +414,7 @@ def get_collaborative_recommendations(
         )
         .filter(PostLike.post_id.in_(
             db.query(Post.id).filter(
-                Post.status == "active",
+                visible_post(),
                 Post.created_at >= time_threshold
             )
         ))
@@ -609,7 +461,7 @@ def get_collaborative_recommendations(
         post_scores.append((post_id, score, similar_count))
 
     # Sắp xếp theo score giảm dần
-    post_scores.sort(key=lambda x: x[1], reverse=True)
+    post_scores.sort(key=lambda x: (x[1], x[0]), reverse=True)
 
     # Lấy total
     total = len(post_scores)
@@ -622,16 +474,14 @@ def get_collaborative_recommendations(
         return [], Pagination(page=page, page_size=page_size, total=total)
 
     # Lấy bài viết và stats
-    from sqlalchemy import case
-
     likes_count = func.count(func.distinct(PostLike.user_id)).label("likes_count")
     comments_count = func.count(func.distinct(Comment.id)).label("comments_count")
     views_count = func.count(func.distinct(PostView.id)).label("views_count")
     bookmarked = func.max(case((Bookmark.user_id == user_id, 1), else_=0)).label("is_bookmarked")
 
-    posts_query = (
+    stats_query = (
         select(
-            Post,
+            Post.id.label('post_id'),
             likes_count,
             comments_count,
             views_count,
@@ -641,10 +491,14 @@ def get_collaborative_recommendations(
         .outerjoin(Comment, Comment.post_id == Post.id)
         .outerjoin(PostView, PostView.post_id == Post.id)
         .outerjoin(Bookmark, Bookmark.post_id == Post.id)
-        .where(Post.id.in_(page_post_ids), Post.status == "active")
+        .where(Post.id.in_(page_post_ids), visible_post())
         .group_by(Post.id)
+        .subquery()
     )
-
+    posts_query = select(
+        Post, stats_query.c.likes_count, stats_query.c.comments_count,
+        stats_query.c.views_count, stats_query.c.is_bookmarked,
+    ).join(stats_query, stats_query.c.post_id == Post.id)
     posts = db.execute(posts_query).all()
 
     # Load relationships
@@ -681,6 +535,7 @@ def get_collaborative_recommendations(
             "reason": "Được yêu thích bởi những người có sở thích giống bạn"
         })
 
+    result.sort(key=lambda item: (item["cf_score"], item["post"].id), reverse=True)
     return result, Pagination(page=page, page_size=page_size, total=total)
 
 
@@ -746,17 +601,7 @@ def analyze_user_profile(db: Session, user_id: str) -> dict:
     # 1. Interest tags
     interest_tags = _parse_tags_from_string(user.interest_tags)
 
-    # 2. Keywords từ Major
-    major_keywords = _extract_keywords_from_text(user.major) if user.major else []
-
-    # 3. Keywords từ Career goal
-    career_keywords = _extract_keywords_from_text(user.career_goal, max_words=5)
-
-    # 4. Keywords từ Bio
-    bio_keywords = _extract_keywords_from_text(user.bio, max_words=3)
-
-    # Merge keywords
-    all_keywords = list(set(major_keywords + career_keywords + bio_keywords))
+    all_keywords = profile_keywords(user.major, user.career_goal, user.bio)
 
     # 5. Tags từ bài viết user đã like
     liked_tags = {
@@ -830,7 +675,7 @@ def get_profile_based_recommendations(
         db.query(Post)
         .options(joinedload(Post.author), joinedload(Post.tags).joinedload(PostTag.tag))
         .filter(
-            Post.status == "active",
+            visible_post(),
             Post.created_at >= time_threshold
         )
         .all()
@@ -865,7 +710,7 @@ def get_profile_based_recommendations(
             })
 
     # Sắp xếp theo score giảm dần
-    posts_with_scores.sort(key=lambda x: x["score"], reverse=True)
+    posts_with_scores.sort(key=lambda x: (x["score"], x["post"].id), reverse=True)
 
     # Pagination
     total = len(posts_with_scores)
@@ -877,8 +722,6 @@ def get_profile_based_recommendations(
 
     # Lấy stats
     page_post_ids = [item["post"].id for item in page_data]
-
-    from sqlalchemy import case
 
     likes_count = func.count(func.distinct(PostLike.user_id)).label("likes_count")
     comments_count = func.count(func.distinct(Comment.id)).label("comments_count")
@@ -984,7 +827,7 @@ def get_user_profile_summary(db: Session, user_id: str) -> dict:
     # Đếm số bài viết có thể recommend
     recommendations_count = (
         db.query(Post)
-        .filter(Post.status == "active")
+        .filter(visible_post())
         .filter(Post.id.notin_(
             db.query(PostLike.post_id)
             .filter(PostLike.user_id == user_id)
@@ -1010,13 +853,90 @@ def get_user_profile_summary(db: Session, user_id: str) -> dict:
 
 
 
-def get_feed_rows(db, current_user_id, search, tag, mode, sort, page, page_size):
-    if mode == "trending" or sort == "trending":
-        rows, pagination = paginate_trending_posts_fast(db, current_user_id, search, tag, page, page_size)
-        return rows, pagination, True
-    if sort == "latest" and mode != "trending":
-        rows, pagination = paginate_latest_posts_fast(db, current_user_id, search, tag, mode, page, page_size)
-        return rows, pagination, True
-    query = build_post_query(current_user_id, search, tag, mode, sort)
-    rows, pagination = paginate_query(db, query, page, page_size)
-    return rows, pagination, False
+def hybrid_history(db: Session, user: User, ids: list[int]) -> tuple[list[Post], dict[int, int]]:
+    """Use only active history and aggregate peer votes without per-user queries."""
+    history = db.scalars(
+        select(Post).join(PostLike, Post.id == PostLike.post_id)
+        .options(joinedload(Post.tags).joinedload(PostTag.tag))
+        .where(PostLike.user_id == user.id, visible_post())
+        .order_by(PostLike.created_at.desc(), PostLike.post_id.desc()).limit(HISTORY_LIMIT)
+    ).unique().all()
+    votes = {}
+    if history:
+        recent_ids = [post.id for post in history]
+        overlap = func.count().label("overlap")
+        peers = (
+            select(PostLike.user_id, overlap).join(User, User.id == PostLike.user_id)
+            .where(PostLike.post_id.in_(recent_ids), PostLike.user_id != user.id, User.status == "active")
+            .group_by(PostLike.user_id).order_by(overlap.desc(), PostLike.user_id).limit(PEER_LIMIT)
+            .subquery()
+        )
+        votes = dict(db.execute(
+            select(PostLike.post_id, func.sum(peers.c.overlap))
+            .join(peers, peers.c.user_id == PostLike.user_id)
+            .where(PostLike.post_id.in_(ids)).group_by(PostLike.post_id)
+        ).all())
+    return history, votes
+
+
+def feed_ids(viewer: str, search: str, tag: str, mode: str) -> Select:
+    query = select(Post.id).where(visible_post())
+    if search:
+        term = f"%{search}%"
+        query = query.where(Post.title.ilike(term) | Post.content.ilike(term))
+    if tag:
+        query = query.join(PostTag, PostTag.post_id == Post.id).join(Tag).where(Tag.slug == slugify(tag))
+    if mode == "following":
+        query = query.where(Post.user_id.in_(select(Follow.following_id).where(Follow.follower_id == viewer)))
+    return query
+
+
+def _count(model, *filters):
+    return (select(func.count()).select_from(model)
+            .where(model.post_id == Post.id, *filters).correlate(Post).scalar_subquery())
+
+
+def ordered_ids(db: Session, query: Select, sort: str, limit: int | None) -> list[int]:
+    if sort == "most-liked":
+        query = query.order_by(_count(PostLike).desc())
+    elif sort == "most-commented":
+        query = query.order_by(_count(Comment, Comment.status == "active").desc())
+    return list(db.scalars(query.order_by(Post.created_at.desc(), Post.id.desc()).limit(limit)))
+
+
+def ranking_inputs(db: Session, ids: list[int] | Select) -> dict[int, tuple[datetime, Engagement]]:
+    rows = db.execute(select(
+        Post.id, Post.created_at, _count(PostLike), _count(Comment, Comment.status == "active"),
+        _count(PostView), _count(PostShare),
+    ).where(Post.id.in_(ids)))
+    return {pid: (created, Engagement(*values)) for pid, created, *values in rows}
+
+
+def engagement(db: Session, ids: list[int]) -> dict[int, Engagement]:
+    return {pid: counts for pid, (_, counts) in ranking_inputs(db, ids).items()}
+
+
+def followed_authors(db: Session, viewer: str) -> set[str]:
+    return set(db.scalars(select(Follow.following_id).where(Follow.follower_id == viewer)))
+
+
+def load_posts(db: Session, query: Select, ids: list[int], *, hydrate: bool) -> list[Post]:
+    if not ids:
+        return []
+    stmt = (select(Post).where(Post.id.in_(query.where(Post.id.in_(ids))))
+            .options(joinedload(Post.tags).joinedload(PostTag.tag))
+            .execution_options(populate_existing=True))
+    if hydrate:
+        stmt = stmt.options(joinedload(Post.author))
+    posts = {p.id: p for p in db.scalars(stmt).unique()}
+    return [posts[pid] for pid in ids if pid in posts]
+
+
+def interaction_ids(db: Session, viewer: str, ids: list[int]) -> tuple[set[int], set[int]]:
+    def selected(model) -> set[int]:
+        return set(db.scalars(select(model.post_id).where(model.user_id == viewer, model.post_id.in_(ids))))
+    return selected(PostLike), selected(Bookmark)
+
+
+def database_time(db: Session) -> datetime:
+    return db.scalar(select(func.now()))

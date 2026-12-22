@@ -59,9 +59,9 @@ python -m scripts.setup_local_db --wait 90
 python -m alembic check
 ```
 
-Schema creation is entirely versioned. Legacy `scripts.init_db` and
-`scripts.upgrade_db` delegate to Alembic. Destructive `--reset`, ORM `create_all`,
-and the old raw SQL upgrade runner have been removed from those commands.
+Schema creation is entirely versioned. Use `python -m scripts.migrate upgrade`
+to apply Alembic revisions. The legacy initialization and upgrade commands,
+destructive `--reset`, ORM `create_all`, and raw SQL upgrade runner are removed.
 Historical SQL files are references and must not be executed on a versioned DB.
 An empty target must use the baseline's `SQL_Latin1_General_CP1_CI_AS` database
 collation. The local setup helper uses that collation when creating a database;
@@ -103,6 +103,79 @@ restrictive or raw-SQL operations in the expand phase. Handwritten migrations st
 need review; additive DDL is not a promise of lock-free/zero-downtime execution.
 
 ## CI and release workflow
+
+### Azure SQL access from GitHub Actions
+
+The manual `Database migrations` workflow allows the current runner's public IPv4
+address for that job only. It signs in to Azure with OIDC, creates a single-IP
+firewall rule named `gha-migration-<run_id>-<run_attempt>`, waits for connectivity,
+and runs the requested migration once. Only firewall error `40615` is retried;
+configuration, authentication and migration failures stop the job. An `always()`
+cleanup step removes the temporary rule, including after a failed creation attempt.
+If a runner is forcibly terminated or Azure cleanup fails, remove that exact rule
+manually from the SQL server's Networking page. Rerunning a job can change its IP;
+the next attempt creates its own rule rather than reusing an old IP.
+
+Configure OIDC once for each GitHub environment that will run migrations:
+
+1. In Azure Portal, open **Microsoft Entra ID > App registrations > New registration**.
+   Create a single-tenant app such as `uitconnect-github-migrations`; no redirect URI
+   or client secret is needed. Record its Application (client) ID and Directory
+   (tenant) ID. Obtain the Subscription ID from the SQL server's Overview page.
+2. In the app's **Certificates & secrets > Federated credentials > Add credential**,
+   select **GitHub Actions deploying Azure resources**. Use organization `zaabinh`,
+   repository `SE347-UITConnect`, entity type **Environment**, and environment
+   `production`. If the form asks for numeric IDs, Organization/owner ID is
+   `181373835` and Repository ID is `1456986067` (GitHub IDs, not Azure IDs).
+   Match the repository's current OIDC subject format: the immutable form is
+   `repo:zaabinh@181373835/SE347-UITConnect@1456986067:environment:production`;
+   repositories still using the legacy format emit
+   `repo:zaabinh/SE347-UITConnect:environment:production`. Confirm the current
+   format in the repository's OIDC settings rather than assuming the legacy form.
+   Use issuer `https://token.actions.githubusercontent.com` and audience
+   `api://AzureADTokenExchange`. Add a separate credential for `staging` if needed.
+3. On the target SQL **server** (not the database), open **Access control (IAM)**
+   and assign the app **SQL Security Manager** at that server's scope. This built-in
+   role includes firewall management; it does not grant SQL data access. A custom
+   role limited to server read and firewall rule read/write/delete can narrow access
+   further. Keep the separate migration SQL login's required DDL permissions.
+4. In GitHub **Settings > Environments > production**, configure the following.
+   Restrict deployment branches to the reviewed integration/release branches;
+   an environment OIDC subject identifies the environment, not a specific branch.
+
+| Location | Name | Value |
+| --- | --- | --- |
+| Environment secret | `AZURE_CLIENT_ID` | App registration's Application (client) ID |
+| Environment secret | `AZURE_TENANT_ID` | Directory (tenant) ID |
+| Environment secret | `AZURE_SUBSCRIPTION_ID` | SQL server's Subscription ID |
+| Environment variable | `AZURE_RESOURCE_GROUP` | Resource group containing the SQL server |
+| Environment variable | `AZURE_SQL_SERVER` | Logical server name, e.g. `uitconnect`, without `.database.windows.net` |
+| Environment secret | `DATABASE_URL` | SQLAlchemy URL for the target database using a migration login |
+| Environment secret | `JWT_SECRET_KEY` | Non-placeholder secret of at least 32 characters |
+| Environment secret | `FRONTEND_URL` | Frontend URL for this environment |
+| Environment secret | `CORS_ALLOWED_ORIGINS` | Comma-separated frontend origins, without paths |
+
+The database URL must target the same SQL server named in `AZURE_SQL_SERVER`.
+For production this is the database used by the Render backend. SQL passwords
+with reserved URL characters must be URL-encoded. The job reads these environment
+secrets/variables, not Render configuration or local `.env.production` files.
+Keep Public network access set to Selected networks for this public-endpoint flow;
+no permanent GitHub runner IP range or broad Allow Azure services exception is
+required. The workflow uses `https://api.ipify.org` only to discover the runner's
+public IPv4 address; it sends no credentials to that endpoint.
+
+After the reviewed workflow change is pushed, run it on the intended branch with
+the target environment and an explicit reviewed revision (for the media expansion,
+`20261122_03`), leaving `allow_contract=false`. Keep the job log and confirm the
+applied revision before deploying dependent application code.
+Use **Run workflow** after publishing workflow changes: **Re-run jobs** retains the
+original run's commit and will not pick up a newer workflow file.
+
+References: [Azure OIDC login](https://learn.microsoft.com/en-us/azure/developer/github/connect-from-azure-openid-connect),
+[GitHub environment subjects](https://docs.github.com/en/actions/reference/security/oidc#filtering-for-a-specific-environment),
+[SQL Security Manager permissions](https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/databases#sql-security-manager).
+
+### Verification
 
 ```powershell
 python -m pytest -q

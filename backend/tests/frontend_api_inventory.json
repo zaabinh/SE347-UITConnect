@@ -1,0 +1,1418 @@
+{
+  "schema_version": 1,
+  "source_revision": "85ca80210a02919705498c585f641d951d159364",
+  "operations": [
+    {
+      "operation_id": "system_root",
+      "method": "GET",
+      "path": "/",
+      "status": "No Consumer",
+      "clients": [],
+      "consumers": [],
+      "notes": "Hạ tầng root; không có web frontend consumer.",
+      "maintainer": "Bình (zaabinh)",
+      "maintainer_evidence": [
+        "user-assignment: Infrastructure / API Governance",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/1",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/2"
+      ]
+    },
+    {
+      "operation_id": "admin_get_analytics",
+      "method": "GET",
+      "path": "/api/v1/admin/analytics/overview",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/admin/api.ts",
+          "symbol": "getAdminOverview"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/admin/screens/DashboardPage.tsx",
+          "symbol": "getAdminOverview"
+        }
+      ],
+      "notes": "Dashboard chỉ hiển thị số liệu quản trị do API trả về.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "admin_moderate_post",
+      "method": "PUT",
+      "path": "/api/v1/admin/posts/{post_id}/moderation",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/admin/api.ts",
+          "symbol": "approvePost"
+        },
+        {
+          "file": "frontend/features/admin/api.ts",
+          "symbol": "rejectPost"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/admin/screens/DashboardPage.tsx",
+          "symbol": "approvePost"
+        },
+        {
+          "file": "frontend/features/admin/screens/DashboardPage.tsx",
+          "symbol": "rejectPost"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "admin_list_pending_posts",
+      "method": "GET",
+      "path": "/api/v1/admin/posts/pending",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/admin/api.ts",
+          "symbol": "getPendingPosts"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/admin/screens/DashboardPage.tsx",
+          "symbol": "getPendingPosts"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "admin_list_reports",
+      "method": "GET",
+      "path": "/api/v1/admin/reports",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/admin/api.ts",
+          "symbol": "getAdminReports"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/admin/screens/DashboardPage.tsx",
+          "symbol": "getAdminReports"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "admin_moderate_report",
+      "method": "PUT",
+      "path": "/api/v1/admin/reports/{report_id}/moderation",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/admin/api.ts",
+          "symbol": "moderateReport"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/admin/screens/DashboardPage.tsx",
+          "symbol": "moderateReport"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "admin_list_tags",
+      "method": "GET",
+      "path": "/api/v1/admin/tags",
+      "status": "No Consumer",
+      "clients": [],
+      "consumers": [],
+      "notes": "Không tìm thấy luồng web gọi operation này.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "admin_create_tag",
+      "method": "POST",
+      "path": "/api/v1/admin/tags",
+      "status": "No Consumer",
+      "clients": [],
+      "consumers": [],
+      "notes": "Không tìm thấy luồng web gọi operation này.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "admin_delete_tag",
+      "method": "DELETE",
+      "path": "/api/v1/admin/tags/{tag_id}",
+      "status": "No Consumer",
+      "clients": [],
+      "consumers": [],
+      "notes": "Không tìm thấy luồng web gọi operation này.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "admin_update_tag",
+      "method": "PATCH",
+      "path": "/api/v1/admin/tags/{tag_id}",
+      "status": "No Consumer",
+      "clients": [],
+      "consumers": [],
+      "notes": "Không tìm thấy luồng web gọi operation này.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "admin_list_users",
+      "method": "GET",
+      "path": "/api/v1/admin/users",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/admin/api.ts",
+          "symbol": "getAdminUsers"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/admin/screens/DashboardPage.tsx",
+          "symbol": "getAdminUsers"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "admin_unban_user",
+      "method": "DELETE",
+      "path": "/api/v1/admin/users/{user_id}/ban",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/admin/api.ts",
+          "symbol": "unbanUser"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/admin/screens/DashboardPage.tsx",
+          "symbol": "unbanUser"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "admin_ban_user",
+      "method": "PUT",
+      "path": "/api/v1/admin/users/{user_id}/ban",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/admin/api.ts",
+          "symbol": "banUser"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/admin/screens/DashboardPage.tsx",
+          "symbol": "banUser"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "auth_forgot_password",
+      "method": "POST",
+      "path": "/api/v1/auth/forgot-password",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/auth/api.ts",
+          "symbol": "requestPasswordReset"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/auth/screens/ForgotPasswordPage.tsx",
+          "symbol": "requestPasswordReset"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication APIs",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
+    },
+    {
+      "operation_id": "auth_google_callback",
+      "method": "GET",
+      "path": "/api/v1/auth/google/callback",
+      "status": "Planned",
+      "clients": [],
+      "consumers": [],
+      "notes": "Deferred — Future Phase. Backend callback cũ còn đăng ký, provider là caller nếu bật lại OAuth. features/auth/screens/AuthCallbackPage.tsx chỉ nhận redirect/token, không gọi callback backend. Không là blocker release.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication APIs",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
+    },
+    {
+      "operation_id": "auth_google_login",
+      "method": "GET",
+      "path": "/api/v1/auth/google/login",
+      "status": "Planned",
+      "clients": [
+        {
+          "file": "frontend/features/auth/RegisterForm.tsx",
+          "symbol": "googleLoginUrl"
+        }
+      ],
+      "consumers": [],
+      "notes": "Deferred — Future Phase. URL tồn tại nhưng nút Google bị JSX comment; không có luồng web đang bật.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication APIs",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
+    },
+    {
+      "operation_id": "auth_login",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/auth/api.ts",
+          "symbol": "login"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/auth/LoginForm.tsx",
+          "symbol": "login"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication APIs",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
+    },
+    {
+      "operation_id": "auth_logout",
+      "method": "POST",
+      "path": "/api/v1/auth/logout",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/auth/api.ts",
+          "symbol": "logout"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/navigation/Sidebar.tsx",
+          "symbol": "logout"
+        },
+        {
+          "file": "frontend/features/navigation/Topbar.tsx",
+          "symbol": "logout"
+        }
+      ],
+      "notes": "POST khi có refresh token lưu; sau đó xóa session cục bộ.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication APIs",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
+    },
+    {
+      "operation_id": "auth_me",
+      "method": "GET",
+      "path": "/api/v1/auth/me",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/auth/api.ts",
+          "symbol": "fetchCurrentUser"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/auth/useAuthGuard.ts",
+          "symbol": "fetchCurrentUser"
+        },
+        {
+          "file": "frontend/features/auth/LoginForm.tsx",
+          "symbol": "fetchCurrentUser"
+        },
+        {
+          "file": "frontend/features/users/screens/CompleteProfilePage.tsx",
+          "symbol": "fetchCurrentUser"
+        },
+        {
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "symbol": "fetchCurrentUser"
+        },
+        {
+          "file": "frontend/features/posts/screens/EditPostPage.tsx",
+          "symbol": "fetchCurrentUser"
+        },
+        {
+          "file": "frontend/features/users/api.ts",
+          "symbol": "fetchCurrentUser"
+        }
+      ],
+      "notes": "Session restore qua useAuthGuard; updateMyProfile gọi auth/me sau PATCH. DTO khác users/me.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication APIs",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
+    },
+    {
+      "operation_id": "auth_refresh",
+      "method": "POST",
+      "path": "/api/v1/auth/refresh",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/shared/api/axios.ts",
+          "symbol": "refreshAccessToken"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/shared/api/axios.ts",
+          "symbol": "refreshAccessToken"
+        }
+      ],
+      "notes": "Interceptor gọi khi gặp 401, retry một lần và chia sẻ refreshPromise; pages là nơi có request chịu interceptor, không trực tiếp refresh.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication APIs",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
+    },
+    {
+      "operation_id": "auth_register",
+      "method": "POST",
+      "path": "/api/v1/auth/register",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/auth/api.ts",
+          "symbol": "register"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/auth/RegisterForm.tsx",
+          "symbol": "register"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication APIs",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
+    },
+    {
+      "operation_id": "auth_resend_verification",
+      "method": "POST",
+      "path": "/api/v1/auth/resend-verification",
+      "status": "Planned",
+      "clients": [],
+      "consumers": [],
+      "notes": "Backend chỉ trả thông báo tạm tắt. Trang verify-email giải thích trạng thái và dẫn về đăng nhập, không gửi yêu cầu.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication APIs",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
+    },
+    {
+      "operation_id": "auth_reset_password",
+      "method": "POST",
+      "path": "/api/v1/auth/reset-password",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/auth/api.ts",
+          "symbol": "resetPassword"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/auth/screens/ResetPasswordPage.tsx",
+          "symbol": "resetPassword"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication APIs",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
+    },
+    {
+      "operation_id": "auth_verify_email",
+      "method": "POST",
+      "path": "/api/v1/auth/verify-email",
+      "status": "Planned",
+      "clients": [],
+      "consumers": [],
+      "notes": "Backend chỉ trả thông báo tạm tắt. Trang verify-email giải thích trạng thái và dẫn về đăng nhập, không gửi yêu cầu.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication APIs",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
+    },
+    {
+      "operation_id": "feed_list",
+      "method": "GET",
+      "path": "/api/v1/feed",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/feed/api.ts",
+          "symbol": "getFeed"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/feed/components/PostList.tsx",
+          "symbol": "getFeed"
+        }
+      ],
+      "notes": "Feed dùng search/tag/mode/sort. Không thay thế kết quả similar bằng bài từ feed.",
+      "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
+      "maintainer_evidence": [
+        "user-assignment: Feed, Search & Recommendation"
+      ]
+    },
+    {
+      "operation_id": "media_upload_image",
+      "method": "POST",
+      "path": "/api/v1/media/images",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/media/api.ts",
+          "symbol": "uploadImage"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/posts/components/PostEditor.tsx",
+          "symbol": "uploadImage"
+        },
+        {
+          "file": "frontend/features/media/AvatarPicker.tsx",
+          "symbol": "uploadImage"
+        },
+        {
+          "file": "frontend/features/users/screens/CompleteProfilePage.tsx",
+          "symbol": "uploadImage"
+        },
+        {
+          "file": "frontend/features/users/screens/EditProfilePage.tsx",
+          "symbol": "uploadImage"
+        }
+      ],
+      "notes": "Upload JPEG/PNG filesystem; R2 planned. AvatarPicker có call nhưng chưa có page dùng component này, không tính là active flow; các consumer khác có page đang dùng.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: File upload / object storage",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/5"
+      ]
+    },
+    {
+      "operation_id": "notifications_list",
+      "method": "GET",
+      "path": "/api/v1/notifications",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/notifications/api.ts",
+          "symbol": "getMyNotifications"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/notifications/NotificationMenu.tsx",
+          "symbol": "getMyNotifications"
+        }
+      ],
+      "notes": "Topbar polling/list, đọc và xóa notification đã đọc; không có websocket consumer.",
+      "maintainer": "Đăng (hmhdang)",
+      "maintainer_evidence": [
+        "user-assignment: Notifications & Event Flows",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/8"
+      ]
+    },
+    {
+      "operation_id": "notifications_delete",
+      "method": "DELETE",
+      "path": "/api/v1/notifications/{notification_id}",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/notifications/api.ts",
+          "symbol": "deleteReadNotification"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/notifications/NotificationMenu.tsx",
+          "symbol": "deleteReadNotification"
+        }
+      ],
+      "notes": "Topbar polling/list, đọc và xóa notification đã đọc; không có websocket consumer.",
+      "maintainer": "Đăng (hmhdang)",
+      "maintainer_evidence": [
+        "user-assignment: Notifications & Event Flows",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/8"
+      ]
+    },
+    {
+      "operation_id": "notifications_mark_read",
+      "method": "PUT",
+      "path": "/api/v1/notifications/{notification_id}/read",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/notifications/api.ts",
+          "symbol": "markNotificationRead"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/notifications/NotificationMenu.tsx",
+          "symbol": "markNotificationRead"
+        }
+      ],
+      "notes": "Topbar polling/list, đọc và xóa notification đã đọc; không có websocket consumer.",
+      "maintainer": "Đăng (hmhdang)",
+      "maintainer_evidence": [
+        "user-assignment: Notifications & Event Flows",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/8"
+      ]
+    },
+    {
+      "operation_id": "posts_create",
+      "method": "POST",
+      "path": "/api/v1/posts",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/posts/api.ts",
+          "symbol": "createPost"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/feed/components/PostList.tsx",
+          "symbol": "createPost"
+        },
+        {
+          "file": "frontend/features/posts/screens/CreatePostPage.tsx",
+          "symbol": "createPost"
+        }
+      ],
+      "notes": "Tạo nhanh Feed và editor /create; /post/create re-export cùng page.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "posts_delete",
+      "method": "DELETE",
+      "path": "/api/v1/posts/{post_id}",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/posts/api.ts",
+          "symbol": "deletePost"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/posts/screens/EditPostPage.tsx",
+          "symbol": "deletePost"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "posts_get_by_id",
+      "method": "GET",
+      "path": "/api/v1/posts/{post_id}",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/posts/api.ts",
+          "symbol": "getPost"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "symbol": "getPost"
+        },
+        {
+          "file": "frontend/features/posts/screens/SharePostPage.tsx",
+          "symbol": "getPost"
+        },
+        {
+          "file": "frontend/features/posts/screens/EditPostPage.tsx",
+          "symbol": "getPost"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "posts_update",
+      "method": "PATCH",
+      "path": "/api/v1/posts/{post_id}",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/posts/api.ts",
+          "symbol": "updatePost"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/posts/screens/EditPostPage.tsx",
+          "symbol": "updatePost"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "posts_unbookmark",
+      "method": "DELETE",
+      "path": "/api/v1/posts/{post_id}/bookmarks/me",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/posts/api.ts",
+          "symbol": "unbookmarkPost"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/feed/components/PostList.tsx",
+          "symbol": "unbookmarkPost"
+        },
+        {
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "symbol": "unbookmarkPost"
+        }
+      ],
+      "notes": "Callback truyền PurePostActions; PUT/DELETE chọn theo trạng thái đích, optimistic UI rollback khi request lỗi.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "posts_bookmark",
+      "method": "PUT",
+      "path": "/api/v1/posts/{post_id}/bookmarks/me",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/posts/api.ts",
+          "symbol": "bookmarkPost"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/feed/components/PostList.tsx",
+          "symbol": "bookmarkPost"
+        },
+        {
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "symbol": "bookmarkPost"
+        }
+      ],
+      "notes": "Callback truyền PurePostActions; PUT/DELETE chọn theo trạng thái đích, optimistic UI rollback khi request lỗi.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "comments_list",
+      "method": "GET",
+      "path": "/api/v1/posts/{post_id}/comments",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/posts/api.ts",
+          "symbol": "getComments"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/posts/components/CommentSection.tsx",
+          "symbol": "getComments"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "comments_create",
+      "method": "POST",
+      "path": "/api/v1/posts/{post_id}/comments",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/posts/api.ts",
+          "symbol": "createComment"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/posts/components/CommentSection.tsx",
+          "symbol": "createComment"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "comments_create_report",
+      "method": "POST",
+      "path": "/api/v1/posts/{post_id}/comments/{comment_id}/reports",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/posts/api.ts",
+          "symbol": "reportComment"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/posts/components/CommentItem.tsx",
+          "symbol": "reportComment"
+        }
+      ],
+      "notes": "Không có API like/edit/delete comment; like cục bộ UI không đại diện contract operation.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "posts_unlike",
+      "method": "DELETE",
+      "path": "/api/v1/posts/{post_id}/likes/me",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/posts/api.ts",
+          "symbol": "unlikePost"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/feed/components/PostList.tsx",
+          "symbol": "unlikePost"
+        },
+        {
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "symbol": "unlikePost"
+        }
+      ],
+      "notes": "Callback truyền PurePostActions; PUT/DELETE chọn theo trạng thái đích, optimistic UI rollback khi request lỗi.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "posts_like",
+      "method": "PUT",
+      "path": "/api/v1/posts/{post_id}/likes/me",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/posts/api.ts",
+          "symbol": "likePost"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/feed/components/PostList.tsx",
+          "symbol": "likePost"
+        },
+        {
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "symbol": "likePost"
+        }
+      ],
+      "notes": "Callback truyền PurePostActions; PUT/DELETE chọn theo trạng thái đích, optimistic UI rollback khi request lỗi.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "posts_create_report",
+      "method": "POST",
+      "path": "/api/v1/posts/{post_id}/reports",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/posts/api.ts",
+          "symbol": "reportPost"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/posts/components/PostActions.tsx",
+          "symbol": "reportPost"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "posts_share",
+      "method": "POST",
+      "path": "/api/v1/posts/{post_id}/shares",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/posts/api.ts",
+          "symbol": "sharePostWithEdit"
+        },
+        {
+          "file": "frontend/features/posts/api.ts",
+          "symbol": "sharePost"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/posts/screens/SharePostPage.tsx",
+          "symbol": "sharePostWithEdit"
+        }
+      ],
+      "notes": "PostActions mở trang chia sẻ, submit gọi sharePostWithEdit. Helper sharePost không có caller.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "posts_record_view",
+      "method": "POST",
+      "path": "/api/v1/posts/{post_id}/views",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/posts/api.ts",
+          "symbol": "recordPostView"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "symbol": "recordPostView"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "recommendations_list_collaborative",
+      "method": "GET",
+      "path": "/api/v1/recommendations/collaborative",
+      "status": "No Consumer",
+      "clients": [
+        {
+          "file": "frontend/features/feed/api.ts",
+          "symbol": "getCollaborativeRecommendations"
+        }
+      ],
+      "consumers": [],
+      "notes": "Chỉ có client helper, không tìm thấy caller trong app/components/hooks; No Consumer.",
+      "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
+      "maintainer_evidence": [
+        "user-assignment: Feed, Search & Recommendation"
+      ]
+    },
+    {
+      "operation_id": "recommendations_list_similar",
+      "method": "GET",
+      "path": "/api/v1/recommendations/posts/{post_id}/similar",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/feed/api.ts",
+          "symbol": "getSimilarPosts"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "symbol": "getSimilarPosts"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
+      "maintainer_evidence": [
+        "user-assignment: Feed, Search & Recommendation"
+      ]
+    },
+    {
+      "operation_id": "recommendations_list_profile",
+      "method": "GET",
+      "path": "/api/v1/recommendations/profile",
+      "status": "No Consumer",
+      "clients": [
+        {
+          "file": "frontend/features/feed/api.ts",
+          "symbol": "getProfileBasedRecommendations"
+        }
+      ],
+      "consumers": [],
+      "notes": "Chỉ có client helper, không tìm thấy caller trong app/components/hooks; No Consumer.",
+      "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
+      "maintainer_evidence": [
+        "user-assignment: Feed, Search & Recommendation"
+      ]
+    },
+    {
+      "operation_id": "recommendations_get_profile_analysis",
+      "method": "GET",
+      "path": "/api/v1/recommendations/profile-analysis",
+      "status": "No Consumer",
+      "clients": [
+        {
+          "file": "frontend/features/feed/api.ts",
+          "symbol": "getProfileAnalysis"
+        }
+      ],
+      "consumers": [],
+      "notes": "Chỉ có client helper, không tìm thấy caller trong app/components/hooks; No Consumer.",
+      "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
+      "maintainer_evidence": [
+        "user-assignment: Feed, Search & Recommendation"
+      ]
+    },
+    {
+      "operation_id": "recommendations_get_profile_summary",
+      "method": "GET",
+      "path": "/api/v1/recommendations/profile-summary",
+      "status": "No Consumer",
+      "clients": [
+        {
+          "file": "frontend/features/feed/api.ts",
+          "symbol": "getUserProfileSummary"
+        }
+      ],
+      "consumers": [],
+      "notes": "Chỉ có client helper, không tìm thấy caller trong app/components/hooks; No Consumer.",
+      "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
+      "maintainer_evidence": [
+        "user-assignment: Feed, Search & Recommendation"
+      ]
+    },
+    {
+      "operation_id": "recommendations_list_trending",
+      "method": "GET",
+      "path": "/api/v1/recommendations/trending",
+      "status": "No Consumer",
+      "clients": [],
+      "consumers": [],
+      "notes": "Không tìm thấy luồng web gọi operation này.",
+      "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
+      "maintainer_evidence": [
+        "user-assignment: Feed, Search & Recommendation"
+      ]
+    },
+    {
+      "operation_id": "tags_list",
+      "method": "GET",
+      "path": "/api/v1/tags",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/tags/api.ts",
+          "symbol": "getTags"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/feed/components/PostList.tsx",
+          "symbol": "getAllTags"
+        },
+        {
+          "file": "frontend/features/posts/components/PostEditor.tsx",
+          "symbol": "getTags"
+        },
+        {
+          "file": "frontend/features/users/screens/CompleteProfilePage.tsx",
+          "symbol": "getTags"
+        },
+        {
+          "file": "frontend/features/users/screens/EditProfilePage.tsx",
+          "symbol": "getTags"
+        }
+      ],
+      "notes": "Danh mục thật cho feed và editor. Onboarding chỉ tải sau khi auth/me xác nhận profile_completed.",
+      "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
+      "maintainer_evidence": [
+        "user-assignment: Feed, Search & Recommendation"
+      ]
+    },
+    {
+      "operation_id": "recommendations_list_trending_tags",
+      "method": "GET",
+      "path": "/api/v1/tags/trending",
+      "status": "No Consumer",
+      "clients": [],
+      "consumers": [],
+      "notes": "Không tìm thấy luồng web gọi operation này.",
+      "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
+      "maintainer_evidence": [
+        "user-assignment: Feed, Search & Recommendation"
+      ]
+    },
+    {
+      "operation_id": "users_get_by_id",
+      "method": "GET",
+      "path": "/api/v1/users/{user_id}",
+      "status": "No Consumer",
+      "clients": [],
+      "consumers": [],
+      "notes": "Không tìm thấy luồng web gọi operation này.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication APIs",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
+    },
+    {
+      "operation_id": "users_unfollow",
+      "method": "DELETE",
+      "path": "/api/v1/users/{user_id}/followers/me",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/users/api.ts",
+          "symbol": "unfollowUser"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/users/FollowButton.tsx",
+          "symbol": "unfollowUser"
+        }
+      ],
+      "notes": "FollowButton trên ProfileHeader và AuthorCard trang chi tiết.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "users_follow",
+      "method": "PUT",
+      "path": "/api/v1/users/{user_id}/followers/me",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/users/api.ts",
+          "symbol": "followUser"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/users/FollowButton.tsx",
+          "symbol": "followUser"
+        }
+      ],
+      "notes": "FollowButton trên ProfileHeader và AuthorCard trang chi tiết.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"
+      ]
+    },
+    {
+      "operation_id": "users_get_profile",
+      "method": "GET",
+      "path": "/api/v1/users/by-username/{username}",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/users/api.ts",
+          "symbol": "getUserProfile"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/users/screens/ProfilePage.tsx",
+          "symbol": "getUserProfile"
+        },
+        {
+          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "symbol": "getUserProfile"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication & User Management",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
+    },
+    {
+      "operation_id": "users_list_comments",
+      "method": "GET",
+      "path": "/api/v1/users/by-username/{username}/comments",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/users/api.ts",
+          "symbol": "getUserComments"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/users/screens/ProfilePage.tsx",
+          "symbol": "getUserComments"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication & User Management",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
+    },
+    {
+      "operation_id": "users_list_posts",
+      "method": "GET",
+      "path": "/api/v1/users/by-username/{username}/posts",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/users/api.ts",
+          "symbol": "getUserPosts"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/users/screens/ProfilePage.tsx",
+          "symbol": "getUserPosts"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication & User Management",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
+    },
+    {
+      "operation_id": "users_get_current",
+      "method": "GET",
+      "path": "/api/v1/users/me",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/users/api.ts",
+          "symbol": "getMyProfile"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/users/screens/ProfilePage.tsx",
+          "symbol": "getMyProfile"
+        },
+        {
+          "file": "frontend/features/feed/components/PostList.tsx",
+          "symbol": "getMyProfile"
+        },
+        {
+          "file": "frontend/features/users/screens/EditProfilePage.tsx",
+          "symbol": "getMyProfile"
+        },
+        {
+          "file": "frontend/features/users/screens/CurrentUserProfilePage.tsx",
+          "symbol": "getMyProfile"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication & User Management",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
+    },
+    {
+      "operation_id": "users_update_current",
+      "method": "PATCH",
+      "path": "/api/v1/users/me",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/users/api.ts",
+          "symbol": "updateMyProfile"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/users/screens/EditProfilePage.tsx",
+          "symbol": "updateMyProfile"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication & User Management",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
+    },
+    {
+      "operation_id": "users_list_bookmarks",
+      "method": "GET",
+      "path": "/api/v1/users/me/bookmarks",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/users/api.ts",
+          "symbol": "getUserBookmarks"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/users/screens/ProfilePage.tsx",
+          "symbol": "getUserBookmarks"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication & User Management",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
+    },
+    {
+      "operation_id": "users_complete_profile",
+      "method": "PUT",
+      "path": "/api/v1/users/me/profile-completion",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/users/api.ts",
+          "symbol": "completeProfile"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/users/screens/CompleteProfilePage.tsx",
+          "symbol": "completeProfile"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication APIs",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
+    },
+    {
+      "operation_id": "system_health",
+      "method": "GET",
+      "path": "/health",
+      "status": "No Consumer",
+      "clients": [],
+      "consumers": [],
+      "notes": "Hạ tầng: Docker Compose và Render healthCheckPath gọi /health; không có web frontend consumer. Health chỉ liveness, không chứng minh database readiness.",
+      "maintainer": "Bình (zaabinh)",
+      "maintainer_evidence": [
+        "user-assignment: Infrastructure / API Governance",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/1",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/2"
+      ]
+    }
+  ]
+}

@@ -1,10 +1,16 @@
 import type { NextConfig } from "next";
 
+const apiImageOrigin = process.env.NEXT_PUBLIC_API_URL?.trim();
+
 const nextConfig: NextConfig = {
+  eslint: {
+    dirs: ['app', 'features', 'shared'],
+  },
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "api.dicebear.com" },
       { protocol: "https", hostname: "images.unsplash.com" },
+      ...(apiImageOrigin ? [new URL('/uploads/**', apiImageOrigin)] : []),
     ],
   },
   async headers() {

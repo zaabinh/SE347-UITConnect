@@ -139,12 +139,10 @@ def test_user_visibility_and_bookmark_permissions_remain_scoped(users_db):
     db, (alice, bob, admin), _, active = users_db
 
     assert [post.title for post in application.get_user_posts(db, bob, "alice")] == ["Alice post"]
-    assert [post.title for post in application.get_user_posts(db, alice, "alice")] == [
-        "Alice post", "[Chá» duyá»‡t] Alice draft",
-    ]
-    assert [post.title for post in application.get_user_posts(db, admin, "alice")] == [
-        "Alice post", "[Chá» duyá»‡t] Alice draft",
-    ]
+    for viewer in (alice, admin):
+        assert [post.title for post in application.get_user_posts(db, viewer, "alice")] == [
+            "Alice post", "[Chờ duyệt] Alice draft",
+        ]
     assert [post.id for post in application.get_user_bookmarks(db, alice, "alice")] == [active.id]
     with pytest.raises(ApplicationError) as denied:
         application.get_user_bookmarks(db, bob, "alice")

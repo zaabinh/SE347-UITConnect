@@ -2,17 +2,18 @@
 
 import math
 import re
+from dataclasses import dataclass
 from datetime import datetime
 from collections import Counter
 from app.modules.posts.models import Post
 
 
-def calculate_time_decay(created_at: datetime, hours_old: float = 24) -> float:
+def calculate_time_decay(created_at: datetime, hours_old: float = 24, *, now: datetime | None = None) -> float:
     """
     Tính decay score dựa trên tuổi của bài viết.
     Bài viết mới nhất = 1.0, bài viết cũ = 0.1
     """
-    now = datetime.utcnow()
+    now = now or datetime.utcnow()
     age_hours = (now - created_at).total_seconds() / 3600
 
     if age_hours < 0:
@@ -30,7 +31,9 @@ def calculate_trending_score(
     views_count: int,
     shares_count: int,
     created_at: datetime,
-    decay_factor: bool = True
+    decay_factor: bool = True,
+    *,
+    now: datetime | None = None,
 ) -> float:
     """
     Tính điểm xu hướng của bài viết.
@@ -47,7 +50,7 @@ def calculate_trending_score(
     )
 
     if decay_factor:
-        time_decay = calculate_time_decay(created_at)
+        time_decay = calculate_time_decay(created_at, now=now)
         return base_score * time_decay
 
     return base_score
@@ -124,19 +127,10 @@ def calculate_text_similarity(text1: str, text2: str) -> float:
     Tính độ tương đồng giữa 2 đoạn text sử dụng TF (Term Frequency).
     Đơn giản hơn TF-IDF, dùng Cosine Similarity.
     """
-    if not text1 or not text2:
-        return 0.0
+    return _cosine(Counter(preprocess_text(text1)), Counter(preprocess_text(text2)))
 
-    words1 = preprocess_text(text1)
-    words2 = preprocess_text(text2)
 
-    if not words1 or not words2:
-        return 0.0
-
-    # Tạo vector tần suất
-    freq1 = Counter(words1)
-    freq2 = Counter(words2)
-
+def _cosine(freq1: Counter, freq2: Counter) -> float:
     # Tính dot product
     dot_product = sum(freq1[word] * freq2[word] for word in freq1 if word in freq2)
 
@@ -150,6 +144,14 @@ def calculate_text_similarity(text1: str, text2: str) -> float:
     # Cosine similarity
     return dot_product / (magnitude1 * magnitude2)
 
+
+
+def _content_features(post: Post):
+    return (
+        Counter(preprocess_text(post.title)),
+        Counter(preprocess_text(post.content)),
+        {assoc.tag.name.lower() for assoc in post.tags if assoc.tag},
+    )
 
 
 def calculate_content_similarity(
@@ -169,19 +171,16 @@ def calculate_content_similarity(
     Returns:
         (similarity_score, reason)
     """
+    return _compare_features(_content_features(post1), _content_features(post2), weights)
+
+
+def _compare_features(left, right, weights=None) -> tuple[float, str]:
     if weights is None:
         weights = {"title": 0.2, "content": 0.4, "tags": 0.4}
 
-    # Tương đồng title
-    title_sim = calculate_text_similarity(post1.title, post2.title)
-
-    # Tương đồng content
-    content_sim = calculate_text_similarity(post1.content, post2.content)
-
-    # Tương đồng tags
-    tags1 = {tag.tag.name.lower() for tag in post1.tags if tag.tag}
-    tags2 = {tag.tag.name.lower() for tag in post2.tags if tag.tag}
-    tags_sim = calculate_tag_similarity(tags1, tags2)
+    title_sim = _cosine(left[0], right[0])
+    content_sim = _cosine(left[1], right[1])
+    tags_sim = calculate_tag_similarity(left[2], right[2])
 
     # Tính weighted average
     similarity = (
@@ -305,6 +304,11 @@ def _extract_keywords_from_text(text: str | None, max_words: int = 5) -> list[st
     return [word for word, _ in word_freq.most_common(max_words)]
 
 
+def profile_keywords(major: str | None, career_goal: str | None, bio: str | None) -> list[str]:
+    return sorted(set(_extract_keywords_from_text(major) + _extract_keywords_from_text(career_goal)
+                      + _extract_keywords_from_text(bio, max_words=3)))
+
+
 
 def calculate_profile_relevance_score(
     post: Post,
@@ -374,4 +378,94 @@ def calculate_profile_relevance_score(
     return score, reason
 
 
+FOR_YOU_LIMIT = 200
+TRENDING_LIMIT = 300
+HISTORY_LIMIT = 10
+PEER_LIMIT = 50
+HYBRID_WEIGHTS = (0.35, 0.30, 0.20, 0.15)
+MMR_RELEVANCE_WEIGHT = 0.8
 
+
+@dataclass(frozen=True)
+class Engagement:
+    likes_count: int
+    comments_count: int
+    views_count: int
+    shares_count: int
+
+    def popularity(self) -> float:
+        return (2 * self.likes_count + 2.5 * self.comments_count
+                + 1.5 * self.shares_count + 0.2 * self.views_count)
+
+    def trending(self, created: datetime, now: datetime) -> float:
+        hours = max(0.0, (now - created).total_seconds() / 3600)
+        return (4 * self.likes_count + 3 * self.comments_count + self.views_count
+                + 5 * self.shares_count) * math.exp(-hours / 72)
+
+
+def baseline_scores(posts: list[Post], counts: dict[int, Engagement],
+                    interests: set[str], follows: set[str]) -> dict[int, float]:
+    scores = {}
+    for post in posts:
+        tags = {link.tag.name.lower() for link in post.tags if link.tag}
+        scores[post.id] = (4 * len(tags & interests) + 3 * (post.user_id in follows)
+                           + counts[post.id].popularity())
+    return scores
+
+
+def hybrid_scores(
+    candidates: list[Post], baseline: dict[int, float], history: list[Post],
+    peer_votes: dict[int, int], profile: dict,
+) -> dict[int, float] | None:
+    """Return normalized relevance or None to preserve the original cold-start order."""
+    known = {post.id: _content_features(post) for post in history}
+    content, collaborative, relevance = {}, {}, {}
+    for post in candidates:
+        # Keep previously liked posts in the feed, without rewarding a self-match.
+        if post.id in known:
+            continue
+        if known:
+            features = _content_features(post)
+            content[post.id] = max(_compare_features(features, other)[0] for other in known.values())
+        collaborative[post.id] = peer_votes.get(post.id, 0)
+        relevance[post.id] = calculate_profile_relevance_score(post, profile)[0]
+
+    if not (any(content.values()) or any(collaborative.values()) or any(relevance.values())):
+        return None
+    signals = zip(HYBRID_WEIGHTS, (content, collaborative, relevance, baseline), strict=True)
+    available = []
+    for weight, scores in signals:
+        peak = max(scores.values(), default=0)
+        if peak > 0:
+            available.append((weight, scores, peak))
+    total_weight = sum(weight for weight, _, _ in available)
+    return {
+        pid: sum(weight * scores.get(pid, 0) / peak for weight, scores, peak in available) / total_weight
+        for pid in baseline
+    }
+
+
+def rank_mmr(candidates: list[Post], scores: dict[int, float]) -> list[int]:
+    """Greedy MMR over the retrieval window before pagination."""
+    tags = {p.id: {link.tag.name.lower() for link in p.tags if link.tag} for p in candidates}
+    titles = {p.id: set(preprocess_text(p.title)) for p in candidates}
+    remaining = dict.fromkeys(scores, 0.0)
+    ranked = []
+    weight = MMR_RELEVANCE_WEIGHT
+
+    def priority(pid: int):
+        value = weight * scores[pid] - (1 - weight) * remaining[pid]
+        return value, scores[pid], pid
+
+    while remaining:
+        chosen = max(remaining, key=priority)
+        ranked.append(chosen)
+        del remaining[chosen]
+        # Update the maximum similarity once per pair, without a similarity matrix.
+        for pid, previous in remaining.items():
+            if previous >= 1.0:
+                continue
+            features = tags if tags[pid] and tags[chosen] else titles
+            similarity = calculate_tag_similarity(features[pid], features[chosen])
+            remaining[pid] = max(previous, similarity)
+    return ranked
