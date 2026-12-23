@@ -1,6 +1,6 @@
 # AI Service dùng chung của UITConnect
 
-PR 2 triển khai phần embeddings cho Chiều theo [kiến trúc dùng chung](https://github.com/zaabinh/SE347-UITConnect/blob/c811e40/docs/development/ARCHITECTURE.md) và phạm vi [#7](https://github.com/zaabinh/SE347-UITConnect/issues/7), [#9](https://github.com/zaabinh/SE347-UITConnect/issues/9), [#11](https://github.com/zaabinh/SE347-UITConnect/pull/11). Duy có thể bổ sung router Draft/Discussion và provider Gemini trong cùng ứng dụng FastAPI và Dockerfile. Các endpoint đó chưa có trong PR này. API key của provider chỉ thuộc AI Service. Network local hiện chặn kết nối ra ngoài, cần thống nhất chính sách outbound trước khi tích hợp provider.
+[PR #29](https://github.com/zaabinh/SE347-UITConnect/pull/29) triển khai embeddings theo [kiến trúc dùng chung](../docs/development/ARCHITECTURE.md) và phạm vi [#7](https://github.com/zaabinh/SE347-UITConnect/issues/7), [#9](https://github.com/zaabinh/SE347-UITConnect/issues/9), [#11](https://github.com/zaabinh/SE347-UITConnect/pull/11). PR 2.1 tách runtime của Embedding và Generation trong cùng ứng dụng FastAPI. Phần tích hợp Gemini và router Draft/Discussion do Duy triển khai sau. API key của provider chỉ thuộc AI Service.
 
 CoreAPI giữ quyền truy cập DB, xác thực người dùng, chọn dữ liệu được phép gửi, ranking, RRF, phân trang và kiểm tra lại quyền xem. AI Service chỉ xử lý các đoạn văn bản do CoreAPI gửi. Không cấp quyền truy cập DB, JWT người dùng hoặc quyền gọi trực tiếp từ frontend. API nội bộ độc lập với API v1.
 
@@ -28,18 +28,31 @@ python -c "from pathlib import Path; import secrets; p=Path('ai-service'); s=(p/
 $dc = @('-f','docker-compose.yml','-f','docker-compose.ai.yml','--profile','ai')
 docker compose @dc up -d --build ai-service
 docker compose @dc ps ai-service
-docker compose @dc exec -T ai-service python -c "from urllib.request import urlopen; print(urlopen('http://ai-service:8080/ready').read())"
+docker compose @dc exec -T ai-service python -c "from urllib.request import urlopen; print(urlopen('http://ai-private-api:8080/ready').read())"
 docker compose @dc stop ai-service
 ```
 
 Mặc định Compose chạy không có AI. Overlay tạo network nội bộ `ai_private` cho backend và AI Service. Không publish cổng AI ra host. Muốn thử cả stack, dùng `docker compose @dc up -d --build` với cấu hình DB local đã chuẩn bị. Backend không có `depends_on` tới AI. URL nội bộ dự kiến cho PR 3 là `http://ai-service:8080`. HTTP chỉ dành cho môi trường local cách ly.
 
-Khi chạy trực tiếp, service chỉ lắng nghe trên `127.0.0.1` nếu `AI_BIND_HOST` trống hoặc chưa đặt. Compose đặt hostname và `AI_BIND_HOST` thành `ai-service` để lắng nghe trên địa chỉ của container trong mạng `ai_private`. Benchmark luôn dùng loopback.
+Khi chạy trực tiếp, service chỉ lắng nghe trên `127.0.0.1` nếu `AI_BIND_HOST` trống hoặc chưa đặt. Compose dùng alias `ai-private-api` chỉ có trên mạng `ai_private` để bind Uvicorn và chạy healthcheck. CoreAPI vẫn gọi `http://ai-service:8080`. Benchmark luôn dùng loopback.
+
+### Bật outbound khi cần gọi provider
+
+Mặc định AI chỉ có mạng nội bộ. Khi cần kết nối ra ngoài, thêm overlay cuối cùng vào lệnh Compose. Chỉ `ai-service` tham gia `ai_egress`. Bridge này cho phép outbound Internet nói chung. Muốn giới hạn đích đến Gemini cần áp dụng thêm chính sách firewall hoặc proxy của môi trường triển khai.
+
+```powershell
+$provider = @('-f','docker-compose.yml','-f','docker-compose.ai.yml','-f','docker-compose.ai-egress.yml','--profile','ai')
+docker compose @provider up -d --build ai-service
+# Quay về cấu hình cách ly
+docker compose @dc up -d --force-recreate ai-service
+```
+
+Bật outbound không tự bật Generation. Cấu hình `AI_GENERATION_ENABLED=true` cũng chưa đủ để phục vụ request khi chưa có provider.
 
 ## API nội bộ
 
 - `GET /health` trả 200 khi tiến trình phục vụ HTTP, kể cả lúc model đang tải.
-- `GET /ready` trả 200 với `{"embeddings":true}` sau khi xác minh file, nạp model và warmup. Khi chưa sẵn sàng, trả 503 với `{"embeddings":false}`. Nếu tải lỗi, kiểm tra file và cấu hình rồi khởi động lại.
+- `GET /ready` trả trạng thái từng capability. Sau warmup với cấu hình mặc định, kết quả là `{"embeddings":true,"generation":false,"disabled":["generation"],"status":"ready"}`. Probe này không gọi provider và không tiêu tốn quota.
 - `POST /internal/v1/embeddings` yêu cầu `Content-Type: application/json` và `Authorization: Bearer <service-token>`. Token có ít nhất 32 ký tự ASCII, không chứa khoảng trắng. Service từ chối khởi động khi thiếu token.
 
 Ví dụ một batch gồm hai đoạn đã được CoreAPI kiểm tra quyền truy cập.
@@ -66,14 +79,41 @@ Giới hạn mỗi request là 32 KiB, từ 1 đến 8 đoạn, tối đa 1024 k
 | 503 | Chưa sẵn sàng hoặc inference lỗi |
 | 504 | Quá deadline. Phép tính native đang chạy vẫn giữ slot đến khi kết thúc |
 
+## Readiness và giới hạn tài nguyên dùng chung
+
+| Trạng thái | HTTP | Điều kiện |
+| --- | --- | --- |
+| `ready` | 200 | Có ít nhất một capability bật và tất cả capability bật đều sẵn sàng |
+| `degraded` | 200 | Một capability sẵn sàng, capability khác đang bật nhưng chưa phục vụ được |
+| `unavailable` | 503 | Không có capability nào sẵn sàng, kể cả khi tắt cả hai |
+
+Compose dùng mã HTTP của `/ready`. CoreAPI cần kiểm tra thêm cờ `embeddings` hoặc `generation` tương ứng với tác vụ. Danh sách `disabled` phân biệt chức năng đã tắt với chức năng đang khởi động hoặc gặp lỗi. Khi MiniLM tải lỗi, kiểm tra model và cấu hình, sau đó khởi động lại.
+
+| Cấu hình | Embedding | Generation |
+| --- | --- | --- |
+| Bật chức năng | `AI_EMBEDDING_ENABLED=true` | `AI_GENERATION_ENABLED=false` |
+| Deadline (ms) | `AI_EMBEDDING_TIMEOUT_MS=1000` | `AI_GENERATION_TIMEOUT_MS=30000` |
+| Slot đồng thời | `AI_EMBEDDING_CONCURRENCY=1` | `AI_GENERATION_CONCURRENCY=3` |
+| Request mỗi phút | `AI_EMBEDDING_REQUESTS_PER_MINUTE=120` | `AI_GENERATION_REQUESTS_PER_MINUTE=20` |
+
+Generation dùng giá trị ban đầu để thử nghiệm, cần điều chỉnh theo quota và latency thực tế. Mỗi capability có bộ đếm riêng trên từng tiến trình. Deadline cho phép 1–120000 ms, concurrency 1–4 và rate limit 1–10000 trong cửa sổ trượt 60 giây. Ba biến cũ `AI_TIMEOUT_MS`, `AI_CONCURRENCY`, `AI_REQUESTS_PER_MINUTE` vẫn áp dụng cho Embedding khi chưa đặt biến mới tương ứng.
+
+### Tích hợp Draft và Discussion
+
+Trong lifecycle của provider, chỉ khởi tạo khi `runtime.generation.enabled` bật. Đặt `runtime.generation.ready = True` sau khi cấu hình và client đã sẵn sàng, đặt lại `False` khi ngừng phục vụ. Dùng chung cơ chế sau cho cả hai router.
+
+```python
+async with request.app.state.runtime.generation.admit(request):
+    return await provider.generate(payload)
+```
+
+`admit` xác thực Bearer token trước khi kiểm tra readiness, rate limit và slot. Phần xử lý I/O phải dùng client bất đồng bộ hỗ trợ hủy request và timeout. Không dùng `embedding_pool` cho provider. Với ONNX, slot được trả ngay khi công việc kết thúc. Nếu request bị hủy hoặc timeout trước khi native inference kết thúc, slot vẫn được giữ đến khi worker thực sự hoàn tất.
+
 ## Tài nguyên và vòng đời embedding
 
 | Biến | Mặc định | Phạm vi |
 | --- | ---: | --- |
-| `AI_TIMEOUT_MS` | 1000 | 1–30000 ms, gồm đọc body và chờ inference |
-| `AI_CONCURRENCY` | 1 | 1–4 request đồng thời, từ chối ngay khi đầy |
 | `AI_MAX_BATCH` | 8 | 1–8 đoạn |
-| `AI_REQUESTS_PER_MINUTE` | 120 | 1–10000, cửa sổ trượt theo tiến trình |
 | `AI_CACHE_ENTRIES` | 512 | 0–4096, đặt 0 để tắt |
 | `AI_CACHE_TTL` | 300 | 1–3600 giây |
 | `ORT_THREADS` | 1 | 1–4 luồng intra-op. Inter-op bằng 1 |
@@ -84,7 +124,7 @@ PR 3 cần lưu ánh xạ bài viết và phiên bản nội dung ở CoreAPI. K
 
 ## Build, test và benchmark
 
-Chạy từ thư mục gốc. Unit test không cần model hoặc mạng. Benchmark cần thư mục model đã xác minh. Docker giới hạn cả server và tiến trình phát request trong cùng cgroup.
+Chạy từ thư mục gốc. Unit test không cần model hoặc mạng. CI kiểm thử Python 3.12 và 3.13. Docker mặc định dùng 3.12, thêm `--build-arg PYTHON_VERSION=3.13` vào lệnh build để thử 3.13. Benchmark cần thư mục model đã xác minh. Docker giới hạn cả server và tiến trình phát request trong cùng cgroup.
 
 ```powershell
 docker build -t uitconnect-ai:pr2 ai-service

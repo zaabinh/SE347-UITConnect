@@ -57,7 +57,7 @@ def run(server, start):
         try:
             if live is None and call(path="/health")[0] == 200:
                 live = time.monotonic() - start
-            if call(path="/ready")[0] == 200:
+            if call(path="/ready")[1].get("embeddings"):
                 break
         except OSError:
             pass
@@ -105,7 +105,7 @@ def run(server, start):
 if __name__ == "__main__":
     start = time.monotonic()
     process = subprocess.Popen([sys.executable, "main.py"], env={
-        **os.environ, "AI_SERVICE_TOKEN": TOKEN, "AI_REQUESTS_PER_MINUTE": "500", "PORT": "8080",
+        **os.environ, "AI_SERVICE_TOKEN": TOKEN, "AI_EMBEDDING_REQUESTS_PER_MINUTE": "500", "PORT": "8080",
         "AI_BIND_HOST": "127.0.0.1",
     })
     try:
