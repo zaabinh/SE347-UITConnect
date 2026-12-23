@@ -9,6 +9,8 @@ from app.modules.posts.models import Post, PostLike, PostShare, PostTag, PostVie
 from app.modules.users.models import Follow, User
 from app.modules.posts.repository import Pagination
 from app.modules.posts.domain import slugify
+from app.modules.feed.models import PostEmbedding
+from app.modules.feed.search import Document, fold
 from app.modules.feed.domain import (
     HISTORY_LIMIT, PEER_LIMIT, Engagement,
     preprocess_text, calculate_tag_similarity, calculate_text_similarity, calculate_content_similarity,
@@ -940,3 +942,72 @@ def interaction_ids(db: Session, viewer: str, ids: list[int]) -> tuple[set[int],
 
 def database_time(db: Session) -> datetime:
     return db.scalar(select(func.now()))
+
+
+def _literal_matches(db: Session, query: Select, text: str) -> Select:
+    term = fold(text)
+    if not term:
+        return query.where(False)
+    if db.get_bind().dialect.name == "sqlite":
+        db.connection().connection.driver_connection.create_function("feed_fold", 1, fold)
+        return query.where((func.instr(func.feed_fold(Post.title), term) > 0)
+                           | (func.instr(func.feed_fold(Post.content), term) > 0))
+    # CHARINDEX treats %, _ and brackets as literal characters on SQL Server.
+    def matches(column):
+        value = func.replace(func.replace(column, "Đ", "D"), "đ", "d")
+        return func.charindex(term, value.collate("Latin1_General_100_CI_AI")) > 0
+
+    return query.where(matches(Post.title) | matches(Post.content))
+
+
+def documents(db: Session, query: Select) -> list[Document]:
+    rows = db.execute(query.with_only_columns(Post.id, Post.title, Post.content)
+                      .order_by(Post.created_at.desc(), Post.id.desc()))
+    return [Document(*row) for row in rows]
+
+
+def search_pool(db: Session, query: Select, text: str, recent: int, lexical: int) -> list[Document]:
+    ids = set(ordered_ids(db, query, "latest", recent))
+    ids.update(ordered_ids(db, _literal_matches(db, query, text), "latest", lexical))
+    return documents(db, query.where(Post.id.in_(ids))) if ids else []
+
+
+def indexed_vectors(db: Session, candidates: list[Document], revision: str) -> dict[int, bytes]:
+    versions = {doc.id: doc.digest for doc in candidates}
+    rows = db.execute(select(PostEmbedding.post_id, PostEmbedding.content_hash, PostEmbedding.vectors)
+                      .where(PostEmbedding.post_id.in_(list(versions)),
+                             PostEmbedding.model_revision == revision))
+    return {pid: blob for pid, digest, blob in rows if versions[pid] == digest}
+
+
+def index_page(db: Session, after: int, revision: str, size: int = 32):
+    ids = list(db.scalars(select(Post.id).where(Post.id > after).order_by(Post.id).limit(size)))
+    if not ids:
+        return None, [], []
+    current = {pid: digest for pid, digest in db.execute(
+        select(PostEmbedding.post_id, PostEmbedding.content_hash).where(
+            PostEmbedding.post_id.in_(ids), PostEmbedding.model_revision == revision))}
+    visible = documents(db, select(Post.id).where(visible_post(), Post.id.in_(ids)))
+    changed = [doc for doc in visible if current.get(doc.id) != doc.digest]
+    hidden = set(ids).difference(doc.id for doc in visible)
+    stale = list(db.scalars(select(PostEmbedding.post_id).where(PostEmbedding.post_id.in_(hidden))))
+    return ids[-1], changed, stale
+
+
+def apply_index(db: Session, pid: int, revision: str, digest: str | None, blob: bytes | None) -> bool:
+    latest = documents(db, select(Post.id).where(visible_post(), Post.id == pid))
+    entry = db.get(PostEmbedding, pid)
+    if not latest:
+        if entry is not None:
+            db.delete(entry)
+            return True
+        return False
+    if blob is None or latest[0].digest != digest:
+        return False
+    if entry is None:
+        entry = PostEmbedding(post_id=pid)
+        db.add(entry)
+    entry.model_revision = revision
+    entry.content_hash = digest
+    entry.vectors = blob
+    return True

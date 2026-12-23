@@ -1,6 +1,6 @@
 from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import settings
 from app.core.exceptions import ConfigurationError
@@ -54,3 +54,10 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+def release_read_session(db: Session) -> None:
+    """End the request's implicit read transaction before external I/O."""
+    if db.info.get("unit_of_work") or db.new or db.dirty or db.deleted:
+        raise RuntimeError("Cannot release a write session")
+    db.rollback()
