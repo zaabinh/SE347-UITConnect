@@ -36,7 +36,7 @@ export default function CurrentUserProfilePage() {
 
   return (
     <main className="mx-auto max-w-3xl p-6">
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card">
+      <div className="rounded-2xl border border-forum-border bg-forum-surface p-6">
         <h1 className="text-2xl font-bold">{profile.full_name}</h1>
         <p className="mt-1 text-slate-600">@{profile.username}</p>
         <p className="mt-4 text-slate-700">{profile.bio || t('profileNoBioShort')}</p>

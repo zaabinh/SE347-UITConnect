@@ -79,7 +79,7 @@ export default function SharePostPage() {
       <div className={`px-4 py-6 transition-[margin] duration-300 ease-in-out ${sidebarOffsetClass}`}>
         <div className="mx-auto max-w-3xl space-y-4">
           <h1 className="text-3xl font-bold text-slate-900">{t('shareTitle')}</h1>
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-card">
+          <section className="rounded-2xl border border-forum-border bg-forum-surface p-5">
             <label htmlFor="share-caption" className="mb-2 block text-sm font-semibold text-slate-700">{t('shareCaptionLabel')}</label>
             <textarea
               id="share-caption"
@@ -89,7 +89,7 @@ export default function SharePostPage() {
               placeholder={t('shareCaptionPlaceholder')}
             />
           </section>
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-card">
+          <section className="rounded-2xl border border-forum-border bg-forum-surface p-5">
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t('shareOriginal')}</p>
             <h2 className="mt-2 text-xl font-bold text-slate-900">{original.title}</h2>
             <p className="mt-1 text-sm text-slate-500">From @{original.author}</p>

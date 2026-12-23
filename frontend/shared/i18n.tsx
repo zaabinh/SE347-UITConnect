@@ -27,6 +27,8 @@ const translations = {
   topbarGuest: { en: 'Guest', vi: 'Khách' },
   topbarUserAvatar: { en: 'User avatar', vi: 'Ảnh đại diện' },
   topbarToggleLang: { en: 'Switch language', vi: 'Chuyển ngôn ngữ' },
+  topbarLightMode: { en: 'Switch to light mode', vi: 'Chuyển sang chế độ sáng' },
+  topbarDarkMode: { en: 'Switch to dark mode', vi: 'Chuyển sang chế độ tối' },
   sidebarMenu: { en: 'Menu', vi: 'Menu' },
   sidebarExpand: { en: 'Expand sidebar', vi: 'Mở rộng thanh bên' },
   sidebarCollapse: { en: 'Collapse sidebar', vi: 'Thu gọn thanh bên' },
@@ -124,7 +126,7 @@ const translations = {
   },
   feedPublishing: { en: 'Publishing...', vi: 'Đang đăng...' },
   feedPublish: { en: 'Publish', vi: 'Đăng bài' },
-  feedOpenFullComposer: { en: 'Open full composer', vi: 'Mở trình soạn đầy đủ' },
+  feedOpenFullComposer: { en: 'Full editor', vi: 'Soạn đầy đủ' },
   feedSearchResults: { en: 'Search results for', vi: 'Kết quả tìm kiếm cho' },
   feedNoPostsTitle: { en: 'No posts found', vi: 'Không tìm thấy bài viết' },
   feedNoPostsDesc: {

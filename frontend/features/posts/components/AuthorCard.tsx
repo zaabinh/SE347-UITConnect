@@ -28,7 +28,7 @@ export default function AuthorCard({ author, currentUserId }: AuthorCardProps) {
   }, [author.followers, author.isFollowing]);
 
   return (
-    <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-card">
+    <section className="rounded-3xl border border-forum-border bg-forum-surface p-5">
       <div className="flex items-start gap-4">
         <Avatar src={author.avatar} alt={author.name} size={56} />
         <div className="min-w-0">

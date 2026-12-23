@@ -30,7 +30,7 @@ function PostCard({ post, author, activeTag, onSelectTag, liked, bookmarked, onL
     <article className="dashboard-card content-auto overflow-hidden p-5 transition-all duration-300 hover:-translate-y-1">
       <header className="mb-4 flex items-start justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Image src={author.avatar} alt={author.name} width={48} height={48} sizes="48px" className="rounded-full border border-white/70 object-cover shadow-sm" />
+          <Image src={author.avatar} alt={author.name} width={48} height={48} sizes="48px" className="rounded-full border border-forum-border object-cover" />
           <div>
             <p className="text-sm font-semibold text-ink-900">{author.name}</p>
             <p className="text-xs text-ink-500">
@@ -58,11 +58,11 @@ function PostCard({ post, author, activeTag, onSelectTag, liked, bookmarked, onL
       ) : null}
 
       <div className="mt-4 flex flex-wrap items-center gap-3 text-xs font-medium text-ink-500">
-        <span className="inline-flex items-center gap-1 rounded-full bg-white/70 px-3 py-1.5">
+        <span className="inline-flex items-center gap-1 rounded-full bg-forum-surface/70 px-3 py-1.5">
           <FiTrendingUp className="h-4 w-4 text-uit-700" />
           Score {post.trendingScore}
         </span>
-        <span className="inline-flex items-center gap-1 rounded-full bg-white/70 px-3 py-1.5">
+        <span className="inline-flex items-center gap-1 rounded-full bg-forum-surface/70 px-3 py-1.5">
           <FiEye className="h-4 w-4 text-uit-700" />
           {post.views} views
         </span>

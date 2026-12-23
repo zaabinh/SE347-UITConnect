@@ -1,5 +1,16 @@
+const colors = require('tailwindcss/colors');
+
+const themeColor = (name, fallback) => `rgb(var(--${name}, ${fallback}) / <alpha-value>)`;
+const adaptivePalette = (name, palette) => Object.fromEntries(
+  Object.entries(palette).map(([shade, hex]) => [
+    shade,
+    themeColor(`${name}-${shade}`, hex.match(/[a-f\d]{2}/gi).map((channel) => parseInt(channel, 16)).join(' ')),
+  ])
+);
+
 /** @type {import('tailwindcss').Config} */
 const config = {
+  darkMode: 'class',
   content: [
     './app/**/*.{js,ts,jsx,tsx,mdx}',
     './features/**/*.{js,ts,jsx,tsx,mdx}',
@@ -9,18 +20,20 @@ const config = {
     extend: {
       colors: {
         forum: {
-          bg: '#F4F8FF',
-          surface: '#FFFFFF',
+          bg: themeColor('app-bg-color', '244 248 255'),
+          surface: themeColor('surface', '255 255 255'),
+          navigation: themeColor('navigation', '224 235 252'),
+          border: themeColor('card-border', '158 192 255'),
           primary: '#376BB4',
           secondary: '#5A8CFF',
           accent: '#DCE9FF',
-          text: '#09111F',
+          text: themeColor('ink-900', '9 17 31'),
         },
         uit: {
-          50: '#F2F7FF',
-          100: '#E5EEFF',
-          200: '#C7DBFF',
-          300: '#9EC0FF',
+          50: themeColor('uit-50', '242 247 255'),
+          100: themeColor('uit-100', '229 238 255'),
+          200: themeColor('uit-200', '199 219 255'),
+          300: themeColor('uit-300', '158 192 255'),
           400: '#70A3FF',
           500: '#376BB4',
           600: '#2457E6',
@@ -28,7 +41,8 @@ const config = {
           800: '#18378F',
           900: '#142A68',
         },
-        ink: {
+        slate: adaptivePalette('slate', colors.slate),
+        ink: adaptivePalette('ink', {
           50: '#F8FAFC',
           100: '#F0F4FA',
           200: '#D8E0EC',
@@ -39,18 +53,21 @@ const config = {
           700: '#2C3A4E',
           800: '#1B2433',
           900: '#0D1523',
-        },
+        }),
         ai: {
           cyan: '#48C8FF',
           mint: '#59D7B8',
           violet: '#88A8FF',
         },
       },
-      boxShadow: {
-        card: '0 18px 40px rgba(17, 38, 79, 0.10)',
-        dashboard: '0 28px 60px rgba(17, 38, 79, 0.14)',
-        gradient: '0 24px 60px rgba(36, 87, 230, 0.24)',
-        glass: '0 18px 45px rgba(15, 31, 68, 0.12)',
+      // Brand fills stay blue; text using the same shades adapts for contrast.
+      textColor: {
+        'forum-primary': themeColor('link', '55 107 180'),
+        uit: {
+          600: themeColor('link', '36 87 230'),
+          700: themeColor('link', '28 68 180'),
+          800: themeColor('link', '24 55 143'),
+        },
       },
       animation: {
         gradient: 'gradient 3s ease-in-out infinite',

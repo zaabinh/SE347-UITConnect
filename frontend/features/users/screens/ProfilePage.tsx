@@ -87,28 +87,28 @@ function AboutPanel({ profile }: Readonly<{ profile: ProfileSummary }>) {
       <p className="eyebrow">{t('profileTabAbout')}</p>
       <h2 className="mt-3 text-2xl font-semibold tracking-tight text-ink-900">{t('profileDetailsTitle')}</h2>
       <div className="mt-6 grid gap-4 md:grid-cols-2">
-        <div className="rounded-[24px] border border-uit-100 bg-white/75 p-5">
+        <div className="rounded-[24px] border border-forum-border bg-forum-surface/75 p-5">
           <p className="text-xs uppercase tracking-[0.28em] text-ink-400">{t('profileBio')}</p>
           <p className="mt-3 text-sm leading-7 text-ink-600">{profile.bio || t('profileNoBio')}</p>
         </div>
-        <div className="rounded-[24px] border border-uit-100 bg-white/75 p-5">
+        <div className="rounded-[24px] border border-forum-border bg-forum-surface/75 p-5">
           <p className="text-xs uppercase tracking-[0.28em] text-ink-400">{t('profileMajor')}</p>
           <p className="mt-3 text-sm leading-7 text-ink-600">{profile.major || t('profileNotSet')}</p>
         </div>
-        <div className="rounded-[24px] border border-uit-100 bg-white/75 p-5">
+        <div className="rounded-[24px] border border-forum-border bg-forum-surface/75 p-5">
           <p className="text-xs uppercase tracking-[0.28em] text-ink-400">{t('profileAcademicYear')}</p>
           <p className="mt-3 text-sm leading-7 text-ink-600">{profile.academic_year || t('profileNotSet')}</p>
         </div>
-        <div className="rounded-[24px] border border-uit-100 bg-white/75 p-5">
+        <div className="rounded-[24px] border border-forum-border bg-forum-surface/75 p-5">
           <p className="text-xs uppercase tracking-[0.28em] text-ink-400">{t('profileCareerGoal')}</p>
           <p className="mt-3 text-sm leading-7 text-ink-600">{profile.career_goal || t('profileNotSet')}</p>
         </div>
-        <div className="rounded-[24px] border border-uit-100 bg-white/75 p-5 md:col-span-2">
+        <div className="rounded-[24px] border border-forum-border bg-forum-surface/75 p-5 md:col-span-2">
           <p className="text-xs uppercase tracking-[0.28em] text-ink-400">{t('profileInterestTags')}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {profile.interest_tags?.length ? (
               profile.interest_tags.map((tag) => (
-                <span key={tag} className="rounded-full border border-uit-100 bg-white px-2.5 py-1 text-xs font-medium text-uit-700">
+                <span key={tag} className="rounded-full border border-forum-border bg-forum-surface px-2.5 py-1 text-xs font-medium text-uit-700">
                   #{tag}
                 </span>
               ))
@@ -212,7 +212,7 @@ export default function Profile() {
   if (isCheckingAuth || loading) {
     return (
       <main className="flex min-h-screen items-center justify-center px-4">
-        <div className="inline-flex items-center gap-3 rounded-2xl bg-white px-5 py-4 text-sm font-medium text-ink-700 shadow-card">
+        <div className="inline-flex items-center gap-3 rounded-2xl border border-forum-border bg-forum-surface px-5 py-4 text-sm font-medium text-ink-700">
           <span className="h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-uit-600" />
           {t('profileLoading')}
         </div>

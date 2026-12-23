@@ -14,7 +14,7 @@ export default function LandingPage() {
       {/* ================= HEADER ================= */}
       <div className="w-full">
         <div className="mx-auto max-w-[1440px] px-6 lg:px-12 py-4 flex items-start justify-between">
-          <div className="inline-flex items-center gap-3 bg-white rounded-2xl px-4 py-3 shadow-sm border border-slate-100">
+          <div className="inline-flex items-center gap-3 bg-forum-surface rounded-2xl px-4 py-3 border border-slate-100">
             <Image
               src="/images/uit.png"
               alt="UIT logo"
@@ -40,30 +40,29 @@ export default function LandingPage() {
       <div className="flex-1 flex items-center">
         <div className="mx-auto max-w-[1500px] w-full px-6 lg:px-12">
 
-          <div className="grid lg:grid-cols-[1.2fr_0.9fr_1.7fr] gap-12 lg:gap-10 items-center">
+          <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)_minmax(0,1.7fr)] gap-12 lg:gap-10 items-center py-10">
 
             {/* ===== LEFT: HERO ===== */}
             <div className="relative z-10 lg:-translate-y-10">
-              <div aria-hidden className="pointer-events-none absolute -left-10 -top-6 h-72 w-72 rounded-full bg-uit-200/50 blur-3xl" />
-              <div aria-hidden className="pointer-events-none absolute left-20 top-40 h-60 w-60 rounded-full bg-ai-cyan/20 blur-3xl" />
+              <div aria-hidden className="pointer-events-none absolute -left-6 top-8 h-64 w-64 rounded-full bg-[#9eafc9]/15 blur-3xl dark:bg-[#7891b2]/[0.07]" />
               {/* Sizes scale with the viewport so the long middle word stays inside its column. */}
-              <h1 className="relative font-black leading-[0.90] tracking-tight text-[clamp(4.5rem,9.5vw,10rem)]">
-                <span className="block bg-gradient-to-r from-uit-900 to-uit-600 bg-clip-text text-transparent">{t('landingHeroBuild')}</span>
-                <span className="block bg-gradient-to-r from-uit-600 to-ai-cyan bg-clip-text pb-2 text-transparent text-[clamp(2.75rem,5vw,6rem)]">
+              <h1 className="relative font-black leading-[0.98] tracking-tight text-[clamp(3.75rem,7vw,6.75rem)]">
+                <span className="block text-ink-900">{t('landingHeroBuild')}</span>
+                <span className="block pb-2 text-[#416da8] dark:text-[#95b1d8] text-[clamp(2rem,3.6vw,4rem)]">
                   {t('landingHeroCollaborate')}
                 </span>
-                <span className="block">
-                  <span className="mr-3 text-ink-400 text-[clamp(1.75rem,3vw,3.5rem)]">{t('landingHeroAnd')}</span>
-                  <span className="bg-gradient-to-r from-uit-700 to-ai-violet bg-clip-text text-transparent">{t('landingHeroLaunch')}</span>
+                <span className="flex flex-wrap items-baseline gap-x-3">
+                  <span className="text-ink-500 text-[clamp(1.5rem,2.5vw,2.5rem)]">{t('landingHeroAnd')}</span>
+                  <span className="text-ink-800">{t('landingHeroLaunch')}</span>
                 </span>
               </h1>
-              <p className="relative mt-6 max-w-md text-lg font-medium leading-relaxed text-ink-500 lg:text-xl">
+              <p className="relative mt-6 max-w-md text-base leading-relaxed text-ink-500 lg:text-lg">
                 {t('landingDescription')}
               </p>
             </div>
 
             {/* ===== CENTER: COLLAGE ===== */}
-            <div className="relative flex justify-center lg:-ml-20">
+            <div className="relative hidden justify-center xl:flex">
               <LandingCollage />
             </div>
 

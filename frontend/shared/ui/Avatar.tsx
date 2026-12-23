@@ -13,7 +13,7 @@ export default function Avatar({ src, alt, size = 40 }: AvatarProps) {
       height={size}
       loading="lazy"
       decoding="async"
-      className="rounded-full border border-white/70 object-cover shadow-sm"
+      className="rounded-full border border-forum-border object-cover"
       style={{ width: size, height: size }}
     />
   );

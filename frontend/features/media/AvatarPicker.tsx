@@ -97,7 +97,7 @@ export default function AvatarPicker({ value, onChange, onUploadingChange }: Rea
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          className="flex flex-col items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+          className="flex flex-col items-center gap-2 rounded-lg border border-slate-300 bg-forum-surface px-3 py-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
         >
           <FiCamera className="h-5 w-5" />
           <span>{uploading ? t('uploading') : t('avatarUploadPhoto')}</span>
@@ -107,14 +107,14 @@ export default function AvatarPicker({ value, onChange, onUploadingChange }: Rea
         <button
           type="button"
           onClick={() => setShowPresets(!showPresets)}
-          className="flex flex-col items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+          className="flex flex-col items-center gap-2 rounded-lg border border-slate-300 bg-forum-surface px-3 py-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
         >
           <FiUpload className="h-5 w-5" />
           <span>{showPresets ? t('avatarHide') : t('avatarPresets')}</span>
         </button>
 
         {/* Custom URL */}
-        <div className="rounded-lg border border-slate-300 bg-white px-3 py-2">
+        <div className="rounded-lg border border-slate-300 bg-forum-surface px-3 py-2">
           <label className="flex flex-col items-center gap-1">
             <span className="text-xs font-medium text-slate-700">{t('avatarCustomUrl')}</span>
             <input

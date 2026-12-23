@@ -30,7 +30,7 @@ export default function CommentItem({ comment, depth = 0, postId, currentUser, o
 
   return (
     <div className={`${depth > 0 ? 'ml-5 border-l border-slate-200 pl-5' : ''}`}>
-      <div className="flex items-start gap-3 rounded-3xl border border-slate-200 bg-white p-4">
+      <div className="flex items-start gap-3 rounded-3xl border border-forum-border bg-forum-surface p-4">
         <Avatar src={comment.author.avatar} alt={comment.author.name} size={40} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">

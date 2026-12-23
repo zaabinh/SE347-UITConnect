@@ -11,7 +11,7 @@ type TagProps = {
 function Tag({ label, active = false, onClick }: TagProps) {
   const className = `rounded-full px-3 py-1 text-xs font-medium transition-all duration-200 ${
     active
-      ? 'bg-gradient-to-r from-uit-600 to-uit-500 text-white shadow-sm'
+      ? 'bg-gradient-to-r from-uit-600 to-uit-500 text-white'
       : 'border border-uit-100 bg-uit-50/80 text-ink-600 hover:border-uit-300 hover:bg-uit-100 hover:text-uit-700'
   }`;
 

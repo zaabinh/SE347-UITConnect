@@ -123,7 +123,7 @@ export default function PostEditor({ mode, initialValue = emptyDraft, onSubmit, 
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
       <section className="card-surface p-6">
         <div className="space-y-5">
-          <Input id="post-title" label={t('editorTitle')} value={draft.title} onChange={(event) => setDraft((prev) => ({ ...prev, title: event.target.value }))} placeholder={t('editorTitlePlaceholder')} />
+          <Input id="post-title" label={t('editorTitle')} value={draft.title} onChange={(event) => setDraft((prev) => ({ ...prev, title: event.target.value }))} placeholder={t('editorTitlePlaceholder')} className="bg-uit-50/60 text-lg font-semibold text-ink-900 ring-1 ring-uit-200 placeholder:text-ink-400 focus:bg-forum-surface focus:ring-2 focus:ring-uit-400" />
           {titleError ? <p className="text-xs font-medium text-rose-600">{titleError}</p> : null}
           <label className="block space-y-2">
             <span className="text-sm font-medium text-slate-700">{t('editorContent')}</span>

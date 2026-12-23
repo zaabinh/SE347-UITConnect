@@ -341,7 +341,7 @@ function AdminOperations() {
 
 function Stat({ title, value }: Readonly<{ title: string; value: number }>) {
   return (
-    <article className="rounded-2xl border border-slate-200 bg-white/80 p-4">
+    <article className="rounded-2xl border border-forum-border bg-forum-surface/80 p-4">
       <p className="text-xs uppercase tracking-[0.2em] text-ink-400">{title}</p>
       <p className="mt-2 text-2xl font-semibold text-ink-900">{value}</p>
     </article>

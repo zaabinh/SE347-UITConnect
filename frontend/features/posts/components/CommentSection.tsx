@@ -77,7 +77,7 @@ export default function CommentSection({ postId, currentUser }: CommentSectionPr
           value={value}
           onChange={(event) => setValue(event.target.value)}
           placeholder={t('commentPlaceholder')}
-          className="min-h-28 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none transition-all duration-200 focus:border-forum-primary"
+          className="min-h-28 w-full rounded-2xl border border-forum-border bg-forum-surface px-4 py-3 text-sm text-slate-700 outline-none transition-all duration-200 focus:border-forum-primary"
         />
         <div className="mt-3 flex justify-end">
           <button

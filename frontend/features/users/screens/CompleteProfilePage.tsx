@@ -37,7 +37,7 @@ export default function CompleteProfilePage() {
     <Suspense
       fallback={
         <main className="flex min-h-screen items-center justify-center bg-slate-100">
-          <div className="rounded-2xl bg-white px-6 py-4 text-sm text-slate-700 shadow-card">{t('profileFormLoading')}</div>
+          <div className="rounded-2xl border border-forum-border bg-forum-surface px-6 py-4 text-sm text-slate-700">{t('profileFormLoading')}</div>
         </main>
       }
     >
@@ -165,8 +165,8 @@ function CompleteProfileContent() {
   }, [avatarPreview]);
 
   return (
-    <main className="min-h-screen bg-gradient-to-br from-slate-100 via-blue-50/50 to-slate-100 px-4 py-8">
-      <section className="mx-auto w-full max-w-4xl rounded-3xl border border-white/70 bg-white/90 p-6 shadow-card backdrop-blur sm:p-8">
+    <main className="min-h-screen bg-gradient-to-br from-slate-100 via-uit-50/50 to-slate-100 px-4 py-8">
+      <section className="mx-auto w-full max-w-4xl rounded-3xl border border-forum-border bg-forum-surface/90 p-6 backdrop-blur sm:p-8">
         <div className="mb-6 border-b border-slate-100 pb-5">
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
             {promptDetails ? t('profileDetailsTitle') : t('profileCompleteTitle')}
@@ -208,7 +208,7 @@ function CompleteProfileContent() {
             <aside className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">{t('profileAvatar')}</p>
               <div className="mt-3 flex items-center gap-3">
-                <div className="h-16 w-16 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                <div className="h-16 w-16 overflow-hidden rounded-2xl border border-forum-border bg-forum-surface">
                   {avatarPreview || form.avatarUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={avatarPreview || form.avatarUrl} alt={t('profileAvatarPreview')} className="h-full w-full object-cover" />
@@ -216,7 +216,7 @@ function CompleteProfileContent() {
                     <div className="flex h-full w-full items-center justify-center text-xs text-slate-400">{t('postNoImage')}</div>
                   )}
                 </div>
-                <label className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:border-slate-300">
+                <label className="rounded-xl border border-forum-border bg-forum-surface px-3 py-2 text-sm font-medium text-slate-700 hover:border-slate-300">
                   <span>{t('profileUpload')}</span>
                   <input type="file" accept="image/jpeg,image/png" disabled={uploading} className="hidden" onChange={(e) => onAvatarUpload(e.target.files?.[0])} />
                 </label>
@@ -260,7 +260,7 @@ function CompleteProfileContent() {
                         major: e.target.value === 'Other' ? '' : e.target.value,
                       }))
                     }
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                    className="w-full rounded-xl border border-slate-300 bg-forum-surface px-3 py-2.5 text-sm"
                   >
                     <option value="">{t('profileSelectMajor')}</option>
                     {MAJORS.map((m) => (
@@ -284,7 +284,7 @@ function CompleteProfileContent() {
                   <select
                     value={form.academicYear}
                     onChange={(e) => setForm((p) => ({ ...p, academicYear: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                    className="w-full rounded-xl border border-slate-300 bg-forum-surface px-3 py-2.5 text-sm"
                   >
                     <option value="">{t('profileSelectYear')}</option>
                     {[1, 2, 3, 4, 5, 6].map((y) => (
@@ -306,7 +306,7 @@ function CompleteProfileContent() {
                       careerGoal: e.target.value === 'Other' ? '' : e.target.value,
                     }))
                   }
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                  className="w-full rounded-xl border border-slate-300 bg-forum-surface px-3 py-2.5 text-sm"
                 >
                   <option value="">{t('profileSelectCareerGoal')}</option>
                   {goalOptions.map((g) => (
@@ -342,7 +342,7 @@ function CompleteProfileContent() {
                         type="button"
                         onClick={() => toggleTag(tag)}
                         className={`rounded-full border px-3 py-1 text-sm transition ${
-                          active ? 'border-forum-primary bg-forum-primary/10 text-forum-primary' : 'border-slate-300 bg-white text-slate-700'
+                          active ? 'border-forum-primary bg-forum-primary/10 text-forum-primary' : 'border-slate-300 bg-forum-surface text-slate-700'
                         }`}
                       >
                         #{tag}
@@ -357,7 +357,7 @@ function CompleteProfileContent() {
                 <textarea
                   value={form.bio}
                   onChange={(e) => setForm((prev) => ({ ...prev, bio: e.target.value }))}
-                  className="min-h-28 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                  className="min-h-28 w-full rounded-xl border border-slate-300 bg-forum-surface px-3 py-2.5 text-sm"
                   placeholder={t('profileBioPlaceholder')}
                 />
               </label>

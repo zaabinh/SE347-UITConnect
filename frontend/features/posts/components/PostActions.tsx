@@ -60,7 +60,7 @@ function PostActions({ post, compact = false, onCommentClick, liked, bookmarked,
         disabled={pending !== null}
         onClick={() => toggle('like')}
         className={`inline-flex items-center gap-2 border transition-all duration-200 ${baseClass} ${
-          liked ? 'border-uit-300 bg-uit-50 text-uit-700' : 'border-white/70 bg-white/80 text-ink-600 hover:border-uit-300 hover:text-uit-700'
+          liked ? 'border-uit-300 bg-uit-50 text-uit-700' : 'border-forum-border bg-forum-surface/80 text-ink-600 hover:border-uit-300 hover:text-uit-700'
         }`}
       >
         <BiUpvote className="h-4 w-4" />
@@ -70,7 +70,7 @@ function PostActions({ post, compact = false, onCommentClick, liked, bookmarked,
         type="button"
         aria-label={t('postComments')}
         onClick={onCommentClick}
-        className={`inline-flex items-center gap-2 border border-white/70 bg-white/80 text-ink-600 transition-all duration-200 hover:border-uit-300 hover:text-uit-700 ${baseClass}`}
+        className={`inline-flex items-center gap-2 border border-forum-border bg-forum-surface/80 text-ink-600 transition-all duration-200 hover:border-uit-300 hover:text-uit-700 ${baseClass}`}
       >
         <FaRegComment className="h-4 w-4" />
         {post.comments}
@@ -81,7 +81,7 @@ function PostActions({ post, compact = false, onCommentClick, liked, bookmarked,
         disabled={pending !== null}
         onClick={() => toggle('bookmark')}
         className={`inline-flex items-center gap-2 border transition-all duration-200 ${baseClass} ${
-          bookmarked ? 'border-uit-300 bg-uit-50 text-uit-700' : 'border-white/70 bg-white/80 text-ink-600 hover:border-uit-300 hover:text-uit-700'
+          bookmarked ? 'border-uit-300 bg-uit-50 text-uit-700' : 'border-forum-border bg-forum-surface/80 text-ink-600 hover:border-uit-300 hover:text-uit-700'
         }`}
       >
         {bookmarked ? <BsBookmarkFill className="h-4 w-4" /> : <BsBookmark className="h-4 w-4" />}
@@ -90,7 +90,7 @@ function PostActions({ post, compact = false, onCommentClick, liked, bookmarked,
       <button
         type="button"
         onClick={() => router.push('/post/' + post.id + '/share')}
-        className={`inline-flex items-center gap-2 border border-white/70 bg-white/80 text-ink-600 transition-all duration-200 hover:border-uit-300 hover:text-uit-700 ${baseClass}`}
+        className={`inline-flex items-center gap-2 border border-forum-border bg-forum-surface/80 text-ink-600 transition-all duration-200 hover:border-uit-300 hover:text-uit-700 ${baseClass}`}
       >
         <FiShare2 className="h-4 w-4" />
         {t('postShare')}
@@ -103,7 +103,7 @@ function PostActions({ post, compact = false, onCommentClick, liked, bookmarked,
               setReportError('');
               setIsReportOpen(true);
             }}
-            className={`inline-flex items-center gap-2 border border-white/70 bg-white/80 text-ink-600 transition-all duration-200 hover:border-rose-300 hover:text-rose-600 ${baseClass}`}
+            className={`inline-flex items-center gap-2 border border-forum-border bg-forum-surface/80 text-ink-600 transition-all duration-200 hover:border-rose-300 hover:text-rose-600 ${baseClass}`}
           >
             <FiFlag className="h-4 w-4" />
             {t('postReport')}

@@ -334,67 +334,69 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
 
   return (
     <section className="space-y-5">
-      <section className="dashboard-card overflow-hidden p-5">
-        <div className="flex items-start gap-4">
-          <Avatar src={currentUser?.avatar || FALLBACK_AVATAR} alt={currentUser?.name || t('feedCurrentUser')} size={52} />
-          <div className="min-w-0 flex-1">
-            <div className="rounded-[26px] border border-uit-100 bg-gradient-to-r from-uit-50 via-white to-ai-cyan/10 p-4">
-              <input
-                type="text"
-                value={quickPostTitle}
-                onChange={(event) => setQuickPostTitle(event.target.value)}
-                placeholder={t('feedQuickTitlePlaceholder')}
-                className="w-full rounded-2xl border border-uit-100 bg-white/90 px-4 py-2.5 text-sm text-ink-700 outline-none transition-all duration-200 focus:border-uit-300"
-              />
-              <textarea
-                value={quickPostContent}
-                onChange={(event) => setQuickPostContent(event.target.value)}
-                placeholder={t('feedQuickContentPlaceholder')}
-                className="mt-3 min-h-[110px] w-full rounded-2xl border border-uit-100 bg-white/90 px-4 py-3 text-sm leading-7 text-ink-700 outline-none transition-all duration-200 focus:border-uit-300"
-              />
-              {tags.length > 0 && (
-                <div className="mt-3 space-y-2">
-                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-ink-500">{t('feedTags')}</p>
-                  <div className="flex flex-wrap gap-2">
-                    {quickSuggestedTags.map((tag) => {
-                      const active = quickSelectedTags.includes(tag);
-                      return (
-                        <button
-                          key={`quick-tag-${tag}`}
-                          type="button"
-                          onClick={() =>
-                            setQuickSelectedTags((prev) =>
-                              prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
-                            )
-                          }
-                          className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
-                            active
-                              ? 'border-uit-400 bg-uit-100 text-uit-800'
-                              : 'border-uit-100 bg-white text-ink-600 hover:border-uit-300 hover:bg-uit-50'
-                          }`}
-                        >
-                          #{tag}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+      <section className="dashboard-card overflow-hidden p-4 sm:p-5">
+        <div className="flex items-center gap-3">
+          <div className="shrink-0">
+            <Avatar src={currentUser?.avatar || FALLBACK_AVATAR} alt={currentUser?.name || t('feedCurrentUser')} size={40} />
+          </div>
+          <input
+            type="text"
+            value={quickPostTitle}
+            onChange={(event) => setQuickPostTitle(event.target.value)}
+            placeholder={t('feedQuickTitlePlaceholder')}
+            aria-label={t('feedQuickTitlePlaceholder')}
+            className="min-w-0 flex-1 rounded-xl border border-forum-border bg-uit-50/50 px-3 py-2 text-sm font-medium text-ink-800 outline-none transition-colors placeholder:text-ink-500 focus:border-uit-500 focus:bg-forum-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-uit-400"
+          />
+        </div>
+        <textarea
+          value={quickPostContent}
+          onChange={(event) => setQuickPostContent(event.target.value)}
+          placeholder={t('feedQuickContentPlaceholder')}
+          aria-label={t('feedQuickContentPlaceholder')}
+          rows={2}
+          className="mt-3 block min-h-[76px] w-full resize-y rounded-2xl border border-uit-100 bg-uit-50/40 px-3 py-2.5 text-sm leading-6 text-ink-700 outline-none transition-colors placeholder:text-ink-400 focus:border-uit-300 focus:bg-forum-surface"
+        />
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-forum-border/40 pt-3">
+          {tags.length > 0 && (
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-xs font-medium text-ink-500">{t('feedTags')}</span>
+              {quickSuggestedTags.map((tag) => {
+                const active = quickSelectedTags.includes(tag);
+                return (
+                  <button
+                    key={`quick-tag-${tag}`}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() =>
+                      setQuickSelectedTags((prev) =>
+                        prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
+                      )
+                    }
+                    className={`max-w-full break-words rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                      active
+                        ? 'border-uit-400 bg-uit-100 text-uit-800'
+                        : 'border-uit-100 text-ink-500 hover:border-uit-300 hover:bg-uit-50'
+                    }`}
+                  >
+                    #{tag}
+                  </button>
+                );
+              })}
             </div>
-            <div className="mt-4 flex flex-wrap gap-3">
-              <Button
-                className="gap-2"
-                onClick={handleQuickCreatePost}
-                disabled={!quickPostContent.trim() || quickPostSubmitting}
-              >
-                <FiSend className="h-4 w-4" />
-                {quickPostSubmitting ? t('feedPublishing') : t('feedPublish')}
-              </Button>
-              <Button className="gap-2" variant="outline" onClick={() => router.push('/create')}>
-                <FiPlusCircle className="h-4 w-4" />
-                {t('feedOpenFullComposer')}
-              </Button>
-            </div>
+          )}
+          <div className="ml-auto flex w-full items-center justify-end gap-2 sm:w-auto">
+            <Button className="gap-2" variant="ghost" onClick={() => router.push('/create')}>
+              <FiPlusCircle className="h-4 w-4 shrink-0" />
+              {t('feedOpenFullComposer')}
+            </Button>
+            <Button
+              className="shrink-0 gap-2"
+              onClick={handleQuickCreatePost}
+              disabled={!quickPostContent.trim() || quickPostSubmitting}
+            >
+              <FiSend className="h-4 w-4" />
+              {quickPostSubmitting ? t('feedPublishing') : t('feedPublish')}
+            </Button>
           </div>
         </div>
       </section>
@@ -427,7 +429,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
           ))}
         </div>
       ) : searchQuery ? (
-        <div className="rounded-[24px] border border-white/70 bg-white/80 px-4 py-3 text-sm text-ink-600 shadow-card">
+        <div className="rounded-[24px] border border-forum-border bg-forum-surface/80 px-4 py-3 text-sm text-ink-600">
           {t('feedSearchResults')} <span className="font-semibold text-ink-900">&quot;{searchQuery}&quot;</span>
         </div>
       ) : null}
