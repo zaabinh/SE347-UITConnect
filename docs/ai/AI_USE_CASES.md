@@ -1,7 +1,7 @@
 # AI Use-Case Inventory
 
 > **Issue:** #7 — [AI-01] Extract Shared AI Service, Model Serving & API Contracts
-> **Trạng thái tài liệu:** Scope đã được @zaabinh duyệt trong review PR #11. Hiện trạng đối chiếu với `develop` tại `53d44a4`, ngày 22/12/2026
+> **Trạng thái tài liệu:** Scope đã được @zaabinh duyệt trong review PR #11. Hiện trạng đối chiếu với `develop` tại `bdf1d68`, ngày 23/12/2026
 > **Phạm vi:** Kiểm kê hiện trạng và đề xuất use case. Tài liệu này **không** mô tả bất kỳ API AI nào là đã triển khai.
 
 ## 0. Quy ước trạng thái
@@ -20,13 +20,14 @@
 
 ### 1.1 Backend và AI Service
 
-- `develop` chưa có module `ai`, endpoint AI, thư viện LLM hoặc Redis.
-- PR #29 của Chiều thêm `ai-service/` với endpoint nội bộ `/internal/v1/embeddings`. PR đã được approve nhưng **chưa merge** tại thời điểm cập nhật. PR này chưa có Gemini, Draft hoặc Discussion.
-- Feed và recommendation hiện dùng thống kê, trọng số và độ tương đồng văn bản, không dùng LLM hoặc embedding:
+- `develop` chưa có module `ai`, public endpoint AI, thư viện LLM hoặc Redis.
+- `ai-service/` đã có embedding (PR #29) và runtime riêng cho generation (PR #30). Semantic search dùng `AIServiceClient` (PR #32), mặc định tắt.
+- Chưa có Gemini, Draft hoặc Discussion.
+- Với cấu hình mặc định, feed và recommendation dùng thống kê, trọng số và độ tương đồng văn bản:
 
 | Endpoint | Trạng thái |
 |---|---|
-| `GET /api/v1/feed` | Implemented (non-LLM). Hybrid ranking có feature flag, mặc định tắt |
+| `GET /api/v1/feed` | Implemented (non-LLM). Hybrid ranking và semantic search có feature flag, mặc định tắt |
 | `GET /api/v1/recommendations/trending`, `/collaborative`, `/profile` | Implemented (non-LLM) |
 | `GET /api/v1/recommendations/posts/{post_id}/similar` | Implemented (non-LLM) |
 | `GET /api/v1/recommendations/profile-summary`, `/profile-analysis` | Implemented (non-LLM) |
@@ -100,4 +101,4 @@
 | Bài share | Phải kiểm tra bài gốc |
 | UI placeholder | Đã ẩn hoặc gỡ ở #4 |
 
-Các câu hỏi còn lại nằm ở mục 10 của [AI_architecture.md](AI_architecture.md).
+Trạng thái các quyết định nằm ở mục 10 của [AI_architecture.md](AI_architecture.md).

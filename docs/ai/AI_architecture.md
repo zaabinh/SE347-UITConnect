@@ -1,8 +1,8 @@
 # AI Draft & Discussion: Architecture and API Proposal
 
 > **Issue:** [#7 AI-01](https://github.com/zaabinh/SE347-UITConnect/issues/7) · **PR:** [#11](https://github.com/zaabinh/SE347-UITConnect/pull/11)
-> **Trạng thái:** Proposed. Chưa có code cho Draft, Discussion hoặc Gemini. Cập nhật 22/12/2026 theo quyết định AI Service độc lập ngày 21/12/2026.
-> **Phạm vi:** AI Draft (P0) và Discussion Assistant (P1). Embedding, semantic search và tag suggestion do Chiều phụ trách (#9, #25, PR #29).
+> **Trạng thái:** Proposed. Chưa có code cho Draft, Discussion hoặc Gemini. Cập nhật 23/12/2026 theo review PR #11 và runtime đã merge ở PR #30, #32.
+> **Phạm vi:** AI Draft (P0) và Discussion Assistant (P1). Embedding, semantic search và tag suggestion do Chiều phụ trách (#9, #25, PR #29, #30, #32).
 > **Nguồn chuẩn:** Ranh giới hệ thống theo [ARCHITECTURE.md](../development/ARCHITECTURE.md). Public API theo [API_CONTRACT.md](../API_CONTRACT.md). DTO trong file này là **đề xuất để review**, không phải contract chính thức.
 
 ## 1. Quyết định đã chốt
@@ -16,6 +16,8 @@
 | Đồng thời | Async Gemini client, `asyncio.Semaphore`, có acquisition timeout và provider timeout | Review PR #11 |
 | Context | Chỉ nội dung công khai, còn hiệu lực. Bài share phải kiểm tra bài gốc | Review PR #11 |
 | Lỗi | `ProblemDetails` có trường `code` | API-01 |
+| Giai đoạn thử nghiệm | Gemini Free với dữ liệu giả. Chưa bật cho người dùng thật | Review PR #11 |
+| Client | Chiều sở hữu `AIServiceClient`, Duy thêm method generation trên cùng client | Review PR #11 |
 | Deploy | Bình phụ trách. Duy và Chiều bàn giao bản chạy local | Issue #7 |
 
 ## 2. Kiến trúc
@@ -65,7 +67,7 @@ ai-service/
   prompts/          draft.v1.md, discussion.v1.md
 ```
 
-`AIServiceClient` phục vụ cả Duy và Chiều, nên chỉ có một bản. Người viết cần được hai bên thống nhất (mục 10).
+`AIServiceClient` đã có trên `develop` (PR #32), hiện chỉ có `embed()`. Khi thêm generation cần giữ bộ đếm lỗi và cooldown riêng, để Gemini lỗi không làm tắt semantic search và ngược lại. Timeout cũng cần đặt riêng vì `AI_TIMEOUT_MS` mặc định là 1000 ms cho embedding.
 
 ### 2.2 Quy tắc phụ thuộc
 
@@ -93,7 +95,7 @@ sequenceDiagram
         C-->>U: 429 AI_QUOTA_EXCEEDED
     else Còn quota
         C->>S: POST /internal/v1/draft
-        S->>S: Chờ slot trong thời hạn
+        S->>S: admit() kiểm tra token, readiness, slot
         S->>G: Generate
         alt Thành công
             G-->>S: JSON
@@ -124,16 +126,22 @@ sequenceDiagram
     C->>S: POST /internal/v1/discussion
     S-->>C: Tóm tắt và source id
     C->>C: Loại source id không có trong context
-    C->>D: Kiểm tra lại post và comment được trích
-    C-->>U: 200 kèm nguồn
+    C->>D: Kiểm tra lại toàn bộ snapshot đã gửi
+    alt Snapshot còn nguyên
+        C-->>U: 200 kèm nguồn
+    else Có thay đổi
+        C-->>U: 409 AI_CONTEXT_CHANGED
+    end
 ```
+
+**Kiểm tra lại snapshot.** Tóm tắt có thể chứa ý từ mọi mục đã gửi, không chỉ mục được trích. Vì vậy sau inference, CoreAPI kiểm tra lại **toàn bộ** snapshot: user còn được phép, post, bài gốc (nếu là bài share) và từng comment vẫn `active`, nội dung không đổi so với hash lúc gửi. Chỉ cần một mục không đạt, CoreAPI bỏ cả kết quả và trả 409 `AI_CONTEXT_CHANGED`. Comment mới xuất hiện trong lúc chờ không làm kết quả mất hiệu lực.
 
 ### 3.3 Đặc tính chung
 
 | Thuộc tính | Đề xuất |
 |---|---|
 | Kiểu xử lý | Sync, non-streaming |
-| Chờ slot ở AI Service | Tối đa 2 giây, quá hạn trả 429 nội bộ |
+| Slot ở AI Service | Dùng `runtime.generation.admit()` (PR #30). Hết slot thì trả 429 nội bộ ngay, không xếp hàng |
 | Gọi Gemini | Tối đa 15 giây, quá hạn thì hủy lời gọi |
 | CoreAPI chờ AI Service | Tối đa 20 giây tổng |
 | Retry | Không tự retry, để tránh tăng chi phí và thời gian chờ |
@@ -143,12 +151,12 @@ sequenceDiagram
 
 Hai lưu ý khi triển khai trên code hiện tại:
 
-1. **DB session:** `get_current_user` đã query DB, nên session đang mở transaction trước khi vào use case. Phải copy dữ liệu cần dùng rồi `rollback()` hoặc `close()` session **trước** khi gọi AI.
-2. **Threadpool:** Các endpoint CoreAPI là hàm `def`, mỗi lời gọi AI chiếm một thread tới 20 giây. Giới hạn 8 lời gọi giữ phần thread còn lại cho chức năng chính.
+1. **DB session:** `require_active_verified_user` đã query DB, nên session đang mở transaction trước khi vào use case. Phải copy dữ liệu cần dùng rồi kết thúc transaction **trước** khi gọi AI.
+2. **Async client:** `AIServiceClient` dùng `httpx.AsyncClient`, nên endpoint AI là `async def`. Query SQLAlchemy đồng bộ phải chạy trong threadpool để không chặn event loop.
 
 ## 4. Đề xuất Public API
 
-Cả hai endpoint yêu cầu Bearer JWT và quyền `active_user`. Request dùng `extra="forbid"`. Trả 200 vì không tạo tài nguyên lưu trữ.
+Cả hai endpoint dùng dependency `require_active_verified_user` (nhãn `active_user` trong API Contract). Request dùng `extra="forbid"`. Trả 200 vì không tạo tài nguyên lưu trữ.
 
 ### 4.1 `POST /api/v1/ai/drafts`
 
@@ -179,7 +187,7 @@ Cả hai endpoint yêu cầu Bearer JWT và quyền `active_user`. Request dùng
 }
 ```
 
-`title` dài 5–255 ký tự để khớp `CreatePostRequest`. `content` tối đa 6000 ký tự. `suggested_tags` tối đa 5 và chỉ gồm tag đã tồn tại.
+`title` dài 5–255 ký tự để khớp `CreatePostRequest`. `content` tối đa 3000 ký tự. `suggested_tags` tối đa 5 và chỉ gồm tag đã tồn tại.
 
 ### 4.2 `POST /api/v1/ai/posts/{post_id}/discussion-summaries`
 
@@ -199,7 +207,7 @@ Cả hai endpoint yêu cầu Bearer JWT và quyền `active_user`. Request dùng
 }
 ```
 
-`coverage` cho người dùng biết tóm tắt dựa trên bao nhiêu comment. Ý không còn nguồn hợp lệ bị loại. Nếu không còn ý nào, trả 503 `AI_UNAVAILABLE`.
+`summary` tối đa 1200 ký tự. Tối đa 5 `key_points`, mỗi ý tối đa 300 ký tự và 3 nguồn. `coverage` cho người dùng biết tóm tắt dựa trên bao nhiêu comment. Ý không còn nguồn hợp lệ bị loại. Nếu không còn ý nào, trả 503 `AI_UNAVAILABLE`.
 
 ### 4.3 Mã lỗi
 
@@ -209,12 +217,13 @@ Cả hai endpoint yêu cầu Bearer JWT và quyền `active_user`. Request dùng
 | 404 | `NOT_FOUND` | Bài không tồn tại hoặc đã xóa |
 | 409 | `AI_CONTEXT_NOT_PUBLIC` | Người gọi xem được nhưng bài chưa công khai, hoặc bài gốc của bài share không còn active |
 | 409 | `AI_NO_DISCUSSION` | Bài chưa có comment active |
+| 409 | `AI_CONTEXT_CHANGED` | Nội dung trong snapshot bị sửa, ẩn hoặc xóa trong lúc chờ AI. User có thể thử lại |
 | 422 | `VALIDATION_ERROR` | Input sai |
 | 422 | `AI_CONTENT_BLOCKED` | Provider từ chối nội dung |
 | 429 | `AI_QUOTA_EXCEEDED` | Hết lượt của user, kèm `Retry-After` |
 | 503 | `AI_UNAVAILABLE` | AI tắt, timeout, quá tải, hết ngân sách chung, Redis lỗi hoặc response không hợp lệ |
 
-Cần Bình duyệt ở API-01:
+Bình đã duyệt đề xuất và HTTP 503 trong review PR #11. `AI_CONTEXT_CHANGED` được thêm sau review, cần Bình xác nhận. Khi triển khai cần cập nhật API Contract và OpenAPI cùng PR. Lưu ý:
 - Contract hiện chưa khai báo status 503.
 - `problem()` trong `core/exceptions.py` đổi `detail` của **mọi** lỗi từ 500 trở lên thành `Internal server error.` Frontend vì vậy phải dựa vào `code`, không dựa vào `detail`, để hiện thông báo AI tạm không khả dụng.
 
@@ -256,19 +265,25 @@ Trả `summary`, `key_points[].text`, `key_points[].source_ids`, `prompt_version
 |---|---|---|
 | 401, 413, 415 | Như embedding | Token, kích thước, content type |
 | 422 | `invalid_request`, `content_blocked` | Input sai hoặc bị provider chặn |
-| 429 | `busy` | Hết slot hoặc provider báo hết quota |
+| 429 | `busy` | Hết slot, vượt rate limit hoặc provider báo hết quota |
 | 502 | `provider_error`, `invalid_output` | Gemini lỗi hoặc output sai cấu trúc |
-| 503 | `generation_disabled` | Chưa cấu hình provider |
+| 503 | `not_ready` | Generation đang tắt hoặc provider chưa sẵn sàng |
 | 504 | `deadline_exceeded` | Quá thời hạn |
 
-### 5.1 Thay đổi cần có trên nền PR #29
+### 5.1 Runtime dùng chung (đã merge ở PR #30)
 
-| Hiện tại | Cần thay đổi |
+| Thành phần | Hiện trạng trên `develop` |
 |---|---|
-| Network `ai_private` có `internal: true` | Thêm network có outbound chỉ cho `ai-service`. Không publish cổng ra host |
-| `admit()` kiểm tra token và model MiniLM cùng lúc | Tách xác thực token khỏi kiểm tra embedding |
-| Timeout, slot, rate limit dùng chung | Cấu hình riêng cho generation |
-| `/ready` chỉ có `embeddings` | Thêm `generation`. Không gọi Gemini khi probe |
+| Outbound | Overlay `docker-compose.ai-egress.yml`, mặc định không dùng |
+| Xác thực | `admit()` kiểm tra service token trước, không phụ thuộc MiniLM |
+| Giới hạn | Generation có timeout, slot và rate limit riêng qua `AI_GENERATION_*` |
+
+**Readiness của generation:**
+- `ready = True` khi `AI_GENERATION_ENABLED=true` và provider đã khởi tạo với cấu hình hợp lệ.
+- `ready = False` khi thiếu key, thiếu model hoặc service đang dừng.
+- `/ready` không gọi Gemini, nên `ready` không bảo đảm key còn hiệu lực hoặc còn quota.
+- CoreAPI đọc cờ `generation`, không dùng mã HTTP chung của `/ready`.
+- Lỗi generation không làm embedding ngừng phục vụ, và ngược lại.
 
 ## 6. Provider, prompt và cấu hình
 
@@ -286,11 +301,15 @@ Prompt lưu thành file có version. Khi đổi prompt, tạo version mới và 
 | CoreAPI | `AI_SERVICE_URL`, `AI_SERVICE_TOKEN` | Trống |
 | CoreAPI | `AI_SERVICE_ENABLED`, `AI_DRAFT_ENABLED`, `AI_DISCUSSION_ENABLED` | `false` |
 | CoreAPI | `AI_GENERATION_TIMEOUT_MS` | `20000` |
-| CoreAPI | `AI_DRAFT_DAILY_LIMIT`, `AI_DISCUSSION_DAILY_LIMIT`, `AI_GLOBAL_DAILY_LIMIT` | `10`, `20`, `500` |
-| AI Service | `GENERATION_PROVIDER` | `disabled` (hoặc `fake`, `gemini`) |
-| AI Service | `GEMINI_API_KEY`, `GEMINI_MODEL` | Trống |
-| AI Service | `GENERATION_TIMEOUT_MS`, `GENERATION_QUEUE_TIMEOUT_MS` | `15000`, `2000` |
-| AI Service | `GENERATION_CONCURRENCY`, `GENERATION_MAX_OUTPUT_TOKENS` | `4`, `2048` |
+| CoreAPI | `AI_DRAFT_DAILY_LIMIT`, `AI_DISCUSSION_DAILY_LIMIT`, `AI_GLOBAL_DAILY_LIMIT` | `5`, `5`, `50` |
+| AI Service | `AI_GENERATION_ENABLED` (đã có) | `false` |
+| AI Service | `AI_GENERATION_TIMEOUT_MS` (đã có, mặc định `30000`) | Đặt `15000` |
+| AI Service | `AI_GENERATION_CONCURRENCY`, `AI_GENERATION_REQUESTS_PER_MINUTE` (đã có) | `3`, `20` |
+| AI Service | `AI_GENERATION_PROVIDER` (mới) | Trống (hoặc `fake`, `gemini`) |
+| AI Service | `AI_GENERATION_MAX_OUTPUT_TOKENS` (mới) | `2048` |
+| AI Service | `GEMINI_API_KEY`, `GEMINI_MODEL` (mới) | Trống |
+
+Timeout của AI Service phải nhỏ hơn 20 giây mà CoreAPI chờ, để request không tiếp tục chạy khi CoreAPI đã bỏ.
 
 Các con số là điểm khởi đầu, cần chỉnh theo số đo thực tế.
 
@@ -302,7 +321,17 @@ Các con số là điểm khởi đầu, cần chỉnh theo số đo thực tế
 - Redis lỗi thì endpoint AI trả 503. Chức năng khác không bị ảnh hưởng.
 - `FakeUsageLimiter` dùng cho test và phát triển khi chưa có Redis. Không dùng ở staging hoặc production.
 
-**Ước tính chi phí.** Giả định 1000 draft (700 token vào, 1000 token ra) và 500 tóm tắt (6000 vào, 800 ra) mỗi tháng. Token suy luận (thinking) tính vào token ra, nên số thật có thể cao hơn.
+**Giới hạn mỗi request.**
+
+| | Draft | Discussion |
+|---|---|---|
+| Input | Tối đa 1 `topic` và 8 `key_points` theo mục 4.1 | Tối đa 12000 ký tự context |
+| Token ra (gồm thinking) | 2048 | 2048 |
+| Output bị cắt vì hết token | Coi là `invalid_output`, không trả bản dở dang | Như Draft |
+
+**Ngân sách thử nghiệm.** Gemini Free với dữ liệu giả, chi phí $0, tối đa 50 request mỗi ngày cho toàn hệ thống. Nếu sau này chuyển sang gói trả phí với cùng giới hạn, giả định mỗi request dùng 6000 token vào và đủ 2048 token ra, `gemini-3.5-flash-lite` tốn tối đa khoảng $0.35 mỗi ngày. Tăng quota cần Bình duyệt.
+
+**Ước tính chi phí khi dùng thật.** Giả định 1000 draft (700 token vào, 1000 token ra) và 500 tóm tắt (6000 vào, 800 ra) mỗi tháng. Token suy luận (thinking) tính vào token ra, nên số thật có thể cao hơn.
 
 | Model | Giá mỗi 1 triệu token, vào / ra | Ước tính mỗi tháng |
 |---|---|---|
@@ -378,27 +407,28 @@ Mỗi lời gọi ghi `request_id`, `feature`, `status`, `prompt_version`, `mode
 - [ ] Hết quota trả 429. Hai request đồng thời không vượt quota.
 - [ ] Redis lỗi chỉ ảnh hưởng endpoint AI.
 - [ ] Bài `pending`, `rejected`, `hidden`, `deleted` và bài share có bài gốc bị ẩn: không gọi AI Service.
-- [ ] Bài hoặc comment bị ẩn trong lúc chờ AI: không trả nội dung liên quan.
+- [ ] Bất kỳ mục nào trong snapshot bị sửa, ẩn hoặc xóa trong lúc chờ AI, kể cả comment không được trích: trả 409 `AI_CONTEXT_CHANGED`, không trả tóm tắt.
 - [ ] Source id lạ bị loại.
 - [ ] Không giữ DB connection trong lúc gọi AI.
 - [ ] Draft hoạt động khi model embedding chưa sẵn sàng.
+- [ ] Generation lỗi liên tiếp không làm semantic search vào cooldown.
 - [ ] Log không chứa prompt, output hoặc secret.
 
-## 10. Câu hỏi cần chốt
+## 10. Trạng thái các quyết định
 
-| # | Câu hỏi | Người chốt | Đề xuất |
-|---|---|---|---|
-| 1 | Duyệt path, DTO, mã lỗi và status 503 ở mục 4 | Bình | Như mục 4 |
-| 2 | Ai viết `AIServiceClient` | Duy, Chiều | Chiều viết lõi trong PR 3, Duy thêm Draft và Discussion |
-| 3 | Bốn thay đổi trên nền PR #29 | Chiều, Bình | Gộp vào PR Gemini của Duy |
-| 4 | Dùng gói Gemini trả phí, ngân sách mỗi tháng | Bình | Trả phí trước khi có dữ liệu thật |
-| 5 | Người dùng dưới 18 tuổi | Cả nhóm | Chưa bật cho người dùng thật khi chưa có cách xử lý |
-| 6 | Khi nào có Redis | Bình | Dùng `FakeUsageLimiter` cho tới khi có |
+| # | Nội dung | Trạng thái |
+|---|---|---|
+| 1 | Path, DTO, HTTP 503 | Bình đã duyệt. Còn `AI_CONTEXT_CHANGED` cần xác nhận |
+| 2 | `AIServiceClient` | Chiều đã merge ở PR #32. Duy thêm method generation |
+| 3 | Bốn thay đổi trên AI Service | Chiều đã merge ở PR #30 |
+| 4 | Gói Gemini | Free với dữ liệu giả trong giai đoạn thử nghiệm |
+| 5 | Quyền riêng tư và người dùng dưới 18 tuổi | Chưa giải quyết. Chưa bật cho người dùng thật |
+| 6 | Redis | Bình bàn giao sau. Tạm dùng `FakeUsageLimiter` |
 
 ## 11. Thứ tự triển khai
 
-1. **PR A, AI Service:** tách `admit()`, `ModelProvider`, `FakeProvider`, `/internal/v1/draft`.
-2. **PR B, AI Service:** `GeminiProvider`, network outbound, chạy thử local.
+1. **PR A, AI Service:** `ModelProvider`, `FakeProvider`, prompt `draft.v1`, `/internal/v1/draft`.
+2. **PR B, AI Service:** `GeminiProvider`, chạy thử local với dữ liệu giả.
 3. **PR C, CoreAPI:** module `ai`, `UsageLimiter`, `POST /api/v1/ai/drafts`, cập nhật OpenAPI theo quy trình API-01.
 4. **PR D:** Discussion Assistant ở cả hai phía.
 5. **Bàn giao cho Bình:** README, `.env.example`, kết quả test và số đo.
