@@ -26,6 +26,7 @@ Hệ thống đang dùng:
 | Người dùng & xác thực | `password_reset_tokens` | Token đặt lại mật khẩu. |
 | Người dùng & xác thực | `email_verification_tokens` | Token xác minh email. Hiện luồng verify email đang tạm tắt ở nghiệp vụ. |
 | Nội dung | `posts` | Bài viết, bài share, trạng thái duyệt/xóa. |
+| Tìm kiếm | `post_embeddings` | Chỉ mục MiniLM có thể tái tạo, tối đa một dòng cho mỗi bài. |
 | Nội dung | `tags` | Danh mục tag. |
 | Nội dung | `post_tags` | Bảng nối nhiều-nhiều giữa post và tag. |
 | Tương tác | `comments` | Bình luận và reply dạng cây. |
@@ -156,6 +157,14 @@ Bảng nối nhiều-nhiều giữa `posts` và `tags`.
 | `tag_id` | `Integer` | PK, FK `tags.id`, cascade delete | Tag. |
 
 ---
+
+### Chỉ mục `post_embeddings`
+
+Revision `20261222_04` dùng `post_id` làm PK và FK đến `posts.id` với ON DELETE CASCADE.
+`model_revision` (40 ký tự) và `content_hash` (SHA-256, 64 ký tự) xác định phiên bản.
+`vectors` là VARBINARY(max) chứa 1–8 vector liên tiếp theo thứ tự đoạn, mỗi vector gồm
+384 số float32 little-endian (1.536 byte). `updated_at` ghi thời điểm cập nhật.
+Khi bài bị ẩn hoặc xóa mềm, CoreAPI loại bài khỏi kết quả ngay và tác vụ đồng bộ dọn dòng ở lần quét sau.
 
 ## 4. Comments
 
