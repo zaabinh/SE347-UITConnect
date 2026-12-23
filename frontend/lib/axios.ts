@@ -17,7 +17,7 @@ function resolveApiBaseUrl() {
 }
 
 const API_BASE_URL = resolveApiBaseUrl();
-const ACCESS_TOKEN_KEY = 'access_token';
+export const ACCESS_TOKEN_KEY = 'access_token';
 const REFRESH_TOKEN_KEY = 'refresh_token';
 const USER_KEY = 'auth_user';
 
@@ -98,6 +98,7 @@ export function saveAuthSession(tokens: TokenResponse, user?: AuthUser | null) {
 
   localStorage.setItem(ACCESS_TOKEN_KEY, tokens.access_token);
   localStorage.setItem(REFRESH_TOKEN_KEY, tokens.refresh_token);
+  window.dispatchEvent(new Event('uitconnect:auth-updated'));
 
   if (user) {
     localStorage.setItem(USER_KEY, JSON.stringify(user));
@@ -125,6 +126,7 @@ export function clearAuthSession() {
   localStorage.removeItem(ACCESS_TOKEN_KEY);
   localStorage.removeItem(REFRESH_TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
+  window.dispatchEvent(new Event('uitconnect:auth-cleared'));
 }
 
 export async function fetchCurrentUser() {

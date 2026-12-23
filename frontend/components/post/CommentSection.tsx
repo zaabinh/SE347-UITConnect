@@ -5,6 +5,7 @@ import CommentItem from '@/components/post/CommentItem';
 import { useToast } from '@/components/ui/Toast';
 import { createComment, getComments } from '@/lib/forumApi';
 import { CommentNode, UserProfile } from '@/lib/types';
+import { subscribeToPost } from '@/lib/realtime';
 
 type CommentSectionProps = {
   postId: number;
@@ -57,6 +58,24 @@ export default function CommentSection({ postId, currentUser }: CommentSectionPr
   useEffect(() => {
     void loadComments();
   }, [loadComments]);
+
+  useEffect(() => {
+    const unsubscribe = subscribeToPost(postId);
+    const handleLiveEvent = (rawEvent: Event) => {
+      const event = (rawEvent as CustomEvent<{ event?: string; data?: { post_id?: number } }>).detail;
+      if (event?.data?.post_id === postId && ['comment.created', 'moderation.content.updated'].includes(event.event || '')) {
+        void loadComments();
+      }
+    };
+    const handleReconnect = () => { void loadComments(); };
+    window.addEventListener('uitconnect:realtime', handleLiveEvent);
+    window.addEventListener('uitconnect:reconnected', handleReconnect);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('uitconnect:realtime', handleLiveEvent);
+      window.removeEventListener('uitconnect:reconnected', handleReconnect);
+    };
+  }, [loadComments, postId]);
 
   const countNodes = useCallback((nodes: CommentNode[]): number => nodes.reduce((count, node) => count + 1 + countNodes(node.replies), 0), []);
   const totalComments = useMemo(() => countNodes(comments), [comments, countNodes]);

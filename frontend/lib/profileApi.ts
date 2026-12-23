@@ -93,15 +93,25 @@ export async function getUserBookmarks(username: string) {
   return response.data;
 }
 
-export async function getMyNotifications(unreadOnly = false) {
+export async function getMyNotifications(unreadOnly = false, options?: { afterId?: number; limit?: number }) {
   const response = await api.get<NotificationItem[]>('/users/me/notifications', {
-    params: { unread_only: unreadOnly },
+    params: { unread_only: unreadOnly, after_id: options?.afterId, limit: options?.limit },
   });
   return response.data;
 }
 
+export async function getUnreadNotificationCount() {
+  const response = await api.get<{ unread_count: number }>('/users/me/notifications/unread-count');
+  return response.data.unread_count;
+}
+
 export async function markNotificationRead(notificationId: number) {
   const response = await api.post<NotificationItem>(`/users/me/notifications/${notificationId}/read`);
+  return response.data;
+}
+
+export async function markAllNotificationsRead() {
+  const response = await api.post<{ updated: number; unread_count: number }>('/users/me/notifications/read-all');
   return response.data;
 }
 

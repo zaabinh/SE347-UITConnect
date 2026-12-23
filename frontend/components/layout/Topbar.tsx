@@ -85,6 +85,34 @@ function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChan
     };
   }, [isNotificationOpen, t]);
 
+  useEffect(() => {
+    const handleRealtime = (rawEvent: Event) => {
+      const event = (rawEvent as CustomEvent<{ event?: string; data?: Record<string, unknown> }>).detail;
+      if (event?.event === 'notification.created') {
+        const item = event.data?.notification as NotificationItem | undefined;
+        if (item) setNotifications((current) => [item, ...current.filter((value) => value.id !== item.id)]);
+      } else if (event?.event === 'notification.read') {
+        const id = Number(event.data?.notification_id);
+        setNotifications((current) => current.map((item) => item.id === id ? { ...item, is_read: true } : item));
+      } else if (event?.event === 'notification.read_all') {
+        setNotifications((current) => current.map((item) => ({ ...item, is_read: true })));
+      } else if (event?.event === 'notification.deleted') {
+        const id = Number(event.data?.notification_id);
+        setNotifications((current) => current.filter((item) => item.id !== id));
+      }
+    };
+    const handleResync = (rawEvent: Event) => {
+      const detail = (rawEvent as CustomEvent<{ notifications: NotificationItem[] }>).detail;
+      if (detail?.notifications) setNotifications(detail.notifications);
+    };
+    window.addEventListener('uitconnect:realtime', handleRealtime);
+    window.addEventListener('uitconnect:notifications-resynced', handleResync);
+    return () => {
+      window.removeEventListener('uitconnect:realtime', handleRealtime);
+      window.removeEventListener('uitconnect:notifications-resynced', handleResync);
+    };
+  }, []);
+
   const handleLogout = async () => {
     await logout();
     setIsProfileOpen(false);

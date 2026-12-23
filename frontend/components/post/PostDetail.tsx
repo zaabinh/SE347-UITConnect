@@ -7,6 +7,9 @@ import CommentSection from '@/components/post/CommentSection';
 import Avatar from '@/components/ui/Avatar';
 import { formatRelativeTime } from '@/lib/mockData';
 import { Post, UserProfile } from '@/lib/types';
+import { useEffect, useState } from 'react';
+import { subscribeToPost } from '@/lib/realtime';
+import { getPost } from '@/lib/forumApi';
 
 type PostDetailProps = {
   post: Post;
@@ -21,7 +24,37 @@ type PostDetailProps = {
 
 export default function PostDetail({ post, author, currentUser, isOwner, liked, bookmarked, onLikeToggle, onBookmarkToggle }: PostDetailProps) {
   const router = useRouter();
+  const [liveCounts, setLiveCounts] = useState({ likes: post.likes, comments: post.comments, shares: post.shares });
   const profileHref = `/profile/${author.username.replace(/^@/, '')}`;
+
+  useEffect(() => {
+    setLiveCounts({ likes: post.likes, comments: post.comments, shares: post.shares });
+  }, [post.id, post.likes, post.comments, post.shares]);
+
+  useEffect(() => {
+    const unsubscribe = subscribeToPost(post.id);
+    const handleLiveEvent = (rawEvent: Event) => {
+      const event = (rawEvent as CustomEvent<{ event?: string; data?: { post_id?: number; likes_count?: number; comments_count?: number; shares_count?: number } }>).detail;
+      if (event?.event !== 'post.engagement.updated' || event.data?.post_id !== post.id) return;
+      setLiveCounts((current) => ({
+        likes: event.data?.likes_count ?? current.likes,
+        comments: event.data?.comments_count ?? current.comments,
+        shares: event.data?.shares_count ?? current.shares,
+      }));
+    };
+    const handleReconnect = () => {
+      void getPost(post.id).then((updated) => setLiveCounts({
+        likes: updated.likes_count, comments: updated.comments_count, shares: updated.shares_count,
+      })).catch(() => undefined);
+    };
+    window.addEventListener('uitconnect:realtime', handleLiveEvent);
+    window.addEventListener('uitconnect:reconnected', handleReconnect);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('uitconnect:realtime', handleLiveEvent);
+      window.removeEventListener('uitconnect:reconnected', handleReconnect);
+    };
+  }, [post.id]);
 
   return (
     <div className="mx-auto max-w-[760px] space-y-6">
@@ -81,7 +114,7 @@ export default function PostDetail({ post, author, currentUser, isOwner, liked, 
             <span className="text-xs uppercase tracking-[0.24em] text-slate-400">Community discussion</span>
           )}
           <PurePostActions
-            post={post}
+            post={{ ...post, ...liveCounts }}
             liked={liked}
             bookmarked={bookmarked}
             onLikeToggle={onLikeToggle}
