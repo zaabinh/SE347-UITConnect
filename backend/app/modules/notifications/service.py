@@ -1,6 +1,8 @@
 from sqlalchemy.orm import Session
 from app.modules.notifications.repository import NotificationRepository
 from app.modules.notifications.models import Notification
+from app.modules.notifications.events import notification_event
+from app.modules.notifications.realtime import publish_topic_event, publish_user_event
 
 
 def create_notification(
@@ -26,7 +28,19 @@ def create_notification(
         report_id=report_id,
     )
     NotificationRepository(db).add(notification)
+    unit_of_work = db.info.get('unit_of_work')
+    if unit_of_work:
+        unit_of_work.after_commit(lambda item=notification: publish_user_event(item.user_id, notification_event(item)))
     return notification
+
+
+def publish_live_event(db: Session, *, topic: str, event: str, event_id: str, data: dict) -> None:
+    from app.modules.notifications.events import RealtimeEvent
+
+    unit_of_work = db.info.get('unit_of_work')
+    if unit_of_work:
+        payload = RealtimeEvent(event_id=event_id, event=event, data=data).model_dump(mode='json')
+        unit_of_work.after_commit(lambda: publish_topic_event(topic, payload))
 
 
 def notify_admins(

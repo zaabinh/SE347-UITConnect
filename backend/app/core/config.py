@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     resend_api_key: str = ""
     mail_from: str = "UITConnect <uitconnect@zaabinh.id.vn>"
     mail_logo_example: str = ""
+    redis_url: str = ""
+    websocket_heartbeat_seconds: int = Field(default=25, ge=5, le=120)
+    websocket_client_timeout_seconds: int = Field(default=75, ge=15, le=300)
 
     @field_validator("app_env", mode="before")
     @classmethod

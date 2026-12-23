@@ -16,6 +16,14 @@ services:
     volumes:
       - mssql_data:/var/opt/mssql
 
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
   db-init:
     image: uitconnect-backend:local
     build:
@@ -42,12 +50,15 @@ services:
       JWT_SECRET_KEY: "${JWT_SECRET_KEY:-change-me-in-prod}"
       CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:-http://localhost:3000}"
       FRONTEND_URL: "${FRONTEND_URL:-http://localhost:3000}"
+      REDIS_URL: "${REDIS_URL:-redis://redis:6379/0}"
       PORT: "8000"
     ports:
       - "8000:8000"
     depends_on:
       db-init:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)\""]
       interval: 20s

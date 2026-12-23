@@ -105,6 +105,10 @@
   ],
   [
     "GET",
+    "/users/me/notifications/unread-count"
+  ],
+  [
+    "GET",
     "/users/{username}"
   ],
   [
@@ -214,6 +218,10 @@
   [
     "POST",
     "/upload/image"
+  ],
+  [
+    "POST",
+    "/users/me/notifications/read-all"
   ],
   [
     "POST",
