@@ -32,7 +32,22 @@
 - `POST /follow/{userId}` - Follow user
 - `DELETE /follow/{userId}` - Unfollow
 
-**Notes:**
+## Notifications (/users/me/notifications & Realtime)
+Xem chi tiết kiến trúc, event contract và preference policy tại [NOTIFICATION_ARCHITECTURE.md](./NOTIFICATION_ARCHITECTURE.md).
+
+### Current (Đã triển khai)
+- `GET /users/me/notifications?unread_only=false&after_id=&limit=` - Get current user notifications; `after_id` supports reconnect resync, limit max 100
+- `GET /users/me/notifications/unread-count` - Get unread notification count
+- `POST /users/me/notifications/{notification_id}/read` - Mark a notification as read
+- `POST /users/me/notifications/read-all` - Mark all current user notifications as read
+- `DELETE /users/me/notifications/{notification_id}` - Delete a read notification (requires `is_read == true`)
+- `WS /ws/notifications` - Realtime notifications and live post events. Browser handshake offers subprotocols `uitconnect.notifications.v1`, `bearer`, `<access_token>`; client can send `{"type":"subscribe_post","post_id":123}`.
+
+### Planned (Thiết kế trong NT-01 / phối hợp ST-02)
+- `GET /users/me/notification-preferences` - Get per-event / per-channel preferences (ST-02)
+- `PUT /users/me/notification-preferences` - Update configurable notification preferences (ST-02; transactional/security emails locked)
+
+Notes:
 - All protected endpoints require `Authorization: Bearer <access_token>` (auto by axios).
 - No `GET /api/posts/{id}` - use /feed + client find.
 - Token in localStorage 'access_token'.
