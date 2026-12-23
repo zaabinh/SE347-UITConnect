@@ -1,7 +1,5 @@
 """User profile, activity, and follow use cases."""
 
-from sqlalchemy.exc import IntegrityError
-
 from app.core.exceptions import ApplicationError
 from app.db.uow import UnitOfWork
 from app.modules.notifications.service import create_notification
@@ -9,9 +7,9 @@ from app.modules.users import domain
 from app.modules.users.models import User
 from app.modules.users.repository import UserRepository
 from app.modules.users.schemas import (
-    CurrentUserProfileResponse,
+    CurrentProfileResponse,
     FollowResponse,
-    PublicUserProfileResponse,
+    ProfileResponse,
     UpdateProfileRequest,
     UserCommentResponse,
     UserPostResponse,
@@ -25,7 +23,7 @@ def _require_user(user):
 
 
 def _profile(repo, user, current_user):
-    return PublicUserProfileResponse(**domain.profile_payload(
+    return ProfileResponse(**domain.profile_payload(
         user,
         current_user,
         followers_count=repo.followers_count(user.id),
@@ -37,7 +35,7 @@ def _profile(repo, user, current_user):
 
 def _current_profile(repo, user):
     profile = _profile(repo, user, user)
-    return CurrentUserProfileResponse(
+    return CurrentProfileResponse(
         email=user.email,
         role=user.role,
         status=user.status,
@@ -53,15 +51,13 @@ def get_my_profile(db, current_user):
 def update_my_profile(db, current_user, payload: UpdateProfileRequest):
     with UnitOfWork(db):
         repo = UserRepository(db)
-        for field in payload.model_fields_set:
-            value = getattr(payload, field)
-            if field == "interest_tags":
-                value = domain.normalize_interest_tags(value)
-            elif field == "full_name":
-                value = value.strip()
-            else:
-                value = domain.normalize_optional(value)
-            setattr(current_user, field, value)
+        current_user.full_name = payload.full_name.strip()
+        current_user.bio = domain.normalize_optional(payload.bio)
+        current_user.avatar_url = domain.normalize_optional(payload.avatar_url)
+        current_user.major = domain.normalize_optional(payload.major)
+        current_user.academic_year = domain.normalize_optional(payload.academic_year)
+        current_user.career_goal = domain.normalize_optional(payload.career_goal)
+        current_user.interest_tags = domain.normalize_interest_tags(payload.interest_tags)
         repo.add(current_user)
         repo.flush()
         repo.refresh(current_user)
@@ -83,9 +79,9 @@ def get_user_posts(db, current_user, username):
         display_title = post.title
         normalized_status = (post.status or "").lower()
         if normalized_status == "pending":
-            display_title = f"[Chờ duyệt] {display_title}"
+            display_title = f"[Chá» duyá»‡t] {display_title}"
         elif normalized_status == "rejected":
-            display_title = f"[Từ chối] {display_title}"
+            display_title = f"[Tá»« chá»‘i] {display_title}"
         items.append(UserPostResponse(
             id=post.id,
             title=display_title,
@@ -100,6 +96,8 @@ def get_user_posts(db, current_user, username):
 def get_user_comments(db, current_user, username):
     repo = UserRepository(db)
     user = _require_user(repo.by_username(username))
+    # Access still requires a verified active user; comments remain public by username.
+    _ = current_user.id
     return [
         UserCommentResponse(
             id=comment.id,
@@ -108,59 +106,41 @@ def get_user_comments(db, current_user, username):
             content=comment.content,
             created_at=comment.created_at,
         )
-        for comment, post_title in repo.user_comments(user.id, current_user)
+        for comment, post_title in repo.user_comments(user.id)
     ]
 
 
-def get_user_bookmarks(db, current_user, username=None):
+def get_user_bookmarks(db, current_user, username):
     repo = UserRepository(db)
-    user = _require_user(repo.by_username(username)) if username is not None else current_user
+    user = _require_user(repo.by_username(username))
     if not domain.may_view_bookmarks(current_user, user):
         raise ApplicationError(status_code=403, detail="You can only view your own bookmarks.")
-    return repo.user_bookmarks(user.id, current_user)
+    return repo.user_bookmarks(user.id)
 
 
 def follow_user(db, current_user, user_id):
-    follower_id = current_user.id
-    membership_error = None
-    try:
-        with UnitOfWork(db) as uow:
-            uow.lock(f"follow:{follower_id}:{user_id}")
-            domain.require_follow_target(current_user, user_id)
-            repo = UserRepository(db)
-            target_user = _require_user(repo.by_id(user_id))
-            if repo.follow(follower_id, user_id):
-                message, following = domain.follow_response_state("already")
-                return FollowResponse(message=message, following=following)
-            repo.add_follow(follower_id, user_id)
-            try:
-                repo.flush()
-            except IntegrityError as exc:
-                membership_error = exc
-                raise
-            create_notification(
-                db,
-                user_id=target_user.id,
-                actor_id=follower_id,
-                notification_type="follow",
-                title="You have a new follower",
-                message=f"{current_user.username} started following you.",
-            )
-            message, following = domain.follow_response_state("followed")
-            return FollowResponse(message=message, following=following)
-    except IntegrityError as exc:
-        # A competing membership insert can succeed before this transaction rolls back.
-        error = str(exc.orig).lower()
-        duplicate = "unique constraint failed: follows." in error or "2601" in error or "2627" in error
-        if exc is membership_error and duplicate and UserRepository(db).follow(follower_id, user_id):
+    with UnitOfWork(db):
+        domain.require_follow_target(current_user, user_id)
+        repo = UserRepository(db)
+        target_user = _require_user(repo.by_id(user_id))
+        if repo.follow(current_user.id, user_id):
             message, following = domain.follow_response_state("already")
             return FollowResponse(message=message, following=following)
-        raise
+        repo.add_follow(current_user.id, user_id)
+        create_notification(
+            db,
+            user_id=target_user.id,
+            actor_id=current_user.id,
+            notification_type="follow",
+            title="You have a new follower",
+            message=f"{current_user.username} started following you.",
+        )
+        message, following = domain.follow_response_state("followed")
+        return FollowResponse(message=message, following=following)
 
 
 def unfollow_user(db, current_user, user_id):
-    with UnitOfWork(db) as uow:
-        uow.lock(f"follow:{current_user.id}:{user_id}")
+    with UnitOfWork(db):
         repo = UserRepository(db)
         follow = repo.follow(current_user.id, user_id)
         if not follow:

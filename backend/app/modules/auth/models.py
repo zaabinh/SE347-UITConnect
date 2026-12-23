@@ -31,6 +31,28 @@ class AuthSession(Base):
     user = relationship("User", back_populates="auth_sessions", passive_deletes=True)
 
 
+class AuthCallbackCode(Base):
+    __tablename__ = "auth_callback_codes"
+
+    code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    session_id: Mapped[str] = mapped_column(
+        UNIQUEIDENTIFIER(as_uuid=False),
+        ForeignKey("auth_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    user_id: Mapped[str] = mapped_column(
+        UNIQUEIDENTIFIER(as_uuid=False),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    next_path: Mapped[str] = mapped_column(String(100), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
+
+
 class EmailVerificationToken(Base):
     __tablename__ = "email_verification_tokens"
 

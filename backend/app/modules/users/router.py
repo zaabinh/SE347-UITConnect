@@ -7,8 +7,8 @@ from app.modules.users import application
 from app.modules.users.models import User
 # Re-export schema names previously imported from this router.
 from app.modules.users.schemas import (
-    CurrentUserProfileResponse,
-    PublicUserProfileResponse,
+    CurrentProfileResponse,
+    ProfileResponse,
     UpdateProfileRequest,
     UserCommentResponse,
     UserPostResponse,
@@ -18,12 +18,12 @@ from app.modules.users.schemas import (
 router = APIRouter(tags=["Users"])
 
 
-@router.get("/users/me", response_model=CurrentUserProfileResponse, operation_id="users_get_current")
+@router.get("/users/me", response_model=CurrentProfileResponse)
 def get_my_profile(current_user: User = Depends(require_active_verified_user), db: Session = Depends(get_db)):
     return application.get_my_profile(db, current_user)
 
 
-@router.patch("/users/me", response_model=CurrentUserProfileResponse, operation_id="users_update_current")
+@router.put("/users/me", response_model=CurrentProfileResponse)
 def update_my_profile(
     payload: UpdateProfileRequest,
     current_user: User = Depends(require_active_verified_user),
@@ -32,7 +32,7 @@ def update_my_profile(
     return application.update_my_profile(db, current_user, payload)
 
 
-@router.get("/users/by-username/{username}", response_model=PublicUserProfileResponse, operation_id="users_get_profile")
+@router.get("/users/{username}", response_model=ProfileResponse)
 def get_user_profile(
     username: str,
     current_user: User = Depends(require_active_verified_user),
@@ -41,7 +41,7 @@ def get_user_profile(
     return application.get_user_profile(db, current_user, username)
 
 
-@router.get("/users/by-username/{username}/posts", response_model=list[UserPostResponse], operation_id="users_list_posts")
+@router.get("/users/{username}/posts", response_model=list[UserPostResponse])
 def get_user_posts(
     username: str,
     current_user: User = Depends(require_active_verified_user),
@@ -50,7 +50,7 @@ def get_user_posts(
     return application.get_user_posts(db, current_user, username)
 
 
-@router.get("/users/by-username/{username}/comments", response_model=list[UserCommentResponse], operation_id="users_list_comments")
+@router.get("/users/{username}/comments", response_model=list[UserCommentResponse])
 def get_user_comments(
     username: str,
     current_user: User = Depends(require_active_verified_user),
@@ -59,9 +59,10 @@ def get_user_comments(
     return application.get_user_comments(db, current_user, username)
 
 
-@router.get("/users/me/bookmarks", response_model=list[UserPostResponse], operation_id="users_list_bookmarks")
+@router.get("/users/{username}/bookmarks", response_model=list[UserPostResponse])
 def get_user_bookmarks(
+    username: str,
     current_user: User = Depends(require_active_verified_user),
     db: Session = Depends(get_db),
 ):
-    return application.get_user_bookmarks(db, current_user)
+    return application.get_user_bookmarks(db, current_user, username)

@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
@@ -37,20 +39,35 @@ def get_current_user(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
     if user.status.lower() == "banned":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User is banned")
+    session_id = payload.get("sid")
+    if session_id:
+        session = AuthRepository(db).find_session_by_id(str(session_id), str(user_id))
+        if not session or session.expires_at < datetime.utcnow():
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session is no longer active.")
 
     return user
 
 
-def require_active_user(current_user: User = Depends(get_current_user)) -> User:
-    """Active account; profile completion not required (e.g. avatar upload during onboarding)."""
+def get_current_session_id(
+    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
+) -> str | None:
+    if credentials is None:
+        return None
+    try:
+        payload = decode_token(credentials.credentials)
+    except ValueError:
+        return None
+    session_id = payload.get("sid")
+    return str(session_id) if session_id else None
+
+
+def require_active_verified_user(current_user: User = Depends(get_current_user)) -> User:
     if current_user.status.lower() != "active":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User account is inactive.")
-    return current_user
-
-
-def require_active_verified_user(current_user: User = Depends(require_active_user)) -> User:
     if not is_profile_completed(current_user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Please complete your profile")
+    if not current_user.is_verified:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Email address is not verified.")
     return current_user
 
 

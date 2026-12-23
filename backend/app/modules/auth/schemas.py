@@ -1,45 +1,47 @@
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
-class AuthRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    @field_validator("username", "full_name", mode="before", check_fields=False)
-    @classmethod
-    def strip_profile_names(cls, value):
-        return value.strip() if isinstance(value, str) else value
-
-
-class RegisterRequest(AuthRequest):
+class RegisterRequest(BaseModel):
     username: str = Field(..., min_length=3, max_length=50)
-    email: EmailStr = Field(max_length=255)
+    email: EmailStr
     password: str = Field(..., min_length=6, max_length=128)
     full_name: str = Field(..., min_length=2, max_length=255)
 
 
-class LoginRequest(AuthRequest):
+class LoginRequest(BaseModel):
     identifier: str
     password: str = Field(..., min_length=6, max_length=128)
 
 
-class RefreshTokenRequest(AuthRequest):
+class RefreshTokenRequest(BaseModel):
     refresh_token: str = Field(..., min_length=10)
 
 
-class LogoutRequest(AuthRequest):
+class OAuthExchangeRequest(BaseModel):
+    code: str = Field(..., min_length=20, max_length=100)
+
+
+class LogoutRequest(BaseModel):
     refresh_token: str = Field(..., min_length=10)
 
 
-class ForgotPasswordRequest(AuthRequest):
-    email: EmailStr = Field(max_length=255)
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
 
 
-class ResetPasswordRequest(AuthRequest):
+class ResetPasswordRequest(BaseModel):
     token: str = Field(..., min_length=12)
     password: str = Field(..., min_length=6, max_length=128)
 
 
-class CompleteProfileRequest(AuthRequest):
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=6, max_length=128)
+    new_password: str = Field(..., min_length=6, max_length=128)
+
+
+class CompleteProfileRequest(BaseModel):
     username: str = Field(..., min_length=3, max_length=50)
     full_name: str = Field(..., min_length=2, max_length=255)
     avatar_url: str | None = None
@@ -50,12 +52,12 @@ class CompleteProfileRequest(AuthRequest):
     interest_tags: list[str] = Field(default_factory=list, max_length=20)
 
 
-class VerifyEmailRequest(AuthRequest):
+class VerifyEmailRequest(BaseModel):
     token: str = Field(..., min_length=12)
 
 
-class ResendVerificationRequest(AuthRequest):
-    email: EmailStr = Field(max_length=255)
+class ResendVerificationRequest(BaseModel):
+    email: EmailStr
 
 
 class TokenResponse(BaseModel):
@@ -63,6 +65,10 @@ class TokenResponse(BaseModel):
     refresh_token: str
     token_type: str = 'bearer'
     expires_in: int
+
+
+class OAuthExchangeResponse(TokenResponse):
+    next_path: str
 
 
 class MessageResponse(BaseModel):
@@ -75,6 +81,25 @@ class ForgotPasswordResponse(MessageResponse):
 
 class VerificationResponse(MessageResponse):
     verification_token: str | None = None
+
+
+class AuthSessionResponse(BaseModel):
+    id: str
+    ip_address: str | None
+    user_agent: str | None
+    created_at: datetime
+    expires_at: datetime
+    is_current: bool
+
+
+class PreferencesResponse(BaseModel):
+    email_notifications: bool = True
+    post_notifications: bool = True
+    recommendation_notifications: bool = True
+
+
+class UpdatePreferencesRequest(PreferencesResponse):
+    pass
 
 
 class UserResponse(BaseModel):
@@ -107,5 +132,5 @@ class UserResponse(BaseModel):
         return []
 
 
-class CurrentUserIdentityResponse(UserResponse):
+class CurrentUserResponse(UserResponse):
     profile_completed: bool
