@@ -20,3 +20,6 @@ class CommentRepository(Repository):
         return self.query(Comment).options(joinedload(Comment.author)).filter(
             Comment.post_id == post_id, Comment.status == 'active',
         ).order_by(Comment.created_at.asc(), Comment.id.asc()).all()
+
+    def active_comment_count(self, post_id):
+        return self.query(Comment).filter(Comment.post_id == post_id, Comment.status == 'active').count()

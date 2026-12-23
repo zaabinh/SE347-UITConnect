@@ -1,6 +1,7 @@
 """Post use cases; each write and its notifications share one transaction."""
 
 import json
+from uuid import uuid4
 
 from app.core.exceptions import ApplicationError
 from app.db.uow import UnitOfWork
@@ -8,7 +9,7 @@ from app.modules.auth.schemas import MessageResponse
 from app.modules.moderation.models import Report
 from app.modules.moderation.schemas import ReportResponse
 from app.modules.moderation.service import normalize_report_reason
-from app.modules.notifications.service import create_notification, notify_admins, notify_followers
+from app.modules.notifications.service import create_notification, notify_admins, notify_followers, publish_live_event
 from app.modules.posts import domain
 from app.modules.posts.models import Bookmark, Post, PostLike, PostShare, PostView
 from app.modules.posts.repository import PostRepository
@@ -129,13 +130,28 @@ def toggle_like(db, current_user, post_id):
         existing = repo.like(post.id, current_user.id)
         if existing:
             repo.delete(existing)
+            repo.flush()
+            counts = repo.stats(post.id, current_user.id)
+            publish_live_event(
+                db, topic=f'post:{post.id}', event='post.engagement.updated',
+                event_id=f'post-unlike:{post.id}:{uuid4()}',
+                data={"post_id": post.id, "likes_count": counts.likes_count,
+                      "comments_count": counts.comments_count, "shares_count": counts.shares_count},
+            )
             return MessageResponse(message="Post unliked successfully.")
         repo.add(PostLike(post_id=post.id, user_id=current_user.id))
+        repo.flush()
         if post.user_id != current_user.id:
             create_notification(
                 db, user_id=post.user_id, actor_id=current_user.id, notification_type="post_like",
                 title="Your post was liked", message=f"{current_user.username} liked your post.", post_id=post.id,
             )
+        counts = repo.stats(post.id, current_user.id)
+        publish_live_event(
+            db, topic=f'post:{post.id}', event='post.engagement.updated', event_id=f'post-like:{post.id}:{uuid4()}',
+            data={"post_id": post.id, "likes_count": counts.likes_count,
+                  "comments_count": counts.comments_count, "shares_count": counts.shares_count},
+        )
         return MessageResponse(message="Post liked successfully.")
 
 
@@ -160,6 +176,7 @@ def share_post(db, current_user, post_id, payload=None):
         repo.add(shared_post)
         repo.flush()
         repo.sync_tags(shared_post, [association.tag.name for association in post.tags if association.tag])
+        repo.flush()
         if shared_post.status == "active":
             notify_followers(
                 db, author_id=current_user.id, notification_type="new_post",
@@ -171,6 +188,11 @@ def share_post(db, current_user, post_id, payload=None):
                 db, user_id=post.user_id, actor_id=current_user.id, notification_type="post_share",
                 title="Your post was shared", message=f"{current_user.username} shared your post.", post_id=post.id,
             )
+        counts = repo.stats(post.id, current_user.id)
+        publish_live_event(
+            db, topic=f'post:{post.id}', event='post.engagement.updated', event_id=f'post-share:{post.id}:{shared_post.id}',
+            data={"post_id": post.id, "shares_count": counts.shares_count},
+        )
         return MessageResponse(message=f"/post/{shared_post.id}")
 
 

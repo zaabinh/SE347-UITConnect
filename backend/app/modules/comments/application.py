@@ -4,7 +4,7 @@ from app.db.uow import UnitOfWork
 from app.modules.comments.repository import CommentRepository
 from app.modules.comments.models import Comment
 from app.modules.moderation.models import Report
-from app.modules.notifications.service import create_notification, notify_admins
+from app.modules.notifications.service import create_notification, notify_admins, publish_live_event
 from app.modules.moderation.service import normalize_report_reason
 
 
@@ -34,6 +34,18 @@ def create_comment(post_id, payload, db, current_user):
             create_notification(db, user_id=parent_comment.user_id, actor_id=current_user.id, notification_type='reply', title='New reply to your comment', message=f'{current_user.username} replied to your comment.', post_id=post_id, comment_id=parent_comment.id)
         repo.flush()
         repo.refresh(comment)
+        comments_count = repo.active_comment_count(post_id)
+        publish_live_event(
+            db, topic=f'post:{post_id}', event='comment.created', event_id=f'comment:{comment.id}',
+            data={"post_id": post_id, "comment_id": comment.id, "parent_id": comment.parent_id,
+                  "actor_id": current_user.id, "actor_username": current_user.username,
+                  "content": comment.content, "created_at": comment.created_at},
+        )
+        publish_live_event(
+            db, topic=f'post:{post_id}', event='post.engagement.updated',
+            event_id=f'post-comment-count:{comment.id}',
+            data={"post_id": post_id, "comments_count": comments_count},
+        )
         comment = repo.comment(post_id, comment.id)
         set_committed_value(comment, 'replies', [])
         return comment

@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from app.db.uow import UnitOfWork
 from app.modules.moderation import domain
 from app.modules.moderation.repository import ModerationRepository
-from app.modules.notifications.service import create_notification, notify_followers
+from app.modules.notifications.service import create_notification, notify_followers, publish_live_event
 from app.modules.posts.service import slugify
 
 
@@ -98,6 +98,9 @@ def moderate_report(db, current_user, report_id, payload):
             if action in {"hide_post", "hide_post_and_ban_author"}:
                 post = domain.require_found(repo.post(domain.require_post_target(report)), "Reported post not found.")
                 domain.hide_post(post)
+                publish_live_event(db, topic=f'post:{post.id}', event='moderation.content.updated',
+                                   event_id=f'moderation-post:{post.id}:{report.id}',
+                                   data={"post_id": post.id, "status": post.status})
                 action_notes.append(f"post_hidden={post.id}")
                 if post.user_id != current_user.id:
                     create_notification(
@@ -108,6 +111,10 @@ def moderate_report(db, current_user, report_id, payload):
             if action in {"hide_comment", "hide_comment_and_ban_author"}:
                 comment = domain.require_found(repo.comment(domain.require_comment_target(report)), "Reported comment not found.")
                 domain.hide_comment(comment)
+                publish_live_event(db, topic=f'post:{comment.post_id}', event='moderation.content.updated',
+                                   event_id=f'moderation-comment:{comment.id}:{report.id}',
+                                   data={"post_id": comment.post_id, "comment_id": comment.id,
+                                         "status": comment.status})
                 action_notes.append(f"comment_hidden={comment.id}")
                 if comment.user_id != current_user.id:
                     create_notification(
@@ -155,6 +162,9 @@ def approve_post(db, current_user, post_id):
             approved_tags.append(tag.name)
             repo.link_tag(post, tag)
         domain.approve_post(post)
+        publish_live_event(db, topic=f'post:{post.id}', event='moderation.content.updated',
+                           event_id=f'moderation-post-approved:{post.id}',
+                           data={"post_id": post.id, "status": post.status})
         notes = f"approved_new_tags={','.join(approved_tags)}" if approved_tags else None
         repo.add_audit_log(current_user.id, "approve_post", "post", str(post_id), notes)
         if post.user_id != current_user.id:
@@ -176,6 +186,9 @@ def reject_post(db, current_user, post_id):
     with UnitOfWork(db):
         post = domain.require_found(repo.post(post_id), "Post not found.")
         domain.reject_post(post)
+        publish_live_event(db, topic=f'post:{post.id}', event='moderation.content.updated',
+                           event_id=f'moderation-post-rejected:{post.id}',
+                           data={"post_id": post.id, "status": post.status})
         repo.add_audit_log(current_user.id, "reject_post", "post", str(post_id))
         if post.user_id != current_user.id:
             create_notification(
