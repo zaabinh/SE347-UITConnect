@@ -1,9 +1,7 @@
 """Private FastAPI runtime shared by AI capabilities. No CoreAPI or DB imports."""
 import asyncio
-import hmac
 import logging
 import os
-from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from time import monotonic
@@ -11,18 +9,14 @@ from time import monotonic
 from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+import generation
 from artifacts import MODEL, REVISION
+from providers import ModelProvider, create_provider
+from runtime import Capability, read_json, service_auth, setting
 from embeddings import DIMENSION, MAX_BATCH, MiniLM, PassageTooLong
 
 log = logging.getLogger("uvicorn.error")
 BODY_BYTES = 32 * 1024
-
-
-def setting(name: str, default: int, upper: int, lower: int = 1) -> int:
-    value = int(os.getenv(name, str(default)))
-    if not lower <= value <= upper:
-        raise ValueError(f"Invalid {name}")
-    return value
 
 
 class Passage(BaseModel):
@@ -37,13 +31,7 @@ class Batch(BaseModel):
 
 
 async def parse_batch(request: Request, max_batch: int) -> list[Passage]:
-    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
-        raise HTTPException(415, "json_required")
-    data = bytearray()
-    async for part in request.stream():
-        if len(data) + len(part) > BODY_BYTES:
-            raise HTTPException(413, "payload_too_large")
-        data.extend(part)
+    data = await read_json(request, BODY_BYTES)
     try:
         items = Batch.model_validate_json(data).items
     except ValidationError:
@@ -57,63 +45,61 @@ async def parse_batch(request: Request, max_batch: int) -> list[Passage]:
 
 class Runtime:
     def __init__(self):
-        token = os.getenv("AI_SERVICE_TOKEN", "")
-        if not token.isascii() or len(token.strip()) < 32 or any(c.isspace() for c in token):
-            raise RuntimeError("AI_SERVICE_TOKEN must be configured")
-        self.auth = b"Bearer " + token.encode()
-        self.limit = setting("AI_CONCURRENCY", 1, 4)
+        self.auth = service_auth()
+        self.embeddings = Capability("AI_EMBEDDING", active=True, timeout_ms=1000, limit=1, rpm=120)
+        self.generation = Capability("AI_GENERATION", active=False, timeout_ms=30000, limit=3, rpm=20)
         self.max_batch = setting("AI_MAX_BATCH", MAX_BATCH, MAX_BATCH)
-        self.timeout = setting("AI_TIMEOUT_MS", 1000, 30000) / 1000
-        self.rpm = setting("AI_REQUESTS_PER_MINUTE", 120, 10000)
-        self.requests = deque()
-        self.pool = ThreadPoolExecutor(max_workers=self.limit)
+        self.embedding_pool = ThreadPoolExecutor(max_workers=self.embeddings.limit)
         self.model: MiniLM | None = None
-        self.busy = 0
+        self.max_output_tokens = setting("AI_GENERATION_MAX_OUTPUT_TOKENS", 2048, 8192, 256)
+        self.provider: ModelProvider | None = None
+
+    def start_generation(self):
+        if not self.generation.enabled:
+            return
+        try:
+            self.provider = create_provider()
+            self.generation.ready = True
+            log.info("Generation provider ready")
+        except Exception:
+            log.error("Generation initialization failed, check AI_GENERATION_PROVIDER")
+
+    async def stop_generation(self):
+        self.generation.ready = False
+        if self.provider is not None:
+            await self.provider.close()
 
     async def load(self):
+        if not self.embeddings.enabled:
+            return
         start = monotonic()
         try:
             self.model = await asyncio.get_running_loop().run_in_executor(
-                self.pool, MiniLM, setting("ORT_THREADS", 1, 4),
+                self.embedding_pool, MiniLM, setting("ORT_THREADS", 1, 4),
                 setting("AI_CACHE_ENTRIES", 512, 4096, 0), setting("AI_CACHE_TTL", 300, 3600)
             )
+            self.embeddings.ready = True
             log.info("Embedding model ready load_ms=%d", 1000 * (monotonic() - start))
         except Exception:
             log.error("Embedding initialization failed")
-
-    def admit(self, request: Request):
-        auth = request.headers.get("authorization", "").encode()
-        if not hmac.compare_digest(auth, self.auth):
-            raise HTTPException(401, "unauthorized")
-        if self.model is None:
-            raise HTTPException(503, "not_ready")
-        now = monotonic()
-        while self.requests and self.requests[0] <= now - 60:
-            self.requests.popleft()
-        if self.busy >= self.limit or len(self.requests) >= self.rpm:
-            raise HTTPException(429, "busy")
-        self.requests.append(now)
-        self.busy += 1
-
-    def release(self, future):
-        self.busy -= 1
-        if not future.cancelled():
-            future.exception()  # Consume late errors after an HTTP timeout.
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     runtime = Runtime()
     app.state.runtime = runtime
+    runtime.start_generation()
     task = asyncio.create_task(runtime.load())
     try:
         yield
     finally:
         await task
-        runtime.pool.shutdown(wait=True, cancel_futures=True)
+        runtime.embedding_pool.shutdown(wait=True, cancel_futures=True)
+        await runtime.stop_generation()
 
 
 app = FastAPI(lifespan=lifespan, openapi_url=None)
+app.include_router(generation.router)
 
 
 @app.get("/health")
@@ -121,12 +107,20 @@ async def health():
     return {"status": "ok"}
 
 
-@app.get("/ready", responses={503: {"description": "Embedding model not ready"}})
+@app.get("/ready", responses={503: {"description": "No enabled capability is ready"}})
 async def ready(response: Response):
-    if app.state.runtime.model is None:
+    runtime: Runtime = app.state.runtime
+    capabilities = {"embeddings": runtime.embeddings, "generation": runtime.generation}
+    available = {name: service.available for name, service in capabilities.items()}
+    disabled = [name for name, service in capabilities.items() if not service.enabled]
+    if not any(available.values()):
         response.status_code = 503
-        return {"embeddings": False}
-    return {"embeddings": True}
+        status = "unavailable"
+    elif any(service.enabled and not service.ready for service in capabilities.values()):
+        status = "degraded"
+    else:
+        status = "ready"
+    return {**available, "disabled": disabled, "status": status}
 
 
 @app.post(
@@ -143,32 +137,20 @@ async def ready(response: Response):
 )
 async def embeddings(request: Request):
     runtime: Runtime = request.app.state.runtime
-    runtime.admit(request)
-    future = None
     try:
-        async with asyncio.timeout(runtime.timeout):
+        async with runtime.embeddings.admit(request) as slot:
             items = await parse_batch(request, runtime.max_batch)
-            future = asyncio.get_running_loop().run_in_executor(
-                runtime.pool, runtime.model.embed, [item.text for item in items]
-            )
-            # Native inference may outlive a client. Keep the slot until it actually stops.
-            future.add_done_callback(runtime.release)
-            vectors = await asyncio.shield(future)
+            vectors = await slot.run_native(runtime.embedding_pool, runtime.model.embed, [item.text for item in items])
             return {"model": MODEL, "revision": REVISION, "dimension": DIMENSION,
                     "items": [{"id": item.id, "vector": vector}
                               for item, vector in zip(items, vectors, strict=True)]}
     except HTTPException:
         raise
-    except TimeoutError:
-        raise HTTPException(504, "deadline_exceeded") from None
     except PassageTooLong:
         raise HTTPException(422, "passage_too_long") from None
     except Exception:
         log.error("Embedding request failed")
         raise HTTPException(503, "inference_failed") from None
-    finally:
-        if future is None:
-            runtime.busy -= 1
 
 
 def bind_host() -> str:

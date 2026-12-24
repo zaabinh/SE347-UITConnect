@@ -6,9 +6,11 @@ from app.modules.users.models import Follow, User
 from app.modules.notifications.models import Notification
 from app.db.outbox import OutboxEvent
 from app.modules.media.models import Media
+from app.modules.feed.models import PostEmbedding
 
 
 __all__ = [
+    "PostEmbedding",
     "Media",
     "OutboxEvent",
     "User",

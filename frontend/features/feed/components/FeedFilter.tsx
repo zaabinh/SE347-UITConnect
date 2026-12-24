@@ -14,7 +14,7 @@ type FeedFilterProps = {
 
 const QUICK_COUNT = 5;
 
-export default function FeedFilter({ tags, activeTag, onSelectTag, onClear }: FeedFilterProps) {
+export default function FeedFilter({ tags, activeTag, onSelectTag, onClear }: Readonly<FeedFilterProps>) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');

@@ -1,0 +1,8 @@
+# Optional provider access. Apply after docker-compose.ai.yml.
+services:
+  ai-service:
+    networks:
+      ai_egress: {}
+networks:
+  ai_egress:
+    driver: bridge

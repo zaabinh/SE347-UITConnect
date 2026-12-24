@@ -1120,8 +1120,8 @@
       ],
       "consumers": [
         {
-          "file": "frontend/features/feed/components/PostList.tsx",
-          "symbol": "getAllTags"
+          "file": "frontend/features/tags/useTagCatalog.ts",
+          "symbol": "getTags"
         },
         {
           "file": "frontend/features/posts/components/PostEditor.tsx",
@@ -1136,7 +1136,7 @@
           "symbol": "getTags"
         }
       ],
-      "notes": "Danh mục thật cho feed và editor. Onboarding chỉ tải sau khi auth/me xác nhận profile_completed.",
+      "notes": "Danh mục tên và slug cho bảng tin, trang thẻ, chi tiết bài viết và trình soạn. Onboarding chỉ tải sau khi auth/me xác nhận profile_completed.",
       "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
       "maintainer_evidence": [
         "user-assignment: Feed, Search & Recommendation"

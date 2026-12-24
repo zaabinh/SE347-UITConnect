@@ -1,11 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { FiChevronUp, FiPlusCircle, FiSend } from 'react-icons/fi';
 import FeedFilter from '@/features/feed/components/FeedFilter';
 import FeedSort from '@/features/feed/components/FeedSort';
-import FeedTabs from '@/features/feed/components/FeedTabs';
 import TrendingTags from '@/features/feed/components/TrendingTags';
 import PostCard from '@/features/posts/PostCard';
 import PostModal from '@/features/posts/components/PostModal';
@@ -14,20 +14,25 @@ import Button from '@/shared/ui/Button';
 import Skeleton from '@/shared/ui/Skeleton';
 import { useToast } from '@/shared/ui/Toast';
 import { getStoredUser } from '@/shared/api/axios';
-import { getTags as getAllTags } from '@/features/tags/api';
+import type { CatalogTag } from '@/features/tags/useTagCatalog';
 import { createPost, likePost, unlikePost, bookmarkPost, unbookmarkPost } from '@/features/posts/api';
 import { getFeed } from '@/features/feed/api';
 import { useI18n } from '@/shared/i18n';
-import { getMyProfile } from '@/features/users/api';
 import type { FeedMode, SortOption } from '@/features/feed/types';
 import type { Post } from '@/features/posts/types';
 import type { UserProfile } from '@/features/users/types';
 import { FALLBACK_AVATAR, mapAuthor, mapPost } from '@/features/posts/mappers';
 
 type PostListProps = {
-  searchQuery?: string;
-  initialFeedMode?: FeedMode;
-  openPostId?: number | null;
+  searchQuery: string;
+  feedMode: FeedMode;
+  catalog: CatalogTag[];
+  activeTag?: CatalogTag;
+  tagPage: boolean;
+  blocked: boolean;
+  onSelectTag: (name: string) => void;
+  onClearTag: () => void;
+  openPostId: number | null;
 };
 
 const INITIAL_FEED_PAGE_SIZE = 16;
@@ -50,17 +55,18 @@ function parseInterestTags(raw: unknown): string[] {
   return [];
 }
 
-export default function PostList({ searchQuery = '', initialFeedMode = 'for-you', openPostId = null }: PostListProps) {
+export default function PostList({
+  searchQuery = '', feedMode = 'for-you', catalog = [], activeTag, tagPage, blocked, onSelectTag, onClearTag, openPostId,
+}: Readonly<PostListProps>) {
+  const tags = useMemo(() => catalog.map((tag) => tag.name), [catalog]);
+  const tagSlug = activeTag?.slug;
   const router = useRouter();
   const { pushToast } = useToast();
   const { t } = useI18n();
   const [posts, setPosts] = useState<Post[]>([]);
   const [usersById, setUsersById] = useState<Record<string, UserProfile>>({});
-  const [tags, setTags] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [feedMode, setFeedMode] = useState<FeedMode>(initialFeedMode);
-  const [activeTag, setActiveTag] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<SortOption>('latest');
   const [visibleCount, setVisibleCount] = useState(4);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -72,10 +78,8 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
   const [quickPostContent, setQuickPostContent] = useState('');
   const [quickSelectedTags, setQuickSelectedTags] = useState<string[]>([]);
   const [quickPostSubmitting, setQuickPostSubmitting] = useState(false);
-  const [tagsFailed, setTagsFailed] = useState(false);
-  const [tagsLoading, setTagsLoading] = useState(true);
-  const [tagsRetry, setTagsRetry] = useState(0);
   const sentinelRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
   const requestNext = useRef<(() => void) | null>(null);
   const refreshTrending = useRef<(() => void) | null>(null);
   const storedUser = useMemo(() => getStoredUser(), []);
@@ -101,23 +105,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
   }, [bookmarkedPostIds, likedPostIds, storedUser]);
 
   useEffect(() => {
-    setFeedMode(initialFeedMode);
-  }, [initialFeedMode]);
-
-  useEffect(() => {
-    let active = true;
-    setTagsLoading(true);
-    setTagsFailed(false);
-    getAllTags()
-      .then((items) => {
-        if (active) setTags(Array.from(new Set(items.map((item) => item.name))).sort((a, b) => a.localeCompare(b)));
-      })
-      .catch(() => { if (active) setTagsFailed(true); })
-      .finally(() => { if (active) setTagsLoading(false); });
-    return () => { active = false; };
-  }, [tagsRetry]);
-
-  useEffect(() => {
+    if (blocked) return;
     // Each filter combination owns its cursor and pending request.
     let active = true;
     let pending = false;
@@ -129,7 +117,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
     setIsLoadingMore(false);
 
     const fetchRows = async (refresh: boolean) => {
-      const filters = { search: searchQuery, tag: activeTag, mode: feedMode, sort: sortBy };
+      const filters = { search: searchQuery, tag: tagSlug, mode: feedMode, sort: sortBy };
       // A like can move a card across pages. Refresh the loaded range in batches
       // of up to three pages (48 items, below the API limit of 50).
       const loadedPages = Math.max(1, page - 1);
@@ -221,42 +209,8 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
       requestNext.current = null;
       refreshTrending.current = null;
     };
-  }, [activeTag, feedMode, searchQuery, sortBy]);
+  }, [blocked, tagSlug, feedMode, searchQuery, sortBy]);
 
-  const handleSelectTag = useCallback((tag: string) => setActiveTag((current) => current === tag ? null : tag), []);
-  const handleClearTag = useCallback(() => setActiveTag(null), []);
-  const handleFeedModeChange = useCallback(
-    async (value: FeedMode) => {
-      // Keep the tab in the URL so reload and Back from a post restore it.
-      const syncUrl = () => {
-        const params = new URLSearchParams(window.location.search);
-        if (value === 'for-you') params.delete('tab');
-        else params.set('tab', value);
-        router.replace(params.size ? `/feed?${params}` : '/feed', { scroll: false });
-      };
-      if (value !== 'following') {
-        setFeedMode(value);
-        syncUrl();
-        return;
-      }
-
-      try {
-        const myProfile = await getMyProfile();
-        if (myProfile.following_count <= 0) {
-          pushToast(t('feedFollowingEmpty'));
-          setFeedMode('for-you');
-          router.replace('/feed');
-          return;
-        }
-      } catch {
-        // Fall back to normal following mode when profile check fails.
-      }
-
-      setFeedMode('following');
-      syncUrl();
-    },
-    [pushToast, router, t]
-  );
   const handleSortChange = useCallback((value: SortOption) => setSortBy(value), []);
 
   const handleToggleLike = useCallback(async (postId: number) => {
@@ -314,7 +268,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
     const params = new URLSearchParams(window.location.search);
     params.set('post', String(postId));
     openedHere.current = true;
-    window.history.pushState(null, '', `/feed?${params}`);
+    window.history.pushState(null, '', `${window.location.pathname}?${params}`);
   }, []);
   const handleClosePost = useCallback(() => {
     if (openedHere.current) {
@@ -324,7 +278,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
     }
     const params = new URLSearchParams(window.location.search);
     params.delete('post');
-    window.history.replaceState(null, '', params.size ? `/feed?${params}` : '/feed');
+    window.history.replaceState(null, '', params.size ? `${window.location.pathname}?${params}` : window.location.pathname);
   }, []);
   const handlePostChange = useCallback((changed: Post, liked: boolean, bookmarked: boolean) => {
     const withId = (ids: number[], on: boolean) => on ? [...new Set([...ids, changed.id])] : ids.filter((id) => id !== changed.id);
@@ -344,6 +298,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
   );
 
   const visiblePosts = posts.slice(0, visibleCount);
+  const showPosts = !blocked && !loading;
 
   useEffect(() => {
     const target = sentinelRef.current;
@@ -369,10 +324,12 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
     };
   }, [loading, isLoadingMore, error, visibleCount, posts.length]);
 
+  if (blocked && tagPage) return null;
+
   return (
     <div className="flex items-start gap-5">
       <section className="min-w-0 flex-1 space-y-5">
-        <section className="dashboard-card overflow-hidden p-4 sm:p-5">
+        {!tagPage && <section className="dashboard-card overflow-hidden p-4 sm:p-5">
           <div className="flex items-center gap-3">
             <div className="shrink-0">
               <Avatar src={currentUser?.avatar || FALLBACK_AVATAR} alt={currentUser?.name || t('feedCurrentUser')} size={40} />
@@ -390,7 +347,11 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
               <button
                 type="button"
                 autoFocus={composerOpen === false}
-                onClick={() => setComposerOpen(true)}
+                onClick={() => {
+                  // The form is inert while collapsed, so it must render open before it can take focus.
+                  flushSync(() => setComposerOpen(true));
+                  composerRef.current?.focus({ preventScroll: true });
+                }}
                 className="min-h-11 min-w-0 flex-1 truncate rounded-xl bg-uit-100/70 hover:bg-uit-200 px-3 py-2 text-left text-sm text-ink-500 transition-colors"
               >
                 {quickPostTitle.trim() || quickPostContent.trim() || t('feedQuickContentPlaceholder')}
@@ -408,84 +369,77 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
               </button>
             ) : null}
           </div>
-          {composerOpen ? (
-            <div className="grid motion-safe:animate-expand">
-              {/* Padding leaves room for the focus ring inside the clipped area. */}
-              <div className="-mx-1 min-h-0 overflow-hidden px-1 pb-1">
-                <textarea
-                  autoFocus
-                  value={quickPostContent}
-                  onChange={(event) => setQuickPostContent(event.target.value)}
-                  placeholder={t('feedQuickContentPlaceholder')}
-                  aria-label={t('feedQuickContentPlaceholder')}
-                  rows={2}
-                  className="mt-3 block min-h-[76px] w-full resize-y rounded-2xl field px-3 py-2.5 text-sm leading-6 text-ink-700"
-                />
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 pt-3">
-                  {tags.length > 0 && (
-                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                      <span className="mr-1 text-xs font-medium text-ink-500">{t('feedTags')}</span>
-                      {quickSuggestedTags.map((tag) => {
-                        const active = quickSelectedTags.includes(tag);
-                        return (
-                          <button
-                            key={`quick-tag-${tag}`}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() =>
-                              setQuickSelectedTags((prev) =>
-                                prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
-                              )
-                            }
-                            className={`max-w-full break-words rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-                              active
-                                ? 'bg-uit-200 text-uit-800'
-                                : 'bg-uit-100/70 hover:bg-uit-200 text-ink-500'
-                            }`}
-                          >
-                            #{tag}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                  <div className="ml-auto flex w-full items-center justify-end gap-2 sm:w-auto">
-                    <Button className="gap-2" variant="ghost" onClick={() => router.push('/create')}>
-                      <FiPlusCircle className="h-4 w-4 shrink-0" />
-                      {t('feedOpenFullComposer')}
-                    </Button>
-                    <Button
-                      className="shrink-0 gap-2"
-                      onClick={handleQuickCreatePost}
-                      disabled={!quickPostContent.trim() || quickPostSubmitting}
-                    >
-                      <FiSend className="h-4 w-4" />
-                      {quickPostSubmitting ? t('feedPublishing') : t('feedPublish')}
-                    </Button>
+          <div
+            inert={!composerOpen}
+            className={`grid motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-300 motion-safe:ease-out ${
+              composerOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+            }`}
+          >
+            {/* Padding leaves room for the focus ring inside the clipped area. */}
+            <div className="-mx-1 min-h-0 overflow-hidden px-1">
+              <textarea
+                ref={composerRef}
+                value={quickPostContent}
+                onChange={(event) => setQuickPostContent(event.target.value)}
+                placeholder={t('feedQuickContentPlaceholder')}
+                aria-label={t('feedQuickContentPlaceholder')}
+                rows={2}
+                className="mt-3 block min-h-[76px] w-full resize-y rounded-2xl field px-3 py-2.5 text-sm leading-6 text-ink-700"
+              />
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 pb-1 pt-3">
+                {tags.length > 0 && (
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <span className="mr-1 text-xs font-medium text-ink-500">{t('feedTags')}</span>
+                    {quickSuggestedTags.map((tag) => {
+                      const active = quickSelectedTags.includes(tag);
+                      return (
+                        <button
+                          key={`quick-tag-${tag}`}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() =>
+                            setQuickSelectedTags((prev) =>
+                              prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
+                            )
+                          }
+                          className={`max-w-full break-words rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
+                            active
+                              ? 'bg-uit-200 text-uit-800'
+                              : 'bg-uit-100/70 hover:bg-uit-200 text-ink-500'
+                          }`}
+                        >
+                          #{tag}
+                        </button>
+                      );
+                    })}
                   </div>
+                )}
+                <div className="ml-auto flex w-full items-center justify-end gap-2 sm:w-auto">
+                  <Button className="gap-2" variant="ghost" onClick={() => router.push('/create')}>
+                    <FiPlusCircle className="h-4 w-4 shrink-0" />
+                    {t('feedOpenFullComposer')}
+                  </Button>
+                  <Button
+                    className="shrink-0 gap-2"
+                    onClick={handleQuickCreatePost}
+                    disabled={!quickPostContent.trim() || quickPostSubmitting}
+                  >
+                    <FiSend className="h-4 w-4" />
+                    {quickPostSubmitting ? t('feedPublishing') : t('feedPublish')}
+                  </Button>
                 </div>
               </div>
             </div>
-          ) : null}
-        </section>
+          </div>
+        </section>}
 
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-          <FeedTabs value={feedMode} onChange={handleFeedModeChange} />
-          <FeedSort value={sortBy} onChange={handleSortChange} />
-        </div>
+        <FeedSort value={sortBy} onChange={handleSortChange} />
 
-        {tagsLoading && <output>{t('tagsLoading')}</output>}
-        {!tagsLoading && !tagsFailed && !tags.length && <p>{t('tagsEmpty')}</p>}
-        {tagsFailed && (
-          <p role="alert" className="text-rose-600">
-            {t('tagsError')} <button type="button" className="underline" onClick={() => setTagsRetry((n) => n + 1)}>{t('retry')}</button>
-          </p>
-        )}
-        {tags.length || activeTag ? (
-          <FeedFilter tags={tagsByInterest} activeTag={activeTag} onSelectTag={handleSelectTag} onClear={handleClearTag} />
+        {!tagPage && (tags.length || activeTag) ? (
+          <FeedFilter tags={tagsByInterest} activeTag={activeTag?.name ?? null} onSelectTag={onSelectTag} onClear={onClearTag} />
         ) : null}
 
-        {loading ? (
+        {blocked ? null : loading ? (
           <div className="grid gap-5 md:grid-cols-2">
             {Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="card-surface p-5">
@@ -502,14 +456,16 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
           </div>
         ) : null}
 
-        {!loading && !error && !posts.length ? (
+        {showPosts && !error && !posts.length ? (
           <div className="card-surface p-6 text-center">
             <h3 className="font-semibold text-ink-900">{t('feedNoPostsTitle')}</h3>
-            <p className="mt-2 text-sm text-ink-600">{t('feedNoPostsDesc')}</p>
+            <p className="mt-2 text-sm text-ink-600">
+              {t(feedMode === 'following' && !searchQuery && !activeTag ? 'feedFollowingEmpty' : 'feedNoPostsDesc')}
+            </p>
           </div>
         ) : (
           <div className="grid gap-5 md:grid-cols-2">
-            {!loading && visiblePosts.map((post) => {
+            {showPosts && visiblePosts.map((post) => {
               const author = usersById[post.authorId];
               if (!author) {
                 return null;
@@ -520,8 +476,9 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
                   key={post.id}
                   post={post}
                   author={author}
-                  activeTag={activeTag}
-                  onSelectTag={handleSelectTag}
+                  activeTag={activeTag?.name}
+                  availableTags={tags}
+                  onSelectTag={onSelectTag}
                   liked={likedPostIds.includes(post.id)}
                   bookmarked={bookmarkedPostIds.includes(post.id)}
                   onLikeToggle={handleToggleLike}
@@ -533,7 +490,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
           </div>
         )}
 
-        {isLoadingMore ? (
+        {!blocked && isLoadingMore ? (
           <div className="grid gap-5 md:grid-cols-2">
             {Array.from({ length: 2 }).map((_, index) => (
               <div key={index} className="card-surface p-5">
@@ -546,7 +503,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
           </div>
         ) : null}
 
-        {error && (
+        {!blocked && error && (
           <div role="alert" className="card-surface p-6 text-center text-sm text-rose-600">
             {error === LOAD_FAILED ? t('feedLoadFailed') : error}
             <button type="button" className="ml-3 font-semibold underline" onClick={() => requestNext.current?.()}>
@@ -554,9 +511,9 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
             </button>
           </div>
         )}
-        <div ref={sentinelRef} className="h-6" />
+        {!blocked && <div ref={sentinelRef} className="h-6" />}
       </section>
-      <TrendingTags activeTag={activeTag} onSelectTag={handleSelectTag} />
+      <TrendingTags activeTag={activeTag?.name ?? null} onSelectTag={onSelectTag} />
       {openPostId ? <PostModal key={openPostId} postId={openPostId} onClose={handleClosePost} onChange={handlePostChange} /> : null}
     </div>
   );

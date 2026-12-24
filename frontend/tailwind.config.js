@@ -75,7 +75,6 @@ const config = {
       animation: {
         'fade-in': 'fadeIn 0.2s ease-out',
         rise: 'rise 0.35s cubic-bezier(0.16, 1, 0.3, 1) backwards',
-        expand: 'expand 0.28s cubic-bezier(0.16, 1, 0.3, 1)',
         fill: 'fill 1.2s 0.7s cubic-bezier(0.16, 1, 0.3, 1) backwards',
         gradient: 'gradient 3s ease-in-out infinite',
         float: 'float 6s ease-in-out infinite',
@@ -84,7 +83,6 @@ const config = {
       keyframes: {
         fadeIn: { from: { opacity: '0' } },
         rise: { from: { opacity: '0', transform: 'translateY(16px)' } },
-        expand: { from: { gridTemplateRows: '0fr', opacity: '0' }, to: { gridTemplateRows: '1fr', opacity: '1' } },
         fill: { from: { transform: 'scaleX(0)' } },
         gradient: {
           '0%, 100%': { backgroundPosition: '0% 50%' },

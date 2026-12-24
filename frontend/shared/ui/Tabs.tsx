@@ -6,11 +6,12 @@ type TabsProps<T extends string> = {
 
 export default function Tabs<T extends string>({ items, value, onChange }: TabsProps<T>) {
   return (
-    <div className="inline-flex rounded-[22px] shadow-card bg-forum-surface/70 p-1.5 backdrop-blur-xl">
+    <div className="inline-flex flex-wrap rounded-[22px] shadow-card bg-forum-surface/70 p-1.5 backdrop-blur-xl">
       {items.map((item) => (
         <button
           key={item.value}
           type="button"
+          aria-pressed={item.value === value}
           onClick={() => onChange(item.value)}
           className={`rounded-xl px-4 py-2 text-sm font-medium transition-all duration-200 ${
             item.value === value

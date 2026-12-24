@@ -14,6 +14,7 @@ type PostCardProps = {
   post: Post;
   author: UserProfile;
   activeTag?: string | null;
+  availableTags: readonly string[];
   onSelectTag?: (tag: string) => void;
   liked: boolean;
   bookmarked: boolean;
@@ -22,7 +23,7 @@ type PostCardProps = {
   onOpen: (postId: number) => void;
 };
 
-function PostCard({ post, author, activeTag, onSelectTag, liked, bookmarked, onLikeToggle, onBookmarkToggle, onOpen }: PostCardProps) {
+function PostCard({ post, author, activeTag, availableTags, onSelectTag, liked, bookmarked, onLikeToggle, onBookmarkToggle, onOpen }: Readonly<PostCardProps>) {
   const { t } = useI18n();
   const profileHref = `/profile/${author.username.replace(/^@/, '')}`;
   const openPost = () => onOpen(post.id);
@@ -67,7 +68,7 @@ function PostCard({ post, author, activeTag, onSelectTag, liked, bookmarked, onL
 
       <div className="mt-3 flex flex-wrap gap-2">
         {post.tags.map((tag) => (
-          <Tag key={`${post.id}-${tag}`} label={tag} active={activeTag === tag} onClick={onSelectTag ? () => onSelectTag(tag) : undefined} />
+          <Tag key={`${post.id}-${tag}`} label={tag} active={activeTag === tag} onClick={onSelectTag && availableTags.includes(tag) ? () => onSelectTag(tag) : undefined} />
         ))}
       </div>
 
