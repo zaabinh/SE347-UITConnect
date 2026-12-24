@@ -39,28 +39,38 @@ function FeedPageContent() {
   const error = !tagPage && searchParams.getAll('tag').length > 1 ? 'feedMultipleTags' : searchError;
   const blocked = !!error || (!!tag && (catalog.loading || catalog.failed));
   const panel = useRef<HTMLElement>(null);
-  useEffect(() => { panel.current?.scrollTo(0, 0); }, [query, slug]);
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, setDraft] = useState<{ value: string; composing: boolean; origin: string } | null>(null);
+  const changeSearch = useCallback((value: string, composing = false) => {
+    setDraft({ value, composing, origin: window.location.href });
+  }, []);
 
-  // Only the unsubmitted input is local. Navigation cancels pending typing.
-  useEffect(() => { setDraft(null); }, [query, slug]);
   useEffect(() => {
-    if (tagPage || draft === null || draft === raw) return;
+    panel.current?.scrollTo(0, 0);
+    // A URL update can render after the next keystroke. Keep input started on that URL.
+    const current = window.location.href;
+    setDraft((pending) => pending?.origin === current ? pending : null);
+  }, [query, slug]);
+
+  useEffect(() => {
+    if (tagPage || !draft || draft.composing) return;
     const timer = window.setTimeout(() => {
-      const next = resolveFeedSearch(draft, null, catalog.tags);
-      const target = feedUrl(query, next.tag ? { tag: next.tag.slug, q: next.search } : { q: draft });
+      if (window.location.href !== draft.origin) return;
+      const next = resolveFeedSearch(draft.value, null, catalog.tags);
+      const target = feedUrl(query, next.tag ? { tag: next.tag.slug, q: next.search } : { q: draft.value });
+      // Same-page edits update useSearchParams without a delayed router transition.
       if (target === feedUrl(query, {})) setDraft(null);
-      else router.replace(target, { scroll: false });
+      else window.history.replaceState(null, '', target + window.location.hash);
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [catalog.tags, draft, query, raw, router, tagPage]);
+  }, [catalog.tags, draft, query, tagPage]);
 
   // Normalize direct links and searches submitted from other screens.
   useEffect(() => {
-    if (!error && !tagPage && tag && (tag.slug !== requestedTag || raw.trim() !== search)) {
-      router.replace(feedUrl(query, { tag: tag.slug, q: search }), { scroll: false });
+    if (!draft && !error && !tagPage && tag && (tag.slug !== requestedTag || raw.trim() !== search)) {
+      const target = feedUrl(query, { tag: tag.slug, q: search });
+      window.history.replaceState(null, '', target + window.location.hash);
     }
-  }, [error, query, raw, requestedTag, router, search, tag, tagPage]);
+  }, [draft, error, query, raw, requestedTag, search, tag, tagPage]);
 
   const handleCloseMobileSidebar = useCallback(() => setIsMobileSidebarOpen(false), [setIsMobileSidebarOpen]);
   const handleToggleSidebarCollapse = useCallback(() => setIsSidebarCollapsed((prev) => !prev), [setIsSidebarCollapsed]);
@@ -96,8 +106,8 @@ function FeedPageContent() {
         isSidebarCollapsed={isSidebarCollapsed}
         onOpenMobileSidebar={handleOpenMobileSidebar}
         userEmail={userEmail}
-        searchQuery={draft ?? raw}
-        onSearchChange={setDraft}
+        searchQuery={draft?.value ?? raw}
+        onSearchChange={changeSearch}
       />
       <div className={`h-[calc(100dvh-5.25rem)] min-h-0 px-0 pt-0 pb-0 transition-[margin] duration-300 ease-in-out ${sidebarOffsetClass}`}>
         <section ref={panel} className="scroll-panel h-full w-full min-w-0 overflow-y-auto px-3 pt-6 pb-6">

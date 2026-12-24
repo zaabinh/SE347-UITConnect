@@ -15,7 +15,7 @@ type TopbarProps = {
   onOpenMobileSidebar: () => void;
   userEmail: string;
   searchQuery?: string;
-  onSearchChange?: (value: string) => void;
+  onSearchChange?: (value: string, composing?: boolean) => void;
 };
 
 function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChange }: TopbarProps) {
@@ -25,6 +25,7 @@ function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChan
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const composing = useRef(false);
   const storedUser = useMemo(() => getStoredUser(), []);
   const displayEmail = storedUser?.email || userEmail;
 
@@ -75,11 +76,19 @@ function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChan
                 aria-label={t('topbarSearchPlaceholder')}
                 value={searchQuery}
                 onKeyDown={(event) => {
-                  if (!event.nativeEvent.isComposing && event.key === 'Enter' && pathname !== '/feed' && searchQuery.trim()) {
+                  if (!composing.current && !event.nativeEvent.isComposing && event.key === 'Enter' && pathname !== '/feed' && searchQuery.trim()) {
                     router.push('/feed?q=' + encodeURIComponent(searchQuery.trim()));
                   }
                 }}
-                onChange={(event) => onSearchChange?.(event.target.value)}
+                onCompositionStart={(event) => {
+                  composing.current = true;
+                  onSearchChange?.(event.currentTarget.value, true);
+                }}
+                onCompositionEnd={(event) => {
+                  composing.current = false;
+                  onSearchChange?.(event.currentTarget.value, false);
+                }}
+                onChange={(event) => onSearchChange?.(event.target.value, composing.current)}
                 placeholder={t('topbarSearchPlaceholder')}
                 autoComplete="off"
                 className="h-14 w-full rounded-[22px] border border-slate-200/80 bg-white pl-11 pr-20 text-sm text-ink-700 outline-none shadow-card transition-all duration-200 placeholder:text-ink-400 focus:border-uit-300"

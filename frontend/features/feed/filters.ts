@@ -21,15 +21,22 @@ export function parseFeedSearch(raw: string) {
   return { hashtag, search: tokens.filter((word) => word !== hashtags[0]).join(' ') };
 }
 
+function tagKey(value: string) {
+  return value.trim().normalize('NFC').toLowerCase();
+}
+
 export function resolveFeedSearch(raw: string, slug: string | null, tags: readonly CatalogTag[]) {
   const parsed = parseFeedSearch(raw);
   if (parsed.error) return { error: parsed.error };
-  const token = parsed.hashtag ?? slug;
-  if (token === null) return { search: parsed.search };
-  const key = token.toLowerCase();
-  if (parsed.hashtag && slug && slug.toLowerCase() !== key) return { error: 'feedMultipleTags' } as const;
-  const tag = tags.find((item) => item.slug.toLowerCase() === key)
-    ?? (parsed.hashtag ? tags.find((item) => item.name.toLowerCase() === key) : undefined);
+  if (slug === null && !parsed.hashtag) return { search: parsed.search };
+
+  // A hashtag can be a display name (#C++) while the URL uses its slug (cpp).
+  const bySlug = (key: string) => tags.find((item) => tagKey(item.slug) === key);
+  const filter = slug === null ? undefined : bySlug(tagKey(slug));
+  if (slug !== null && !filter) return { error: 'feedUnknownTag' } as const;
+  const key = parsed.hashtag && tagKey(parsed.hashtag);
+  const tag = key ? bySlug(key) ?? tags.find((item) => tagKey(item.name) === key) : filter;
   if (!tag) return { error: 'feedUnknownTag' } as const;
+  if (filter && filter.id !== tag.id) return { error: 'feedMultipleTags' } as const;
   return { search: parsed.search, tag };
 }
