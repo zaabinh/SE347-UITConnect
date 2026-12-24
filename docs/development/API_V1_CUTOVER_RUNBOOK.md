@@ -1,7 +1,7 @@
 # Runbook: chuyển sang API v1 và hoàn tất checklist triển khai
 
 > Phụ trách chính: Bình (DevOps). Phối hợp: Na (frontend), maintainer từng domain theo [API_CONTRACT.md mục 19](../API_CONTRACT.md#19-phân-công-bảo-trì-api-api-maintainers).
-> Phạm vi: PR #12 `refactor/api-standard` → `develop`. Hiện trạng ghi theo lần rà soát ngày 15/12/2026; kiểm tra lại trước khi thực hiện.
+> Phạm vi: bản `develop` sau khi merge PR #12 (API v1) và PR #14 (MD-01 R2 primitives). Hiện trạng ghi theo lần rà soát ngày 16/12/2026; kiểm tra lại trước khi thực hiện.
 
 Tài liệu gồm hai việc:
 
@@ -14,13 +14,13 @@ Tài liệu gồm hai việc:
 
 | Hạng mục | Hiện trạng | Ảnh hưởng |
 |---|---|---|
-| Schema DB | `develop` và PR #12 có cùng hai revision Alembic: `20261119_01_baseline` và `20261119_02_outbox` | Cutover **không cần migration mới**. Chỉ cần xác nhận DB đích đã ở `head`. |
+| Schema DB | `develop` có ba revision Alembic: `20261119_01_baseline`, `20261119_02_outbox` và **`20261122_03_media`** (thêm từ PR #14) | Cutover **có một migration mới**, phải chạy **trước** khi deploy backend. Chi tiết ở mục 1.5. |
 | Route | Backend v1 chỉ đăng ký `/api/v1/...`. Route cũ (`/auth/...`, `/api/...`) bị bỏ, sẽ trả 404 | Frontend cũ sẽ hỏng ngay khi backend mới lên. |
 | Frontend | `NEXT_PUBLIC_API_URL` là origin, không kèm `/api/v1`. Client tự ghép `/api/v1`. Biến này bị gắn cứng vào bundle lúc build | Phải **build lại** frontend sau khi đặt biến; đổi env runtime không có tác dụng. |
 | [render.yaml](../../render.yaml) | Chỉ có web service (plan `free`). Không có `preDeployCommand`, không có service Outbox worker, chưa khai báo `RESEND_API_KEY` và `MAIL_FROM` | Migration phải chạy riêng. Email quên mật khẩu được đưa vào Outbox nhưng **không có worker gửi** trên Render. |
 | [database-migrations.yml](../../.github/workflows/database-migrations.yml) | Chạy tay (`workflow_dispatch`) với environment `staging` hoặc `production`; chỉ hỗ trợ lệnh `upgrade` | Repo **chưa có GitHub Environment nào**, nên workflow chưa có secret `DATABASE_URL` để chạy. |
 | Baseline OpenAPI | `docs/openapi/approved-v1.json` đã được Bình duyệt (15/12/2026); biến `API_CONTRACT_BASELINE_COMMIT` trỏ tới commit chứa snapshot | Release gate so mọi PR với baseline này. Nếu PR #12 được squash khi merge, phải trỏ lại biến sang commit trên `develop`. |
-| Upload | Ảnh lưu trên ổ đĩa container (`UPLOAD_DIR=uploads`) | Render free không có ổ đĩa lưu bền: ảnh **mất sau mỗi lần deploy hoặc restart**. Chỉ giải quyết được khi làm MD-01 (R2). |
+| Upload | Ảnh vẫn lưu trên ổ đĩa container (`UPLOAD_DIR=uploads`). PR #14 chỉ thêm primitives R2 (model, policy, storage, verification), **chưa nối vào HTTP**, nên chưa cần env R2 | Render free không có ổ đĩa lưu bền: ảnh **mất sau mỗi lần deploy hoặc restart**, cho tới khi R2 được tích hợp vào router (MD-01 #5). |
 | Tài liệu cũ | PR #12 xóa `docs/API_ENDPOINTS.md` | Đã chuyển mọi tham chiếu sang `docs/API_CONTRACT.md`. |
 
 ---
@@ -45,17 +45,18 @@ Repo không có client bên ngoài nào khác, nên chọn **cutover một lần
 
 ### 1.2 Điều kiện trước khi bắt đầu
 
-- [ ] PR #12 đã được review và CI xanh (backend pytest, frontend contract tests, `tsc`, lint, build).
+- [x] PR #12 và PR #14 đã merge vào `develop`; CI xanh, gồm cả bước kiểm tra migration trên SQL Server 2022.
+- [ ] Bình đã review migration `20261122_03_media` (bảng `media`, cột `posts.cover_media_id`, FK, hai unique filtered index).
 - [ ] Đã xác định Render và Vercel deploy từ nhánh nào và có bật auto-deploy hay không (xem trong dashboard; `render.yaml` không khai báo).
 - [ ] Đã ghi lại **bản đang chạy** để rollback: commit/deploy ID trên Render, deployment ID trên Vercel, giá trị env hiện tại (chỉ ghi tên biến và nơi lưu, không chép secret).
-- [ ] Đã backup Azure SQL (point-in-time restore hoặc export) và ghi lại thời điểm.
+- [ ] Đã backup Azure SQL (point-in-time restore hoặc export) và ghi lại thời điểm. **Bắt buộc** vì đợt này có migration.
 - [ ] Đã tạo GitHub Environment `production` (và `staging` nếu có), với các secret: `DATABASE_URL`, `JWT_SECRET_KEY`, `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS`.
 - [ ] Có tài khoản test đã hoàn thành profile, cộng một tài khoản admin test.
 - [ ] Đã báo nhóm về cửa sổ bảo trì. Người dùng có thể phải đăng nhập lại.
 
 ### 1.3 Các bước thực hiện
 
-Thứ tự bắt buộc: **DB → backend → smoke backend → frontend → smoke trên trình duyệt**.
+Thứ tự bắt buộc: **migration DB → backend → smoke backend → frontend → smoke trên trình duyệt**.
 
 1. **Tạm tắt auto-deploy** trên Render và Vercel, để việc merge không kích hoạt hai bên deploy lệch nhau.
 2. **Đặt env trên Render** (backend):
@@ -65,10 +66,11 @@ Thứ tự bắt buộc: **DB → backend → smoke backend → frontend → smo
    - Kiểm tra `JWT_SECRET_KEY` đã có (dài ít nhất 32 ký tự). **Không đổi giá trị này**, nếu không mọi token hiện có sẽ mất hiệu lực.
 3. **Đặt env trên Vercel** (frontend):
    - `NEXT_PUBLIC_API_URL`: origin backend, **không** thêm `/api/v1`.
-4. **Xác nhận schema DB.** Cutover này không có migration mới, nhưng DB đích phải đang ở `head`:
+4. **Chạy migration DB** (xem mục 1.5). Phải xong **trước** bước 6:
    - Nếu DB production chưa bao giờ được Alembic quản lý (tạo bằng script SQL cũ), từ một máy tin cậy chạy `python -m scripts.migrate verify`, rồi `python -m scripts.migrate adopt`, trước khi chạy `upgrade`. Workflow trên GitHub chưa hỗ trợ `verify`/`adopt`.
-   - Chạy workflow **Database migrations** với `environment=production`, `revision=head`, `allow_contract=false`. Nếu DB đã ở head, bước này không thay đổi gì; giữ log run làm bằng chứng.
-5. **Merge PR #12** vào nhánh mà Render và Vercel dùng để deploy.
+   - Chạy workflow **Database migrations** với `environment=production`, `revision=head`, `allow_contract=false`. Lần này workflow sẽ áp dụng `20261122_03_media`. Giữ log run làm bằng chứng.
+   - Xác nhận `python -m scripts.migrate status` trên DB đích trả `20261122_03 (head)`.
+5. **Chọn commit deploy:** `develop` hiện tại (đã gồm PR #12 và PR #14).
 6. **Deploy backend** trên Render. Chờ `/health` xanh. Bản free bị "ngủ" khi không dùng, nên request đầu tiên có thể mất khoảng một phút.
 7. **Smoke backend** (chỉ đọc). Chạy từ thư mục `backend`:
 
@@ -89,14 +91,31 @@ Thứ tự bắt buộc: **DB → backend → smoke backend → frontend → smo
 
 ### 1.4 Rollback
 
-Vì không có thay đổi schema, rollback chỉ cần quay app về bản cũ:
+Migration `20261122_03_media` chỉ **mở rộng** schema (bảng mới, cột nullable, index), nên app cũ vẫn chạy được trên schema mới. Rollback quay app về bản cũ, **giữ nguyên schema**:
 
 1. Redeploy **cả hai** bản cũ: backend trên Render, frontend trên Vercel (dùng deployment ID đã ghi ở mục 1.2). Không rollback chỉ một bên.
 2. Nếu đã đổi env (`CORS_ALLOWED_ORIGINS`, `NEXT_PUBLIC_API_URL`) thì trả về giá trị cũ. Frontend cũ phải dùng **đúng build cũ**, không build lại với env mới.
 3. Chạy lại smoke (health, login, feed) trên bản cũ.
-4. Không chạy `alembic downgrade`: đợt này không có migration, nên không cần.
+4. **Không chạy `alembic downgrade`.** Downgrade của `20261122_03_media` xóa bảng `media` và cột `posts.cover_media_id` (mất dữ liệu), nên script đòi opt-in `contract`. Chỉ làm khi nhóm đã quyết định có kế hoạch recovery riêng.
 
 Điều kiện dừng và rollback: smoke backend fail, frontend có lỗi CORS hoặc 404 hàng loạt, hoặc login không hoạt động.
+
+**Nếu migration fail** (bước 4): dừng, **không deploy backend mới**, vì backend mới cần cột `posts.cover_media_id`; thiếu cột thì mọi truy vấn bài viết trả 500. App cũ vẫn chạy bình thường. Kiểm tra revision và catalog thực tế (`scripts.migrate status`, `scripts.migrate inventory`) trước khi thử lại. Không `stamp` để bỏ qua lỗi.
+
+### 1.5 Migration `20261122_03_media`
+
+| | |
+|---|---|
+| Nguồn | PR #14 (MD-01 #5), tác giả Đông; Bình review và deploy |
+| Phase | `expand`; nối tiếp `20261119_02` |
+| Thay đổi | Tạo bảng `media` (CHECK status/purpose/size, 3 index, unique filtered `final_key`); thêm `posts.cover_media_id` nullable, FK `fk_posts_cover_media` tới `media.id`, unique filtered index `uq_posts_cover_media` |
+| Dữ liệu cũ | Không backfill, không sửa hàng nào có sẵn |
+| App cũ trên schema mới | Chạy được (cột mới nullable, app cũ không đọc tới) |
+| App mới trên schema cũ | **Không chạy được**: `SELECT posts` có `cover_media_id` → 500 |
+| Downgrade | Phá hủy dữ liệu, cần opt-in `contract`; không dùng cho rollback thường |
+| Đã kiểm chứng | CI `Verify versioned SQL Server migrations` pass trên `0bfedd6` (SQL Server 2022, DB tạm). Chưa chạy trên Azure SQL thật |
+
+Trên Azure SQL, thời gian chạy phụ thuộc kích thước bảng `posts` (thêm cột nullable và tạo filtered index). Với dữ liệu đồ án, dự kiến chỉ vài giây; vẫn nên chạy trong cửa sổ bảo trì.
 
 ---
 
@@ -144,8 +163,9 @@ Mục 21 được sinh từ script, nên **không sửa tay** `docs/API_CONTRACT
 
 **D — Migration** (Bình + maintainer domain)
 - Single runner: workflow có `concurrency` theo từng environment, và Render không chạy migration lúc startup. Bằng chứng là link run của workflow.
-- Revision: output `scripts.migrate status` trên DB đích phải là `20261119_02_outbox (head)`.
-- Expand/contract và xử lý migration lỗi: với đợt này đánh **N/A — không có migration mới**. Áp dụng lại cho lần có migration tiếp theo.
+- Revision: output `scripts.migrate status` trên DB đích phải là `20261122_03 (head)`.
+- Expand/contract: `20261122_03_media` là expand-only, không backfill. Bằng chứng: log run workflow, output `status` trước/sau, và kết quả smoke sau deploy.
+- Xử lý migration lỗi: theo mục 1.4 (phần "Nếu migration fail"). Đánh Passed khi đã kiểm tra được trên DB thử (Docker Compose local hoặc staging) rằng quy trình dừng đúng.
 
 **E — Smoke** (Bình, Thiện, Na, Đông, Chiều, Duy)
 - Health và DB: `deployment_smoke` (đã có `tags` và `feed` là các truy vấn cần DB).
@@ -155,7 +175,7 @@ Mục 21 được sinh từ script, nên **không sửa tay** `docs/API_CONTRACT
 **F — Rollback** (Bình + Na)
 - Trước cutover: ghi deployment ID cũ (mục 1.2).
 - Diễn tập một lần: redeploy bản cũ trên Vercel preview, hoặc dùng "Rollback" của Render trên một service thử, rồi chạy lại smoke. Chỉ đánh Passed khi đã thực sự diễn tập.
-- Schema rollback safety: **N/A — không có migration** trong đợt này.
+- Schema rollback safety: diễn tập chạy **app cũ trên schema đã có `20261122_03`** (Docker Compose local: `upgrade head`, rồi chạy image backend cũ, smoke). Đánh Passed khi app cũ chạy được mà không cần downgrade.
 
 ### 2.4 Thứ tự ưu tiên
 
@@ -170,5 +190,6 @@ Mục 21 được sinh từ script, nên **không sửa tay** `docs/API_CONTRACT
 ## 3. Rủi ro còn mở
 
 - **Email production:** không có Outbox worker và chưa có `RESEND_API_KEY` trên Render. Forgot-password trả 202 nhưng email không được gửi.
-- **Ảnh upload mất** sau mỗi lần deploy trên Render free. Chỉ giải quyết được khi làm R2 (MD-01 #5).
+- **Ảnh upload mất** sau mỗi lần deploy trên Render free. R2 mới có primitives (PR #14), chưa nối vào HTTP; chỉ hết khi MD-01 #5 tích hợp router và cấu hình env R2 trên Render.
+- **Migration trên Azure SQL chưa chạy thật:** CI chỉ kiểm tra trên SQL Server 2022 container. Phải có backup trước khi chạy.
 - **Cold start trên Render free** có thể làm request đầu tiên của frontend bị timeout. Đây không phải lỗi API.
