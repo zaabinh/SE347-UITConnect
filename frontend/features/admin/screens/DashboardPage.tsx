@@ -18,6 +18,16 @@ import {
   rejectPost,
   unbanUser,
 } from '@/features/admin/api';
+import Skeleton from '@/shared/ui/Skeleton';
+import { useI18n } from '@/shared/i18n';
+
+// API values -> translation keys; unknown values are shown as-is.
+const valueKeys = {
+  active: 'statusActive', banned: 'statusBanned', deleted: 'statusDeleted', pending: 'statusPending',
+  reviewed: 'statusReviewed', dismissed: 'statusDismissed', resolved: 'statusResolved', rejected: 'statusRejected',
+  spam: 'reportSpam', harassment: 'reportHarassment', hate_speech: 'reportHate', violence: 'reportViolence',
+  misinformation: 'reportMisinformation', other: 'reportOther',
+} as const;
 
 const reportStatusClasses: Record<AdminReport['status'], string> = {
   pending: 'bg-amber-100 text-amber-700',
@@ -35,6 +45,11 @@ export default function DashboardPage() {
 }
 
 function AdminOperations() {
+  const { t } = useI18n();
+  const valueLabel = (value: string) => {
+    const key = valueKeys[value.toLowerCase() as keyof typeof valueKeys];
+    return key ? t(key) : value;
+  };
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [reports, setReports] = useState<AdminReport[]>([]);
@@ -51,7 +66,7 @@ function AdminOperations() {
   const [saving, setSaving] = useState(false);
   const [pages, setPages] = useState({ users: 0, reports: 0, posts: 0 });
   const request = useRef(0);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<'' | 'adminLoadFailed' | 'adminSaveFailed'>('');
 
   const loadData = useCallback(async () => {
     const current = ++request.current;
@@ -73,7 +88,7 @@ function AdminOperations() {
     } catch {
       if (current !== request.current) return;
       setOverview(null);
-      setError('Cannot load admin data.');
+      setError('adminLoadFailed');
     } finally {
       if (current === request.current) setLoading(false);
     }
@@ -87,7 +102,7 @@ function AdminOperations() {
       await action();
       await loadData();
     } catch {
-      setError('Could not save the change. Refresh the data and try again.');
+      setError('adminSaveFailed');
     } finally {
       setSaving(false);
     }
@@ -98,14 +113,14 @@ function AdminOperations() {
   const getReportActionOptions = (report: AdminReport): Array<{ value: ReportModerationAction; label: string }> =>
     report.comment_id
       ? [
-          { value: 'hide_comment', label: 'Hide comment' },
-          { value: 'ban_author', label: 'Ban author' },
-          { value: 'hide_comment_and_ban_author', label: 'Hide comment + ban author' },
+          { value: 'hide_comment', label: t('adminHideComment') },
+          { value: 'ban_author', label: t('adminBanAuthor') },
+          { value: 'hide_comment_and_ban_author', label: t('adminHideCommentBan') },
         ]
       : [
-          { value: 'hide_post', label: 'Hide post' },
-          { value: 'ban_author', label: 'Ban author' },
-          { value: 'hide_post_and_ban_author', label: 'Hide post + ban author' },
+          { value: 'hide_post', label: t('adminHidePost') },
+          { value: 'ban_author', label: t('adminBanAuthor') },
+          { value: 'hide_post_and_ban_author', label: t('adminHidePostBan') },
         ];
 
   useEffect(() => {
@@ -115,73 +130,81 @@ function AdminOperations() {
   return (
     <>
       <section className="dashboard-card p-6">
-        <h1 className="text-2xl font-semibold text-ink-900">Admin Operations</h1>
+        <h1 className="text-2xl font-semibold text-ink-900">{t('adminTitle')}</h1>
         {error && (
           <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">
-            {error} <button type="button" className="underline" onClick={() => void loadData()}>Retry</button>
+            {t(error)} <button type="button" className="underline" onClick={() => void loadData()}>{t('retry')}</button>
           </p>
         )}
-        {loading && <output>Loading admin data...</output>}
-        {saving && <output>Saving...</output>}
+        {loading && <output>{t('adminLoadingData')}</output>}
+        {saving && <output>{t('saving')}</output>}
       </section>
+      {!overview && loading && (
+        <div aria-hidden="true" className="space-y-6">
+          <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+            {[1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-24" />)}
+          </div>
+          {[1, 2, 3].map((i) => <Skeleton key={i} className="h-64" />)}
+        </div>
+      )}
       {overview && (
         <fieldset className="min-w-0 space-y-6" disabled={saving || loading}>
           <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-            <Stat title="Users (7d)" value={overview.users_week} />
-            <Stat title="Posts (7d)" value={overview.posts_week} />
-            <Stat title="Comments (7d)" value={overview.comments_week} />
-            <Stat title="Reports pending" value={overview.pending_reports} />
-            <Stat title="Posts pending" value={overview.pending_posts} />
+            <Stat title={t('adminUsersWeek')} value={overview.users_week} />
+            <Stat title={t('adminPostsWeek')} value={overview.posts_week} />
+            <Stat title={t('adminCommentsWeek')} value={overview.comments_week} />
+            <Stat title={t('adminReportsPending')} value={overview.pending_reports} />
+            <Stat title={t('adminPostsPending')} value={overview.pending_posts} />
           </div>
 
           <section className="dashboard-card p-6">
             <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-lg font-semibold text-ink-900">Users</h2>
+              <h2 className="text-lg font-semibold text-ink-900">{t('adminUsers')}</h2>
               <input
                 value={usersSearch}
                 onChange={(e) => setUsersSearch(e.target.value)}
-                placeholder="Search username/email"
+                placeholder={t('adminSearchUsers')}
                 className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
               />
               <select value={usersStatus} onChange={(e) => setUsersStatus(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm">
-                <option value="">All status</option>
-                <option value="active">Active</option>
-                <option value="banned">Banned</option>
-                <option value="deleted">Deleted</option>
+                <option value="">{t('adminAllStatus')}</option>
+                <option value="active">{t('statusActive')}</option>
+                <option value="banned">{t('statusBanned')}</option>
+                <option value="deleted">{t('statusDeleted')}</option>
               </select>
-              <button onClick={() => { setUsersPage(1); setFilters({ ...filters, usersSearch, usersStatus }); }} className="rounded-xl bg-uit-600 px-3 py-2 text-sm font-semibold text-white">Apply</button>
+              <button onClick={() => { setUsersPage(1); setFilters({ ...filters, usersSearch, usersStatus }); }} className="rounded-xl bg-uit-600 px-3 py-2 text-sm font-semibold text-white">{t('adminApply')}</button>
             </div>
             <div className="mt-4 overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr>
-                    <th className="py-2">Username</th>
-                    <th>Email</th>
-                    <th>Status</th>
-                    <th>Action</th>
+                    <th className="py-2">{t('adminUsername')}</th>
+                    <th>{t('adminEmail')}</th>
+                    <th>{t('adminStatus')}</th>
+                    <th>{t('adminAction')}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {!users.length && <tr><td colSpan={4}>No users found.</td></tr>}
+                  {!users.length && <tr><td colSpan={4}>{t('adminNoUsers')}</td></tr>}
                   {users.map((user) => (
                     <tr key={user.id} className="border-t border-slate-100">
                       <td className="py-2">{user.username || '-'}</td>
                       <td>{user.email}</td>
-                      <td>{user.status}</td>
+                      <td>{valueLabel(user.status)}</td>
                       <td>
                         {user.status.toLowerCase() === 'banned' ? (
                           <button
                             onClick={() => saveChange(() => unbanUser(user.id))}
                             className="rounded-lg bg-emerald-600 px-2 py-1 text-xs text-white"
                           >
-                            Unban
+                            {t('adminUnban')}
                           </button>
                         ) : (
                           <button
                             onClick={() => saveChange(() => banUser(user.id))}
                             className="rounded-lg bg-rose-600 px-2 py-1 text-xs text-white"
                           >
-                            Ban
+                            {t('adminBan')}
                           </button>
                         )}
                       </td>
@@ -195,46 +218,46 @@ function AdminOperations() {
 
           <section className="dashboard-card p-6">
             <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-lg font-semibold text-ink-900">Reports</h2>
+              <h2 className="text-lg font-semibold text-ink-900">{t('adminReports')}</h2>
               <select value={reportsStatus} onChange={(e) => setReportsStatus(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm">
-                <option value="">All status</option>
-                <option value="pending">Pending</option>
-                <option value="reviewed">Reviewed</option>
-                <option value="dismissed">Dismissed</option>
-                <option value="resolved">Resolved</option>
+                <option value="">{t('adminAllStatus')}</option>
+                <option value="pending">{t('statusPending')}</option>
+                <option value="reviewed">{t('statusReviewed')}</option>
+                <option value="dismissed">{t('statusDismissed')}</option>
+                <option value="resolved">{t('statusResolved')}</option>
               </select>
-              <button onClick={() => { setReportsPage(1); setFilters({ ...filters, reportsStatus }); }} className="rounded-xl bg-uit-600 px-3 py-2 text-sm font-semibold text-white">Apply</button>
+              <button onClick={() => { setReportsPage(1); setFilters({ ...filters, reportsStatus }); }} className="rounded-xl bg-uit-600 px-3 py-2 text-sm font-semibold text-white">{t('adminApply')}</button>
             </div>
             <div className="mt-4 overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr>
                     <th className="py-2">ID</th>
-                    <th>Target</th>
-                    <th>Reason</th>
-                    <th>Details</th>
-                    <th>Status</th>
-                    <th>Action</th>
+                    <th>{t('adminTarget')}</th>
+                    <th>{t('adminReason')}</th>
+                    <th>{t('adminDetails')}</th>
+                    <th>{t('adminStatus')}</th>
+                    <th>{t('adminAction')}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {!reports.length && <tr><td colSpan={6}>No reports found.</td></tr>}
+                  {!reports.length && <tr><td colSpan={6}>{t('adminNoReports')}</td></tr>}
                   {reports.map((report) => (
                     <tr key={report.id} className="border-t border-slate-100">
                       <td className="py-2">#{report.id}</td>
-                      <td>{report.comment_id ? `Comment ${report.comment_id}` : `Post ${report.post_id}`}</td>
-                      <td>{report.reason}</td>
+                      <td>{report.comment_id ? `${t('adminTargetComment')} ${report.comment_id}` : `${t('adminTargetPost')} ${report.post_id}`}</td>
+                      <td>{valueLabel(report.reason)}</td>
                       <td className="max-w-xs truncate text-slate-600" title={report.details || ''}>{report.details || '-'}</td>
                       <td>
                         <span
                           className={`rounded-lg px-2 py-1 text-xs font-semibold ${reportStatusClasses[report.status] ?? reportStatusClasses.reviewed}`}
                         >
-                          {report.status}
+                          {valueLabel(report.status)}
                         </span>
                       </td>
                       <td className="min-w-[320px]">
                         {report.status === 'resolved' || report.status === 'dismissed' ? (
-                          <span className="text-xs text-slate-400">Closed</span>
+                          <span className="text-xs text-slate-400">{t('adminClosed')}</span>
                         ) : (
                           <div className="flex flex-wrap items-center gap-2">
                             <select
@@ -255,10 +278,10 @@ function AdminOperations() {
                               }))}
                               className="rounded-lg bg-emerald-600 px-2 py-1 text-xs text-white"
                             >
-                              Resolve
+                              {t('adminResolve')}
                             </button>
-                            <button onClick={() => saveChange(() => moderateReport(report.id, 'reviewed'))} className="rounded-lg bg-blue-600 px-2 py-1 text-xs text-white">Reviewed</button>
-                            <button onClick={() => saveChange(() => moderateReport(report.id, 'dismissed'))} className="rounded-lg bg-slate-500 px-2 py-1 text-xs text-white">Dismiss</button>
+                            <button onClick={() => saveChange(() => moderateReport(report.id, 'reviewed'))} className="rounded-lg bg-blue-600 px-2 py-1 text-xs text-white">{t('adminMarkReviewed')}</button>
+                            <button onClick={() => saveChange(() => moderateReport(report.id, 'dismissed'))} className="rounded-lg bg-slate-500 px-2 py-1 text-xs text-white">{t('adminDismiss')}</button>
                           </div>
                         )}
                       </td>
@@ -271,20 +294,20 @@ function AdminOperations() {
           </section>
 
           <section className="dashboard-card p-6">
-            <h2 className="text-lg font-semibold text-ink-900">Pending Post Moderation</h2>
+            <h2 className="text-lg font-semibold text-ink-900">{t('adminPendingPosts')}</h2>
             <div className="mt-4 overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr>
-                    <th className="py-2">Post ID</th>
-                    <th>Title</th>
-                    <th>New tags</th>
-                    <th>Status</th>
-                    <th>Action</th>
+                    <th className="py-2">{t('adminPostId')}</th>
+                    <th>{t('adminPostTitle')}</th>
+                    <th>{t('adminNewTags')}</th>
+                    <th>{t('adminStatus')}</th>
+                    <th>{t('adminAction')}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {!pendingPosts.length && <tr><td colSpan={5}>No pending posts.</td></tr>}
+                  {!pendingPosts.length && <tr><td colSpan={5}>{t('adminNoPendingPosts')}</td></tr>}
                   {pendingPosts.map((post) => (
                     <tr key={post.id} className="border-t border-slate-100">
                       <td className="py-2">#{post.id}</td>
@@ -298,10 +321,10 @@ function AdminOperations() {
                           <span className="text-xs text-slate-400">-</span>
                         )}
                       </td>
-                      <td>{post.status}</td>
+                      <td>{valueLabel(post.status)}</td>
                       <td className="space-x-2">
-                        <button onClick={() => saveChange(() => approvePost(post.id))} className="rounded-lg bg-emerald-600 px-2 py-1 text-xs text-white">Approve</button>
-                        <button onClick={() => saveChange(() => rejectPost(post.id))} className="rounded-lg bg-rose-600 px-2 py-1 text-xs text-white">Reject</button>
+                        <button onClick={() => saveChange(() => approvePost(post.id))} className="rounded-lg bg-emerald-600 px-2 py-1 text-xs text-white">{t('adminApprove')}</button>
+                        <button onClick={() => saveChange(() => rejectPost(post.id))} className="rounded-lg bg-rose-600 px-2 py-1 text-xs text-white">{t('adminReject')}</button>
                       </td>
                     </tr>
                   ))}
@@ -326,11 +349,12 @@ function Stat({ title, value }: Readonly<{ title: string; value: number }>) {
 }
 
 function Pager({ page, total, onPrev, onNext }: Readonly<{ page: number; total: number; onPrev: () => void; onNext: () => void }>) {
+  const { t } = useI18n();
   return (
     <div className="mt-4 flex items-center gap-2">
-      <button disabled={page <= 1} onClick={onPrev} className="rounded-lg border border-slate-200 px-2 py-1 text-xs">Prev</button>
-      <span className="text-xs text-ink-600">Page {page}</span>
-      <button disabled={page >= total} onClick={onNext} className="rounded-lg border border-slate-200 px-2 py-1 text-xs">Next</button>
+      <button disabled={page <= 1} onClick={onPrev} className="rounded-lg border border-slate-200 px-2 py-1 text-xs">{t('adminPrev')}</button>
+      <span className="text-xs text-ink-600">{t('adminPage')} {page}</span>
+      <button disabled={page >= total} onClick={onNext} className="rounded-lg border border-slate-200 px-2 py-1 text-xs">{t('adminNext')}</button>
     </div>
   );
 }

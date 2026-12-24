@@ -40,7 +40,6 @@ function Sidebar({ isCollapsed, isMobileOpen, onToggleCollapse, onCloseMobile }:
   const currentProfileHref = storedUser?.username ? `/profile/${storedUser.username}` : '/profile/current-user';
   const desktopWidthClass = isCollapsed ? 'md:w-16' : 'md:w-60';
   const sectionVisibilityClass = isCollapsed ? 'md:hidden' : 'md:block';
-  const justifyClass = isCollapsed ? 'md:justify-center' : 'md:justify-start';
   const isAdmin = storedUser?.role?.toLowerCase() === 'admin';
   const query = pathname === '/feed' ? searchParams.toString() : '';
   const menuItems = useMemo<SidebarItem[]>(
@@ -81,7 +80,7 @@ function Sidebar({ isCollapsed, isMobileOpen, onToggleCollapse, onCloseMobile }:
     <>
       {isMobileOpen ? <button type="button" className="fixed inset-0 z-30 bg-slate-950/30 md:hidden" onClick={onCloseMobile} aria-label={t('sidebarClose')} /> : null}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex h-[100dvh] max-h-[100dvh] w-60 flex-col overflow-hidden border-r border-slate-200/80 bg-white px-3 py-4 shadow-[0_20px_44px_rgba(15,23,42,0.08)] will-change-[width,transform,opacity] transition-[width] duration-300 ease-in-out ${
+        className={`fixed inset-y-0 left-0 z-40 flex h-[100dvh] max-h-[100dvh] w-60 md:top-[5.25rem] md:h-auto md:max-h-none flex-col overflow-hidden border-r border-slate-200/80 bg-white py-4 transition-[width,padding,transform] duration-300 ease-in-out ${isCollapsed ? 'px-3 md:px-2' : 'px-3'} ${
           isMobileOpen ? 'translate-x-0' : '-translate-x-full'
         } ${desktopWidthClass} md:translate-x-0`}
       >
@@ -103,17 +102,17 @@ function Sidebar({ isCollapsed, isMobileOpen, onToggleCollapse, onCloseMobile }:
 
         <div className="flex min-h-0 flex-1 flex-col">
           <div className={`sidebar-scroll min-h-0 overflow-y-auto ${isCollapsed ? 'pr-0' : 'pr-1'}`}>
-            <div className={`mb-5 ${isCollapsed ? 'flex justify-center' : ''}`}>
+            <div className="mb-5">
               <Link
                 href="/create"
                 onClick={onCloseMobile}
-                className={`group flex h-14 items-center gap-3 overflow-hidden rounded-[18px] px-3 text-[15px] font-medium transition-all duration-300 ease-in-out ${
-                  isCreateActive ? 'bg-slate-100 text-ink-900' : 'text-ink-600 hover:bg-slate-100 hover:text-ink-900'
-                } ${justifyClass} ${isCollapsed ? 'md:w-14 md:px-0' : 'w-full'}`}
+                className={`group flex h-12 items-center gap-3 overflow-hidden rounded-2xl pr-3 text-[15px] font-medium transition-all duration-300 ease-in-out ${
+                  isCreateActive ? 'bg-uit-50 text-uit-700' : 'text-ink-600 hover:bg-slate-100 hover:text-ink-900'
+                } w-full ${isCollapsed ? 'md:pr-0' : ''}`}
               >
                 <span
-                  className={`flex h-12 w-12 items-center justify-center rounded-2xl transition-all duration-200 ease-in-out ${
-                    isCreateActive ? 'bg-slate-100 scale-105 text-ink-900' : 'text-ink-500 group-hover:text-ink-900'
+                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition-all duration-200 ease-in-out ${
+                    isCreateActive ? 'text-uit-600' : 'text-ink-500 group-hover:text-ink-900'
                   }`}
                 >
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center">
@@ -130,7 +129,7 @@ function Sidebar({ isCollapsed, isMobileOpen, onToggleCollapse, onCloseMobile }:
               </Link>
             </div>
 
-            <nav className={`space-y-1.5 ${isCollapsed ? 'px-0.5' : ''}`}>
+            <nav className="space-y-1.5">
               {menuItems.map((item) => {
                 const { label, href, icon: Icon } = item;
                 const isActive = isItemActive(item);
@@ -140,13 +139,13 @@ function Sidebar({ isCollapsed, isMobileOpen, onToggleCollapse, onCloseMobile }:
                     key={label}
                     href={href}
                     onClick={onCloseMobile}
-                    className={`group flex items-center gap-3 rounded-[18px] px-3 py-3 text-[15px] font-medium transition-all duration-300 hover:bg-slate-100 hover:text-ink-900 ${
-                      isActive ? 'bg-slate-100 text-ink-900' : 'text-ink-600'
-                    } ${justifyClass} ${isCollapsed ? 'md:px-0' : ''}`}
+                    className={`group flex h-12 items-center gap-3 rounded-2xl pr-3 text-[15px] font-medium transition-colors duration-200 ${
+                      isActive ? 'bg-uit-50 text-uit-700 font-semibold' : 'text-ink-600 hover:bg-slate-100 hover:text-ink-900'
+                    } ${isCollapsed ? 'md:pr-0' : ''}`}
                   >
                     <span
-                      className={`flex h-12 w-12 items-center justify-center rounded-2xl transition-all duration-200 ease-in-out group-hover:scale-105 ${
-                        isActive ? 'bg-slate-100 scale-105 text-ink-900' : 'text-ink-500'
+                      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${
+                        isActive ? 'text-uit-600' : 'text-ink-500 group-hover:text-ink-900'
                       }`}
                     >
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center">
@@ -174,11 +173,11 @@ function Sidebar({ isCollapsed, isMobileOpen, onToggleCollapse, onCloseMobile }:
             onCloseMobile();
             window.location.href = '/login';
           }}
-          className={`mt-4 flex items-center gap-3 rounded-[18px] px-3 py-3 text-sm font-medium text-ink-500 transition-all duration-300 hover:bg-rose-50 hover:text-rose-500 ${justifyClass} ${
-            isCollapsed ? 'md:px-0' : ''
+          className={`mt-4 flex h-12 items-center gap-3 rounded-2xl pr-3 text-sm font-medium text-ink-500 transition-all duration-300 hover:bg-rose-50 hover:text-rose-500 ${
+            isCollapsed ? 'md:pr-0' : ''
           }`}
         >
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl transition-all duration-200 hover:scale-105">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center">
               <FiLogOut className="h-5 w-5 shrink-0" />
             </span>

@@ -365,6 +365,172 @@ function findProps(node, predicate) {
 const postFixture = { id: 42, authorId: 'author', title: 'Title', content: 'Body', tags: [], image: '', createdAt: '2026-01-01T00:00:00Z', likes: 1, comments: 0, shares: 0, views: 0, trendingScore: 0 };
 const authorFixture = { id: 'author', username: 'author', name: 'Author' };
 
+function paginatedFeed(t, getFeed, actions = {}) {
+  const harness = componentHarness('features/feed/components/PostList.tsx', [], {
+    '@/features/feed/api': { getFeed },
+    '@/features/tags/api': { getTags: async () => [] },
+    '@/features/posts/api': { ...posts, ...actions },
+  });
+  let intersect;
+  const original = global.IntersectionObserver;
+  global.IntersectionObserver = class {
+    constructor(callback) { intersect = () => callback([{ isIntersecting: true }]); }
+    observe() {}
+    disconnect() {}
+  };
+  t.after(() => { global.IntersectionObserver = original; });
+  return {
+    start(searchQuery = '', initialFeedMode = 'for-you') {
+      const tree = harness.render({ searchQuery, feedMode: initialFeedMode });
+      findProps(tree, (props) => props.ref && props.className === 'h-6').ref.current = {};
+      return harness.effects[0]();
+    },
+    render: harness.render,
+    async scroll() {
+      harness.render();
+      intersect = null;
+      harness.effects[1]();
+      intersect?.();
+      intersect?.();
+      await new Promise(setImmediate);
+    },
+  };
+}
+
+function feedPage(page, firstId, count) {
+  return {
+    meta: { page, total_pages: 2, total: 25, page_size: 16 },
+    items: Array.from({ length: count }, (_, i) => ({
+      ...postFixture, id: firstId + i, user_id: 'author', author: authorFixture,
+      is_liked: i === 0, is_bookmarked: i === 0,
+    })),
+  };
+}
+
+test('For You preserves bilingual ranking even when titles do not contain the query', async (t) => {
+  const calls = [];
+  const feed = paginatedFeed(t, async (params) => {
+    calls.push(params);
+    const result = feedPage(1, 10, 2);
+    result.items[1].title = 'Artificial intelligence';
+    result.items.reverse();
+    return result;
+  });
+  feed.start('trí tuệ nhân tạo');
+  await new Promise(setImmediate);
+  assert.equal(calls[0].search, 'trí tuệ nhân tạo');
+  assert.equal(calls[0].mode, 'for-you');
+  assert.equal(calls[0].sort, 'latest');
+  assert.equal(findProps(feed.render(), (props) => !!props.post).post.title, 'Artificial intelligence');
+});
+
+test('feed scrolls through 16 + 9 cards once and stops at the last page', async (t) => {
+  const pages = [];
+  const feed = paginatedFeed(t, async ({ page, pageSize }) => {
+    pages.push(page);
+    assert.equal(pageSize, 16);
+    return page === 1 ? feedPage(1, 1, 16) : feedPage(2, 17, 9);
+  });
+  feed.start();
+  await new Promise(setImmediate);
+  for (let i = 0; i < 9; i++) await feed.scroll();
+  const ids = [];
+  findProps(feed.render(), (props) => {
+    if (props.post) ids.push(props.post.id);
+  });
+  assert.deepEqual(ids, Array.from({ length: 25 }, (_, i) => i + 1));
+  assert.deepEqual(pages, [1, 2]);
+  for (const id of [1, 17]) {
+    const card = findProps(feed.render(), (props) => props.post?.id === id);
+    assert.ok(card.liked && card.bookmarked);
+  }
+});
+
+test('feed keeps cards on failure, retries the same page and ignores stale results', async (t) => {
+  const calls = [];
+  let resolveOld;
+  const feed = paginatedFeed(t, async ({ page, search }) => {
+    calls.push([page, search]);
+    if (search) return { items: feedPage(1, 100, 4).items, meta: { page: 1, total_pages: 1, total: 4 } };
+    if (page === 1) return feedPage(1, 1, 16);
+    if (calls.length === 2) throw new Error('offline');
+    return new Promise((resolve) => { resolveOld = resolve; });
+  });
+  const stop = feed.start();
+  await new Promise(setImmediate);
+  for (let i = 0; i < 5; i++) await feed.scroll();
+  assert.ok(findProps(feed.render(), (props) => props.post?.id === 16));
+  findProps(feed.render(), (props) => props.children === 'retry').onClick();
+  stop();
+  feed.start('python');
+  await new Promise(setImmediate);
+  resolveOld(feedPage(2, 17, 9));
+  await new Promise(setImmediate);
+  await feed.scroll();
+  assert.deepEqual(calls, [[1, ''], [2, ''], [2, ''], [1, 'python']]);
+  assert.ok(findProps(feed.render(), (props) => props.post?.id === 100));
+  assert.equal(findProps(feed.render(), (props) => props.post?.id === 17), undefined);
+});
+
+test('Trending uses server scores and rank after liking and restores an unlike on failure', async (t) => {
+  let liked = false;
+  const feed = paginatedFeed(t, async ({ mode, search }) => {
+    assert.equal(mode, 'trending');
+    assert.equal(search, 'python');
+    const page = feedPage(1, 1, 2);
+    page.meta.total_pages = 1;
+    Object.assign(page.items[1], { is_liked: liked, likes_count: Number(liked), trending_score: Number(liked) });
+    if (liked) page.items.reverse();
+    return page;
+  }, {
+    likePost: async () => { liked = true; },
+    unlikePost: async () => { throw new Error('offline'); },
+  });
+  feed.start('python', 'trending');
+  await new Promise(setImmediate);
+  const card = () => findProps(feed.render(), (props) => props.post?.id === 2);
+  const liking = card().onLikeToggle(2);
+  assert.equal(card().post.trendingScore, 0);
+  await liking;
+  await new Promise(setImmediate);
+  assert.equal(findProps(feed.render(), (props) => !!props.post).post.id, 2);
+  assert.equal(card().post.trendingScore, 1);
+  await assert.rejects(card().onLikeToggle(2), /offline/);
+  assert.ok(card().liked);
+  assert.equal(card().post.likes, 1);
+  assert.equal(card().post.trendingScore, 1);
+});
+
+test('Trending deduplicates overlapping pages and retries a failed refresh of both pages', async (t) => {
+  const calls = [];
+  const feed = paginatedFeed(t, async ({ page, pageSize }) => {
+    calls.push([page, pageSize]);
+    if (pageSize === 16) return page === 1 ? feedPage(1, 1, 16) : feedPage(2, 16, 10);
+    if (calls.length === 3) throw new Error('offline');
+    const result = feedPage(1, 1, 25);
+    result.items.reverse();
+    result.meta.total_pages = 1;
+    return result;
+  }, { likePost: async () => {} });
+  feed.start('', 'trending');
+  await new Promise(setImmediate);
+  for (let i = 0; i < 9; i++) await feed.scroll();
+  const ids = () => {
+    const result = [];
+    findProps(feed.render(), (props) => { if (props.post) result.push(props.post.id); });
+    return result;
+  };
+  const expected = Array.from({ length: 25 }, (_, i) => i + 1);
+  assert.deepEqual(ids(), expected);
+  await findProps(feed.render(), (props) => props.post?.id === 25).onLikeToggle(25);
+  await new Promise(setImmediate);
+  assert.deepEqual(ids(), expected);
+  findProps(feed.render(), (props) => props.children === 'retry').onClick();
+  await new Promise(setImmediate);
+  assert.deepEqual(ids(), expected.reverse());
+  assert.deepEqual(calls, [[1, 16], [2, 16], [1, 32], [1, 32]]);
+});
+
 test('quick publish distinguishes pending moderation from active posts', async () => {
   for (const [status, locale, expected] of [
     ['pending', 'en', 'Post submitted for moderation.'],
@@ -543,8 +709,8 @@ test('failed post writes keep the original state and never announce success', as
     componentHarness('features/posts/screens/PostDetailPage.tsx', ['', false, '', postFixture, authorFixture]),
   ]) {
     const current = () => findProps(page.render(), (props) => props.post?.id === 42 && props.onLikeToggle);
-    const like = findProps(actions.render(current()), (p) => p['aria-label'] === 'Like');
-    const save = findProps(actions.render(current()), (p) => p.children?.includes?.('Save'));
+    const like = findProps(actions.render(current()), (p) => p['aria-label'] === 'postLike');
+    const save = findProps(actions.render(current()), (p) => p.children?.includes?.('postSave'));
     await like.onClick();
     await save.onClick();
     assert.equal(current().liked, false);

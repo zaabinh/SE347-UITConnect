@@ -11,8 +11,10 @@ import { createPost } from '@/features/posts/api';
 import LoadError from '@/shared/ui/LoadError';
 import { useAuthGuard } from '@/features/auth/useAuthGuard';
 import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
+import { useI18n } from '@/shared/i18n';
 
 export default function CreatePostPage() {
+  const { t } = useI18n();
   const router = useRouter();
 
   const { pushToast } = useToast();
@@ -22,7 +24,7 @@ export default function CreatePostPage() {
 
   if (sessionError) return <LoadError />;
   if (isCheckingAuth) {
-    return <PageLoading label="Loading editor..." />;
+    return <PageLoading label={t('editorLoading')} />;
   }
 
   const sidebarOffsetClass = isSidebarCollapsed ? 'md:ml-16' : 'md:ml-60';
@@ -42,11 +44,11 @@ export default function CreatePostPage() {
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
       />
-      <div className={`px-4 py-6 transition-all duration-200 ${sidebarOffsetClass}`}>
+      <div className={`px-4 py-6 transition-[margin] duration-300 ease-in-out ${sidebarOffsetClass}`}>
         <div className="mx-auto max-w-[1500px] space-y-5">
           <div>
-            <h1 className="text-3xl font-bold text-slate-900">Create post</h1>
-            <p className="mt-2 text-sm text-slate-600">Draft a developer-focused post with image, tags, and preview.</p>
+            <h1 className="text-3xl font-bold text-slate-900">{t('createTitle')}</h1>
+            <p className="mt-2 text-sm text-slate-600">{t('createDesc')}</p>
           </div>
           <PostEditor
             mode="create"
@@ -58,10 +60,10 @@ export default function CreatePostPage() {
                   cover_image: draft.image,
                   tags: draft.tags,
                 });
-                pushToast(newPost.status === 'pending' ? 'Post submitted for moderation' : 'Post published');
+                pushToast(newPost.status === 'pending' ? t('createPending') : t('createPublished'));
                 router.push(`/post/${newPost.id}`);
               } catch {
-                pushToast('Failed to publish post');
+                pushToast(t('createFailed'));
               }
             }}
           />

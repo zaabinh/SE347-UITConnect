@@ -4,8 +4,7 @@ import json
 from app.modules.posts.models import Post
 from app.modules.posts.domain import normalize_tags, slugify
 from app.modules.posts.repository import (
-    Pagination, build_post_query, paginate_query, paginate_latest_posts_fast,
-    paginate_trending_posts_fast, split_known_and_new_tags, sync_post_tags,
+    Pagination, build_post_query, paginate_query, split_known_and_new_tags, sync_post_tags,
 )
 
 

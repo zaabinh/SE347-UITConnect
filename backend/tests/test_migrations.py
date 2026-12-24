@@ -9,7 +9,7 @@ from alembic.operations import ops
 
 from app.core import config as configuration
 from scripts import migration_policy as policy
-from scripts.db_schema import differences, inventory, quote, split_batches
+from scripts.db_schema import comparable, differences, inventory, quote, split_batches
 from scripts.migrate import alembic_config
 
 
@@ -90,6 +90,21 @@ def test_metadata_comparison_and_sql_batch_boundaries():
     assert differences({'columns': ['a']}, {'columns': ['a']}) == []
     assert split_batches('SELECT 1\nGO\n\nSELECT 2\ngo\n') == ['SELECT 1', 'SELECT 2']
     assert quote('name]part') == '[name]]part]'
+
+
+def test_generated_constraint_names_and_column_order_are_ignored():
+    def snapshot(pk, columns):
+        return {'tables': [{'name': 't', 'columns': columns, 'indexes': [{'name': pk}], 'foreign_keys': [], 'checks': []}]}
+    created = {'name': 'created_at', 'default_name': 'DF__comments__create__7484378A'}
+    status = {'name': 'status', 'default_name': 'DF_comments_status'}
+    baseline = comparable(snapshot('PK__admin_au__3213E83FBEEBB385', [created, status]))
+    rebuilt = comparable(snapshot('PK__admin_au__3213E83FE8A70D61',
+                                  [status, {**created, 'default_name': 'DF__comments__create__7D0E9093'}]))
+    assert differences(baseline, rebuilt) == []
+    # A deliberately named constraint is still compared.
+    renamed = comparable(snapshot('PK__admin_au__3213E83FBEEBB385',
+                                  [created, {**status, 'default_name': 'DF__comments__status__1234ABCD'}]))
+    assert differences(baseline, renamed)
 
 
 def test_revision_template_preserves_phase_and_enforces_guard(monkeypatch, tmp_path):

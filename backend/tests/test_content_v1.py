@@ -21,7 +21,8 @@ from app.modules.moderation.models import AdminAuditLog, Report
 from app.modules.notifications.models import Notification
 from app.modules.posts import router as posts
 from app.modules.posts.models import Post, PostLike, Bookmark, PostShare, PostView
-from app.modules.posts.repository import PostRepository, paginate_latest_posts_fast, paginate_trending_posts_fast
+from app.modules.posts.repository import PostRepository
+from app.modules.feed.application import get_posts_feed
 from app.modules.users.models import User
 
 
@@ -366,18 +367,15 @@ def test_ranked_pagination_reports_only_servable_candidates(api):
     db.add_all([Post(user_id=owner.id, title=f'Candidate {i}', content='Body', status='active',
                      created_at=post.created_at) for i in range(310)])
     db.commit()
-    latest, latest_meta = paginate_latest_posts_fast(db, viewer.id, None, None, 'for-you', 4, 50)
-    assert latest_meta.total == 200
-    assert latest_meta.total_pages == 4
-    assert len(latest) == 50
-    assert [row[0].id for row in latest] == sorted([row[0].id for row in latest], reverse=True)
-    assert paginate_latest_posts_fast(db, viewer.id, None, None, 'for-you', 5, 50)[0] == []
-    trending, trending_meta = paginate_trending_posts_fast(db, viewer.id, None, None, 6, 50)
-    assert trending_meta.total == 300
-    assert trending_meta.total_pages == 6
-    assert len(trending) == 50
-    assert [row[0].id for row in trending] == sorted([row[0].id for row in trending], reverse=True)
-    assert paginate_trending_posts_fast(db, viewer.id, None, None, 7, 50)[0] == []
+    for mode, limit in (("for-you", 200), ("trending", 300)):
+        last = limit // 50
+        result = get_posts_feed(db, viewer, page=last, page_size=50, mode=mode)
+        assert result["meta"]["total"] == limit
+        assert result["meta"]["total_pages"] == last
+        ids = [item["id"] for item in result["items"]]
+        assert len(ids) == 50
+        assert ids == sorted(ids, reverse=True)
+        assert get_posts_feed(db, viewer, page=last + 1, page_size=50, mode=mode)["items"] == []
 
 
 def test_post_lock_is_acquired_before_membership_reads(api, monkeypatch):

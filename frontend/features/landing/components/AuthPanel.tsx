@@ -18,11 +18,11 @@ export default function AuthPanel() {
   const { t } = useI18n();
 
   return (
-    <div className="w-full rounded-[32px] border border-white/85 bg-white/96 p-6 shadow-[0_24px_80px_rgba(30,64,175,0.12)] sm:p-8">
+    <div className="w-full rounded-[32px] border border-white/85 bg-white/96 p-5 shadow-[0_24px_80px_rgba(30,64,175,0.12)] sm:p-6">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-semibold uppercase tracking-[0.24em] text-uit-700">{t('landingAuthWelcome')}</p>
-          <h2 className="mt-2 text-3xl font-semibold tracking-tight text-ink-900">
+          <h2 className="mt-1 text-2xl font-semibold tracking-tight text-ink-900">
             {mode === 'login' ? t('landingAuthSignInTitle') : t('landingAuthCreateTitle')}
           </h2>
         </div>
@@ -31,7 +31,7 @@ export default function AuthPanel() {
         </div>
       </div>
 
-      <div className="mt-6 grid grid-cols-2 rounded-[20px] border border-uit-100 bg-uit-50/70 p-1">
+      <div className="mt-4 grid grid-cols-2 rounded-[20px] border border-uit-100 bg-uit-50/70 p-1">
         <button
           type="button"
           onClick={() => setMode('login')}
@@ -48,7 +48,7 @@ export default function AuthPanel() {
         </button>
       </div>
 
-      <div className="mt-6 min-h-[420px]">
+      <div className="mt-4">
         {mode === 'login' ? <LoginForm /> : <RegisterForm />}
       </div>
     </div>

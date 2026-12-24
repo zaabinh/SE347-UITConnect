@@ -194,7 +194,7 @@ export default function PostDetailPage() {
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
         />
-        <div className={`px-4 py-8 transition-all duration-200 ${sidebarOffsetClass}`}>
+        <div className={`px-4 py-8 transition-[margin] duration-300 ease-in-out ${sidebarOffsetClass}`}>
           <div className="card-surface mx-auto max-w-3xl p-8">
             <h1 className="text-2xl font-bold text-slate-900">{t('postLoadError')}</h1>
             <p className="mt-3 text-sm text-slate-500">{error || t('postNotFoundDesc')} {retryButton}</p>
@@ -223,7 +223,7 @@ export default function PostDetailPage() {
         onSearchChange={setSearchQuery}
       />
 
-      <div className={`px-4 py-6 transition-all duration-200 ${sidebarOffsetClass}`}>
+      <div className={`px-4 py-6 transition-[margin] duration-300 ease-in-out ${sidebarOffsetClass}`}>
         <div className="mx-auto grid max-w-[1600px] gap-6 xl:grid-cols-[minmax(0,760px)_320px] xl:justify-center">
           <div className="space-y-4 lg:pr-2">
             <Link href="/feed" className="inline-flex text-sm font-medium text-slate-500 transition-all duration-200 hover:text-forum-primary">

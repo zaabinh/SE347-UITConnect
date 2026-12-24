@@ -8,6 +8,7 @@ import { reportComment } from '@/features/posts/api';
 import type { CommentNode } from '@/features/posts/types';
 import type { UserProfile } from '@/features/users/types';
 import { useToast } from '@/shared/ui/Toast';
+import { useI18n } from '@/shared/i18n';
 
 type CommentItemProps = {
   comment: CommentNode;
@@ -18,6 +19,7 @@ type CommentItemProps = {
 };
 
 export default function CommentItem({ comment, depth = 0, postId, currentUser, onReply }: CommentItemProps) {
+  const { t } = useI18n();
   const { pushToast } = useToast();
   const [replyValue, setReplyValue] = useState('');
   const [isReplying, setIsReplying] = useState(false);
@@ -44,7 +46,7 @@ export default function CommentItem({ comment, depth = 0, postId, currentUser, o
               onClick={() => setIsReplying((prev) => !prev)}
               className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition-all duration-200 hover:border-forum-primary hover:text-forum-primary"
             >
-              Reply
+              {t('commentReply')}
             </button>
             <button
               type="button"
@@ -54,7 +56,7 @@ export default function CommentItem({ comment, depth = 0, postId, currentUser, o
               }}
               className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition-all duration-200 hover:border-rose-300 hover:text-rose-600"
             >
-              Report
+              {t('postReport')}
             </button>
           </div>
           {isReplying ? (
@@ -62,7 +64,7 @@ export default function CommentItem({ comment, depth = 0, postId, currentUser, o
               <textarea
                 value={replyValue}
                 onChange={(event) => setReplyValue(event.target.value)}
-                placeholder="Write a reply..."
+                placeholder={t('commentReplyPlaceholder')}
                 className="min-h-24 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 outline-none transition-all duration-200 focus:border-forum-primary"
               />
               <div className="flex gap-2">
@@ -73,18 +75,18 @@ export default function CommentItem({ comment, depth = 0, postId, currentUser, o
                     setSubmitting(true);
                     try {
                       await onReply(comment.id, replyValue.trim());
-                      pushToast('Reply posted');
+                      pushToast(t('commentReplyPosted'));
                       setReplyValue('');
                       setIsReplying(false);
                     } catch {
-                      pushToast('Could not post reply. Please try again.');
+                      pushToast(t('commentReplyFailed'));
                     } finally {
                       setSubmitting(false);
                     }
                   }}
                   className="rounded-2xl bg-forum-primary px-4 py-2 text-sm font-semibold text-white transition-all duration-200 hover:bg-forum-secondary"
                 >
-                  Reply
+                  {t('commentReply')}
                 </button>
                 <button
                   type="button"
@@ -94,7 +96,7 @@ export default function CommentItem({ comment, depth = 0, postId, currentUser, o
                   }}
                   className="rounded-2xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 transition-all duration-200 hover:border-slate-300 hover:text-slate-900"
                 >
-                  Cancel
+                  {t('cancel')}
                 </button>
               </div>
             </div>
@@ -102,7 +104,7 @@ export default function CommentItem({ comment, depth = 0, postId, currentUser, o
         </div>
       </div>
       <ReportDialog
-        targetLabel="bình luận"
+        targetLabel={t('reportTargetComment')}
         open={isReportOpen}
         loading={isReporting}
         error={reportError}
@@ -117,7 +119,7 @@ export default function CommentItem({ comment, depth = 0, postId, currentUser, o
           try {
             await reportComment(postId, comment.id, payload);
             setIsReportOpen(false);
-            pushToast('Đã gửi báo cáo bình luận');
+            pushToast(t('reportCommentSent'));
           } catch (error) {
             const detail =
               typeof error === 'object' &&
@@ -127,8 +129,8 @@ export default function CommentItem({ comment, depth = 0, postId, currentUser, o
               error.response !== null &&
               'status' in error.response &&
               error.response.status === 409
-                ? 'Bạn đã báo cáo bình luận này trước đó.'
-                : 'Không thể gửi báo cáo. Vui lòng thử lại.';
+                ? t('reportCommentDuplicate')
+                : t('reportFailed');
             setReportError(detail);
           } finally {
             setIsReporting(false);

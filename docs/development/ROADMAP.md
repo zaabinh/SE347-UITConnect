@@ -26,7 +26,7 @@ Mốc speed-run P0–P2 khoảng 13/12 từng được trao đổi. Tại snapsh
 | [FE-03 #4](https://github.com/zaabinh/SE347-UITConnect/issues/4) | P0 | Na | UI action → real API matrix; loại mock active, ẩn unsupported UI |
 | [MD-01 #5](https://github.com/zaabinh/SE347-UITConnect/issues/5) | P0 | Đông + Bình | R2 design đã duyệt có điều kiện; adapter, verification, schema, API, R2 env và staging integration |
 | [AU-01 #6](https://github.com/zaabinh/SE347-UITConnect/issues/6) | P0 | Thiện | Shared Resend adapter, HTML/text, provider errors, outbox enqueue contract |
-| [AI-01 #7](https://github.com/zaabinh/SE347-UITConnect/issues/7) | P0 | Duy | AI use cases, architecture, data flow/permission/evaluation và API proposal |
+| [AI-01 #7](https://github.com/zaabinh/SE347-UITConnect/issues/7) | P0 | Duy + Chiều | AI use cases, shared AI Service extraction/serving, data flow/permission/evaluation, internal API và local handoff (Duy + Chiều) |
 | [NT-01 #8](https://github.com/zaabinh/SE347-UITConnect/issues/8) | P0 | Đăng | Notification matrix, channel/event contracts, delivery/realtime design |
 
 **Documentation gate (bổ sung, đề xuất):** tích hợp bộ context 6 file cùng canonical API contract khi API-01 được duyệt. Trên nhánh API đã có `AGENTS.MD`; chuẩn hóa thành một `AGENTS.md`, không giữ cả hai. Không tạo thêm issue chỉ để duy trì bộ tài liệu này nếu có thể gộp vào PR documentation.
@@ -42,8 +42,8 @@ Các ID có ghi “backlog” bên dưới chưa tồn tại dưới dạng issu
 | AU-02 (backlog) | P0 | Thiện + Na (FE) | Verification/resend thật, password reset, onboarding, password policy, redirect; AU-01 + INF-01 + NT-02 interface |
 | AU-03 (backlog) | P0 | Thiện | Auth security audit **và khắc phục**: refresh rotation/reuse, session revocation, rate limit, OAuth callback/token handling; review với Bình; không chỉ audit rồi để lỗi nghiêm trọng tồn tại |
 | NT-02 (backlog) | P0 | Đăng | Shared HTML/plain text templates, verification/reset trước; làm song song AU-01, không chờ logo |
-| FD-01 (backlog) | P0 | Chiều | Feed ranking/pagination, deterministic ordering, visibility, baseline tests |
-| FD-02 (backlog) | P1 | Chiều | Search Unicode/tiếng Việt, SQL Server indexes/query plans; kế thừa FD-01 baseline |
+| [FD-01 #25](https://github.com/zaabinh/SE347-UITConnect/issues/25) | P0 | Chiều | Feed ranking/pagination, deterministic ordering, visibility, baseline tests |
+| [FD-02 #25](https://github.com/zaabinh/SE347-UITConnect/issues/25) | P1 | Chiều | Search Unicode/tiếng Việt, SQL Server indexes/query plans; kế thừa FD-01 baseline |
 | FE-02 (backlog) | P1 | Na | Typed API client, server state, invalidation; API-01 + FE-01 |
 | MD-01 #5 (tiếp tục) | P0 | Đông + Bình + Na | Chốt schema/Alembic, HTTP lifecycle, quota, verification resource limits, R2/Render smoke, tích hợp cover |
 | MD-02 (backlog) | P1 | Đông | Media lifecycle với post/moderation, cleanup/orphan, legacy cutover, avatar khi core ổn; phân định overlap MD-01, không làm lại |
@@ -67,7 +67,7 @@ Các ID có ghi “backlog” bên dưới chưa tồn tại dưới dạng issu
 | ID | Priority | Owner | Scope / gate |
 |---|---|---|---|
 | [TG-01 #9](https://github.com/zaabinh/SE347-UITConnect/issues/9) | P1 | Chiều + Na | Semantic tags theo title/content + interests; existing tags, fallback, benchmark CPU/RAM, editor debounce; tag navigation/filter URL/hashtag search |
-| FD-03 (backlog) | P1 | Chiều | Recommendation baseline, cold-start, Precision@K/NDCG@K, coverage/diversity và evaluation split |
+| [FD-03 #25](https://github.com/zaabinh/SE347-UITConnect/issues/25) | P1 | Chiều | Recommendation baseline, cold-start, Precision@K/NDCG@K, coverage/diversity và evaluation split |
 | ST-02 (backlog) | P1 | Đăng | Preferences persistence, channel policies, security emails không bị opt-out; NT-01 |
 | ST-01 (backlog) | P1 | Na | Settings UI theo API thực có: account/security/notifications/personalization; FE-01 và domain contracts |
 | AI-02 (backlog) | P1 | Duy | Permission-aware retrieval, provenance, latency/cost/quality evaluation; AI-01 |
@@ -75,7 +75,7 @@ Các ID có ghi “backlog” bên dưới chưa tồn tại dưới dạng issu
 
 ### TG-01 implementation principle
 
-Prototype pretrained multilingual embedding model nhẹ (issue đề xuất `intfloat/multilingual-e5-small`), cache tag embeddings, ưu tiên nội dung bài hơn interests, fallback lexical/interests/popularity. Không LLM hosted inference/fine-tuning/microservice cho MVP. Chỉ suggestion tag hiện tồn tại; không auto-attach hoặc bypass moderation. Na dùng `/tags/[slug]`, `/feed?tag=...`, URL source of truth và `#tag` search, tránh tự tạo backend API nếu feed/filter hiện có đáp ứng. Nhánh `NhatAnh` có prototype frontend nhưng cần kiểm tra compatibility với API v1 và backend model trước khi coi TG-01 hoàn tất.
+Prototype pretrained multilingual embedding model nhẹ (issue đề xuất `intfloat/multilingual-e5-small`), cache tag embeddings, ưu tiên nội dung bài hơn interests, fallback lexical/interests/popularity. Không LLM hosted inference/fine-tuning cho tag suggestion; dùng chung AI Service tách CoreAPI theo AI-01, không tạo service riêng cho tags. Chỉ suggestion tag hiện tồn tại; không auto-attach hoặc bypass moderation. Na dùng `/tags/[slug]`, `/feed?tag=...`, URL source of truth và `#tag` search, tránh tự tạo backend API nếu feed/filter hiện có đáp ứng. Nhánh `NhatAnh` có prototype frontend nhưng cần kiểm tra compatibility với API v1 và backend model trước khi coi TG-01 hoàn tất.
 
 ### AI và realtime scope gate
 
@@ -108,7 +108,9 @@ flowchart TD
   CF[Cloudflare config: Binh] --> MEDIA
   MEDIA --> LIFE[MD-02 lifecycle/cutover]
   FD[FD-01 Feed baseline] --> DISC[FD-02/03]
-  AI[AI-01 design] --> RET[AI-02 retrieval]
+  AI[AI-01 shared AI Service] --> RET[AI-02 retrieval]
+  AI --> TAG
+  AI --> DISC
   NT --> RT[Realtime integration]
   FE --> CORE[Core E2E]
   AUTH --> CORE
@@ -129,3 +131,9 @@ Arrows biểu diễn dependency nghiệm thu/tích hợp, không có nghĩa ph�
 - Cập nhật PROJECT_STATUS khi có PR/merge, blocker, quyết định hoặc kết quả test mới. Không đưa progress % thiếu denominator/bằng chứng.
 
 Nguồn: GitHub issues #1–#9 và backlog đã thống nhất trong nhóm; [MD-01 design](https://github.com/zaabinh/SE347-UITConnect/blob/7998ab1cb6d53a46da6472375533009909328e17/docs/MEDIA_R2_DESIGN_vi.md). Roadmap là bản tổng hợp kế hoạch, không thay thế issue description hoặc API contract.
+
+
+### AI Service serving and deployment (decision 21/12/2026)
+- CoreAPI giữ modular monolith; một AI Service độc lập dùng HTTPS REST/JSON + service token, không truy cập DB trực tiếp. AI down không làm CoreAPI mất khả năng phục vụ; Feed/Search/Tags fallback baseline và AI-only use cases báo unavailable rõ ràng.
+- Duy và Chiều phối hợp #7: một Dockerfile, Compose local optional, config/tài liệu internal API, model provisioning và local test/benchmark evidence. Chiều xử lý feed/search/tag integration (#25, #9, PR #24), Duy provider/inference và contract (PR #11). Không yêu cầu hai thành viên deploy cloud.
+- Bình phụ trách triển khai #2, thử Render Free instance riêng nếu phù hợp tài nguyên, cân nhắc VPS; staging/production smoke, secrets, TLS và feature flag activation sau evidence. Đây là target, chưa xác nhận đã deploy.

@@ -6,11 +6,11 @@ import { PurePostActions } from '@/features/posts/components/PostActions';
 import CommentSection from '@/features/posts/components/CommentSection';
 import Tag from '@/shared/ui/Tag';
 import { useTagCatalog, tagForName, tagHref } from '@/features/tags/useTagCatalog';
-import { useI18n } from '@/shared/i18n';
 import Avatar from '@/shared/ui/Avatar';
 import { formatRelativeTime } from '@/shared/dateTime';
 import type { Post } from '@/features/posts/types';
 import type { UserProfile } from '@/features/users/types';
+import { useI18n } from '@/shared/i18n';
 
 type PostDetailProps = {
   post: Post;
@@ -85,10 +85,10 @@ export default function PostDetail({ post, author, currentUser, isOwner, liked, 
               onClick={() => router.push(`/edit/${post.id}`)}
               className="rounded-2xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 transition-all duration-200 hover:border-forum-primary hover:text-forum-primary"
             >
-              Edit post
+              {t('postEdit')}
             </button>
           ) : (
-            <span className="text-xs uppercase tracking-[0.24em] text-slate-400">Community discussion</span>
+            <span className="text-xs uppercase tracking-[0.24em] text-slate-400">{t('postCommunity')}</span>
           )}
           <PurePostActions
             post={post}
