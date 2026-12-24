@@ -435,4 +435,4 @@ Mỗi lời gọi ghi `request_id`, `feature`, `status`, `prompt_version`, `mode
 4. **PR D:** Discussion Assistant ở cả hai phía.
 5. **Bàn giao cho Bình:** README, `.env.example`, kết quả test và số đo.
 
-Nút AI Draft trên frontend đã được gỡ ở FE-03. Chỉ thêm lại khi PR C hoạt động.
+Nút AI Draft trên frontend đã được gỡ ở FE-03. Chỉ thêm lại khi PR C hoạt động.

@@ -101,4 +101,4 @@
 | Bài share | Phải kiểm tra bài gốc |
 | UI placeholder | Đã ẩn hoặc gỡ ở #4 |
 
-Trạng thái các quyết định nằm ở mục 10 của [AI_architecture.md](AI_architecture.md).
+Trạng thái các quyết định nằm ở mục 10 của [AI_architecture.md](AI_architecture.md).
