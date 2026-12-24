@@ -1,6 +1,6 @@
 # AI Service dùng chung của UITConnect
 
-[PR #29](https://github.com/zaabinh/SE347-UITConnect/pull/29) triển khai embeddings theo [kiến trúc dùng chung](../docs/development/ARCHITECTURE.md) và phạm vi [#7](https://github.com/zaabinh/SE347-UITConnect/issues/7), [#9](https://github.com/zaabinh/SE347-UITConnect/issues/9), [#11](https://github.com/zaabinh/SE347-UITConnect/pull/11). PR 2.1 tách runtime của Embedding và Generation trong cùng ứng dụng FastAPI. Phần tích hợp Gemini và router Draft/Discussion do Duy triển khai sau. API key của provider chỉ thuộc AI Service.
+[PR #29](https://github.com/zaabinh/SE347-UITConnect/pull/29) triển khai embeddings theo [kiến trúc dùng chung](../docs/development/ARCHITECTURE.md) và phạm vi [#7](https://github.com/zaabinh/SE347-UITConnect/issues/7), [#9](https://github.com/zaabinh/SE347-UITConnect/issues/9), [#11](https://github.com/zaabinh/SE347-UITConnect/pull/11). PR 2.1 tách runtime của Embedding và Generation trong cùng ứng dụng FastAPI. `POST /internal/v1/draft` đã chạy với provider giả để kiểm thử local. Gemini và Discussion do Duy triển khai sau. API key của provider chỉ thuộc AI Service.
 
 CoreAPI giữ quyền truy cập DB, xác thực người dùng, chọn dữ liệu được phép gửi, ranking, RRF, phân trang và kiểm tra lại quyền xem. AI Service chỉ xử lý các đoạn văn bản do CoreAPI gửi. Không cấp quyền truy cập DB, JWT người dùng hoặc quyền gọi trực tiếp từ frontend. API nội bộ độc lập với API v1.
 
@@ -47,7 +47,7 @@ docker compose @provider up -d --build ai-service
 docker compose @dc up -d --force-recreate ai-service
 ```
 
-Bật outbound không tự bật Generation. Cấu hình `AI_GENERATION_ENABLED=true` cũng chưa đủ để phục vụ request khi chưa có provider.
+Bật outbound không tự bật Generation. Cần đặt cả `AI_GENERATION_ENABLED=true` và `AI_GENERATION_PROVIDER`. Provider `fake` không cần outbound.
 
 ## API nội bộ
 
@@ -79,6 +79,42 @@ Giới hạn mỗi request là 32 KiB, từ 1 đến 8 đoạn, tối đa 1024 k
 | 503 | Chưa sẵn sàng hoặc inference lỗi |
 | 504 | Quá deadline. Phép tính native đang chạy vẫn giữ slot đến khi kết thúc |
 
+### `POST /internal/v1/draft`
+
+Dùng cùng `Content-Type` và service token như embeddings. Body tối đa 64 KiB.
+
+```json
+{
+  "topic": "Kinh nghiệm học môn Công nghệ Web",
+  "key_points": ["Làm đồ án sớm", "Học Git từ đầu"],
+  "tone": "friendly",
+  "language": "vi",
+  "allowed_tags": ["web", "git"]
+}
+```
+
+| Trường | Giới hạn |
+| --- | --- |
+| `topic` | Bắt buộc, 5–200 ký tự |
+| `key_points` | Tối đa 8 ý, mỗi ý 1–300 ký tự |
+| `tone` | `neutral` (mặc định), `friendly`, `academic` |
+| `language` | `vi` (mặc định), `en` |
+| `allowed_tags` | Tối đa 100 tag, mỗi tag 1–100 ký tự |
+
+Kết quả 200 gồm `title` (5–255 ký tự), `content` (tối đa 3000 ký tự), `tags` (tối đa 5, chỉ lấy từ `allowed_tags`), `prompt_version`, `model` và `usage`. Service không lưu và không ghi log nội dung.
+
+| HTTP | `detail` | Ý nghĩa |
+| --- | --- | --- |
+| 401 | `unauthorized` | Thiếu hoặc sai service token |
+| 413 / 415 | `payload_too_large` / `json_required` | Body quá lớn hoặc sai Content-Type |
+| 422 | `invalid_request` / `content_blocked` | Input sai hoặc provider từ chối nội dung |
+| 429 | `busy` | Hết slot, vượt rate limit hoặc provider hết quota |
+| 502 | `provider_error` / `invalid_output` | Provider lỗi hoặc trả sai cấu trúc |
+| 503 | `not_ready` | Generation đang tắt hoặc chưa có provider |
+| 504 | `deadline_exceeded` | Quá deadline |
+
+Thử local với provider giả: đặt `AI_GENERATION_ENABLED=true` và `AI_GENERATION_PROVIDER=fake` trong `ai-service/.env`, sau đó chạy lại service. Kết quả có `model` bằng `fake` và chỉ là nội dung mẫu. Không dùng provider này ở staging hoặc production.
+
 ## Readiness và giới hạn tài nguyên dùng chung
 
 | Trạng thái | HTTP | Điều kiện |
@@ -96,15 +132,17 @@ Compose dùng mã HTTP của `/ready`. CoreAPI cần kiểm tra thêm cờ `embe
 | Slot đồng thời | `AI_EMBEDDING_CONCURRENCY=1` | `AI_GENERATION_CONCURRENCY=3` |
 | Request mỗi phút | `AI_EMBEDDING_REQUESTS_PER_MINUTE=120` | `AI_GENERATION_REQUESTS_PER_MINUTE=20` |
 
+Generation có thêm `AI_GENERATION_PROVIDER` (trống hoặc `fake`) và `AI_GENERATION_MAX_OUTPUT_TOKENS=2048` (256–8192). `.env.example` đặt deadline Generation là 15000 ms để kết thúc trước giới hạn 20 giây dự kiến của CoreAPI.
+
 Generation dùng giá trị ban đầu để thử nghiệm, cần điều chỉnh theo quota và latency thực tế. Mỗi capability có bộ đếm riêng trên từng tiến trình. Deadline cho phép 1–120000 ms, concurrency 1–4 và rate limit 1–10000 trong cửa sổ trượt 60 giây. Ba biến cũ `AI_TIMEOUT_MS`, `AI_CONCURRENCY`, `AI_REQUESTS_PER_MINUTE` vẫn áp dụng cho Embedding khi chưa đặt biến mới tương ứng.
 
 ### Tích hợp Draft và Discussion
 
-Trong lifecycle của provider, chỉ khởi tạo khi `runtime.generation.enabled` bật. Đặt `runtime.generation.ready = True` sau khi cấu hình và client đã sẵn sàng, đặt lại `False` khi ngừng phục vụ. Dùng chung cơ chế sau cho cả hai router.
+`Runtime.start_generation()` chỉ tạo provider khi `runtime.generation.enabled` bật, rồi đặt `ready = True`. Khi dừng, `stop_generation()` đặt lại `False` và đóng provider. Provider mới cần theo `ModelProvider` trong `providers.py` và được thêm vào `create_provider()`. Dùng chung cơ chế sau cho cả hai router.
 
 ```python
 async with request.app.state.runtime.generation.admit(request):
-    return await provider.generate(payload)
+    return await request.app.state.runtime.provider.generate(model_request)
 ```
 
 `admit` xác thực Bearer token trước khi kiểm tra readiness, rate limit và slot. Phần xử lý I/O phải dùng client bất đồng bộ hỗ trợ hủy request và timeout. Không dùng `embedding_pool` cho provider. Với ONNX, slot được trả ngay khi công việc kết thúc. Nếu request bị hủy hoặc timeout trước khi native inference kết thúc, slot vẫn được giữ đến khi worker thực sự hoàn tất.
@@ -129,7 +167,7 @@ Chạy từ thư mục gốc. Unit test không cần model hoặc mạng. CI ki�
 ```powershell
 docker build -t uitconnect-ai:pr2 ai-service
 $dir = (Resolve-Path ai-service).Path
-docker run --rm --network none --read-only --tmpfs /tmp:size=8m -v "${dir}/test_service.py:/srv/test_service.py:ro" uitconnect-ai:pr2 python -m unittest -v test_service
+docker run --rm --network none --read-only --tmpfs /tmp:size=8m -v "${dir}/test_service.py:/srv/test_service.py:ro" -v "${dir}/test_generation.py:/srv/test_generation.py:ro" uitconnect-ai:pr2 python -m unittest -v test_service test_generation
 $mounts = @('-v', "${dir}:/check:ro", '-v', "${dir}/models:/srv/models:ro")
 docker run --rm --network none --read-only @mounts --cpus 1 --memory 1g --memory-swap 1g uitconnect-ai:pr2 python /check/benchmark.py
 docker run --rm --network none --read-only @mounts --cpus 0.1 --memory 512m --memory-swap 512m uitconnect-ai:pr2 python /check/benchmark.py

@@ -1,7 +1,7 @@
 # AI Draft & Discussion: Architecture and API Proposal
 
 > **Issue:** [#7 AI-01](https://github.com/zaabinh/SE347-UITConnect/issues/7) · **PR:** [#11](https://github.com/zaabinh/SE347-UITConnect/pull/11)
-> **Trạng thái:** Proposed. Chưa có code cho Draft, Discussion hoặc Gemini. Cập nhật 23/12/2026 theo review PR #11 và runtime đã merge ở PR #30, #32.
+> **Trạng thái:** `/internal/v1/draft` đã có ở AI Service với `FakeProvider`. Public API, Gemini và Discussion vẫn là Proposed. Cập nhật 23/12/2026 theo review PR #11 và runtime đã merge ở PR #30, #32.
 > **Phạm vi:** AI Draft (P0) và Discussion Assistant (P1). Embedding, semantic search và tag suggestion do Chiều phụ trách (#9, #25, PR #29, #30, #32).
 > **Nguồn chuẩn:** Ranh giới hệ thống theo [ARCHITECTURE.md](../development/ARCHITECTURE.md). Public API theo [API_CONTRACT.md](../API_CONTRACT.md). DTO trong file này là **đề xuất để review**, không phải contract chính thức.
 
@@ -243,6 +243,8 @@ Header: `Authorization: Bearer <service-token>`, `Content-Type: application/json
 }
 ```
 
+`allowed_tags` tối đa 100 tag, mỗi tag 1–100 ký tự. Khi danh mục có nhiều tag hơn, CoreAPI chọn trước 100 tag để gửi.
+
 Trả `title`, `content`, `tags` (chỉ lấy từ `allowed_tags`), `prompt_version`, `model`, `usage`.
 
 **`POST /internal/v1/discussion`**
@@ -433,4 +435,4 @@ Mỗi lời gọi ghi `request_id`, `feature`, `status`, `prompt_version`, `mode
 4. **PR D:** Discussion Assistant ở cả hai phía.
 5. **Bàn giao cho Bình:** README, `.env.example`, kết quả test và số đo.
 
-Nút AI Draft trên frontend đã được gỡ ở FE-03. Chỉ thêm lại khi PR C hoạt động.
+Nút AI Draft trên frontend đã được gỡ ở FE-03. Chỉ thêm lại khi PR C hoạt động.
