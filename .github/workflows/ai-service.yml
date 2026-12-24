@@ -27,4 +27,5 @@ jobs:
         run: |
           docker run --rm --network none --read-only --tmpfs /tmp:size=8m \
             -v "$PWD/ai-service/test_service.py:/srv/test_service.py:ro" \
-            uitconnect-ai:ci python -m unittest -v test_service
+            -v "$PWD/ai-service/test_generation.py:/srv/test_generation.py:ro" \
+            uitconnect-ai:ci python -m unittest -v test_service test_generation

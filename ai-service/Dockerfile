@@ -7,6 +7,7 @@ RUN python -m pip install --no-cache-dir --only-binary :all: --require-hashes -r
 COPY artifacts.py .
 ARG BUNDLE_MODEL=false
 RUN if [ "$BUNDLE_MODEL" = true ]; then python artifacts.py; fi
-COPY embeddings.py runtime.py main.py ./
+COPY embeddings.py runtime.py providers.py generation.py main.py ./
+COPY prompts ./prompts
 USER 10001:10001
 CMD ["python", "main.py"]
