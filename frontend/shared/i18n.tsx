@@ -14,7 +14,10 @@ type I18nContextValue = {
 const LOCALE_STORAGE_KEY = 'forum_locale';
 
 const translations = {
-  topbarSearchPlaceholder: { en: 'Search', vi: 'Tìm kiếm' },
+  topbarSearchPlaceholder: { en: 'Smart search', vi: 'Tìm kiếm thông minh' },
+  topbarSearchKeyword: { en: 'Type a keyword', vi: 'Nhập từ khóa' },
+  topbarSearchHashtag: { en: 'Try a #hashtag', vi: 'Thử một #hashtag' },
+  topbarSearchPerson: { en: 'Find someone’s posts by their name', vi: 'Tìm bài viết theo tên tác giả' },
   topbarNotifications: { en: 'Notifications', vi: 'Thông báo' },
   topbarNotificationsLoading: { en: 'Loading notifications...', vi: 'Đang tải thông báo...' },
   topbarNotificationsEmpty: { en: 'No notifications yet.', vi: 'Chưa có thông báo nào.' },
@@ -418,7 +421,10 @@ const translations = {
   feedCurrentUser: { en: 'Current user', vi: 'Người dùng hiện tại' },
   postViews: { en: 'views', vi: 'lượt xem' },
   feedCollapseComposer: { en: 'Collapse composer', vi: 'Thu gọn khung soạn bài' },
-  feedTrendingTags: { en: 'Trending tags', vi: 'Thẻ thịnh hành' },
+  feedTrendingTags: { en: 'Trending', vi: 'Thịnh hành' },
+  feedFavoriteTags: { en: 'Your favorites', vi: 'Thẻ yêu thích của bạn' },
+  feedFavoriteEmpty: { en: 'Add interests to your profile to see them here.', vi: 'Thêm sở thích vào hồ sơ để xem tại đây.' },
+  feedSuggestedTags: { en: 'Suggested for you', vi: 'Gợi ý cho bạn' },
   feedTrendingPeriod: { en: 'Last 7 days', vi: '7 ngày qua' },
   feedTrendingEmpty: { en: 'No tagged posts this week.', vi: 'Tuần này chưa có bài viết gắn thẻ.' },
   feedTrendingPost: { en: 'post', vi: 'bài viết' },

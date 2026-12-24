@@ -5,12 +5,14 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import PageLoading from '@/shared/ui/PageLoading';
 import Sidebar from '@/features/navigation/Sidebar';
 import Topbar from '@/features/navigation/Topbar';
+import FeedSort from '@/features/feed/components/FeedSort';
 import PostList from '@/features/feed/components/PostList';
 import { useI18n } from '@/shared/i18n';
 import LoadError from '@/shared/ui/LoadError';
 import { useAuthGuard } from '@/features/auth/useAuthGuard';
 import { feedUrl, resolveFeedSearch } from '@/features/feed/filters';
 import { tagForName, tagHref, useTagCatalog } from '@/features/tags/useTagCatalog';
+import type { SortOption } from '@/features/feed/types';
 import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 
@@ -40,6 +42,7 @@ function FeedPageContent() {
   const blocked = !!error || (!!tag && (catalog.loading || catalog.failed));
   const panel = useRef<HTMLElement>(null);
   const [draft, setDraft] = useState<{ value: string; composing: boolean; origin: string } | null>(null);
+  const [sortBy, setSortBy] = useState<SortOption>('latest');
   const changeSearch = useCallback((value: string, composing = false) => {
     setDraft({ value, composing, origin: window.location.href });
   }, []);
@@ -118,6 +121,7 @@ function FeedPageContent() {
         userEmail={userEmail}
         searchQuery={draft?.value ?? raw}
         onSearchChange={changeSearch}
+        searchAction={<FeedSort value={sortBy} onChange={setSortBy} />}
       />
       <div className={`h-[calc(100dvh-5.25rem)] min-h-0 px-0 pt-0 pb-0 transition-[margin] duration-300 ease-in-out ${sidebarOffsetClass}`}>
         <section ref={panel} className="scroll-panel h-full w-full min-w-0 overflow-y-auto px-3 pt-6 pb-6">
@@ -152,6 +156,7 @@ function FeedPageContent() {
             blocked={blocked}
             activeTag={tag}
             searchQuery={search ?? ''}
+            sortBy={sortBy}
             feedMode={tab === 'following' || tab === 'trending' ? tab : 'for-you'}
             onSelectTag={selectTag}
             onClearTag={clearTag}

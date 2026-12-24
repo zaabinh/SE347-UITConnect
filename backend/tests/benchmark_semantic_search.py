@@ -133,7 +133,7 @@ def test_real_embeddings(feed_client):
             assert http.portal.call(reconcile, factory, service) == (len(targets), 0)
             print("indexed", len(targets), "seconds", round(perf_counter()-start, 3))
             with factory() as session:
-                query = repository.feed_ids(viewer_id, "", "", "for-you")
+                query = repository.feed_ids(session, viewer_id, "", "", "for-you")
                 docs = repository.documents(session, query)
                 blobs = repository.indexed_vectors(session, docs, REVISION)
             rows = []

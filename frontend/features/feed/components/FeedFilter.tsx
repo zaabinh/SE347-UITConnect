@@ -7,20 +7,19 @@ import { useI18n } from '@/shared/i18n';
 
 type FeedFilterProps = {
   tags: string[];
+  quickCount?: number;
   activeTag: string | null;
   onSelectTag: (tag: string) => void;
   onClear: () => void;
 };
 
-const QUICK_COUNT = 5;
-
-export default function FeedFilter({ tags, activeTag, onSelectTag, onClear }: Readonly<FeedFilterProps>) {
+export default function FeedFilter({ tags, quickCount = 5, activeTag, onSelectTag, onClear }: Readonly<FeedFilterProps>) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const toggleRef = useRef<HTMLButtonElement>(null);
 
-  const quick = tags.slice(0, QUICK_COUNT);
+  const quick = tags.slice(0, quickCount);
   // A tag picked from the full list or a card stays visible once the list is closed.
   if (activeTag && !quick.includes(activeTag)) quick.unshift(activeTag);
   const search = query.trim().replace(/^#/, '').toLowerCase();
@@ -38,7 +37,7 @@ export default function FeedFilter({ tags, activeTag, onSelectTag, onClear }: Re
         {quick.map((tag) => (
           <Tag key={tag} label={tag} active={tag === activeTag} onClick={() => onSelectTag(tag)} />
         ))}
-        {tags.length > QUICK_COUNT ? (
+        {tags.length > quickCount ? (
           <button
             ref={toggleRef}
             type="button"

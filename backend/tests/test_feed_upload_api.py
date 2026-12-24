@@ -81,6 +81,29 @@ def test_feed_search_following_and_empty_tag_filters(feed_client):
     assert missing["meta"]["total"] == 0
 
 
+@pytest.mark.parametrize("semantic", [False, True])
+def test_feed_search_matches_author_name_and_username_but_not_email(feed_client, semantic):
+    client, db, _, original, second = feed_client
+    client.app.state.settings = settings.model_copy(update={"semantic_search_enabled": semantic})
+    author = db.get(User, second.user_id)
+    author.full_name, author.username = "Nguyễn Đức Anh", "ducanh99"
+    author.email = "private-mail@example.test"
+    db.commit()
+
+    def ids(**params):
+        return [item["id"] for item in client.get("/api/v1/feed", params=params).json()["items"]]
+
+    # The author's pending post stays hidden.
+    for term in ("nguyen duc", "NGUYỄN ĐỨC ANH", "ducanh"):
+        assert ids(search=term) == [second.id]
+        assert ids(search=term, tag="python", sort="most-liked") == [second.id]
+    for term in ("private-mail", "nguyen%anh"):
+        assert ids(search=term) == []
+    db.get(User, original.user_id).username = None
+    db.commit()
+    assert ids(search="nguyen duc") == [second.id]
+
+
 def test_feed_pagination_with_search_tags_following_and_ten_voters(feed_client):
     client, db, viewer, original, second = feed_client
     voters = db.query(User).all() + [

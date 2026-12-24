@@ -29,7 +29,7 @@ def test_feed_latency(posts_db):
     db.add(PostLike(user_id=reader_id, post_id=original.id))
     reader.interest_tags = "topic1"
     db.commit()
-    query = repository.feed_ids(reader_id, "", "", "for-you")
+    query = repository.feed_ids(db, reader_id, "", "", "for-you")
     for size in (50, 200):
         ids = repository.ordered_ids(db, query, "latest", size)
         candidates = repository.load_posts(db, query, ids, hydrate=False)

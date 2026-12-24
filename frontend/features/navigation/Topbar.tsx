@@ -1,10 +1,10 @@
 'use client';
 
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { FiMenu, FiMoon, FiSearch, FiSun } from 'react-icons/fi';
+import { FiMenu, FiMoon, FiSun } from 'react-icons/fi';
 import Avatar from '@/shared/ui/Avatar';
 import { getStoredUser } from '@/shared/api/axios';
 import { logout } from '@/features/auth/api';
@@ -18,14 +18,53 @@ type TopbarProps = {
   userEmail: string;
   searchQuery?: string;
   onSearchChange?: (value: string, composing?: boolean) => void;
+  /** Control shown beside the search box, such as the feed sort. */
+  searchAction?: ReactNode;
 };
 
-function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChange }: TopbarProps) {
+const SEARCH_HINTS = ['topbarSearchKeyword', 'topbarSearchHashtag', 'topbarSearchPerson'] as const;
+
+// A magnifier with a spark in its lens; the spark turns when the search box takes focus.
+function SmartSearchIcon() {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" fill="none" className="pointer-events-none absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2">
+      <defs>
+        <linearGradient id="smart-search" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#2457E6" />
+          <stop offset="0.6" stopColor="#48C8FF" />
+          <stop offset="1" stopColor="#59D7B8" />
+        </linearGradient>
+      </defs>
+      <path d="M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM16 16l5 5" stroke="url(#smart-search)" strokeWidth="2" strokeLinecap="round" />
+      <path
+        d="M10.5 6.5c.4 2.6 1.4 3.6 4 4-2.6.4-3.6 1.4-4 4-.4-2.6-1.4-3.6-4-4 2.6-.4 3.6-1.4 4-4Z"
+        fill="url(#smart-search)"
+        className="origin-center [transform-box:fill-box] motion-safe:transition-transform motion-safe:duration-700 motion-safe:group-focus-within:rotate-180"
+      />
+    </svg>
+  );
+}
+
+// A native placeholder cannot animate, so this text sits over the empty input.
+function SearchHint() {
+  const { t } = useI18n();
+  const [index, setIndex] = useState(0);
+
+  useEffect(() => {
+    const timer = setInterval(() => setIndex((current) => (current + 1) % SEARCH_HINTS.length), 2500);
+    return () => clearInterval(timer);
+  }, []);
+
+  return <span key={index} className="truncate motion-safe:animate-rise">{t(SEARCH_HINTS[index])}</span>;
+}
+
+function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChange, searchAction }: TopbarProps) {
   const router = useRouter();
   const pathname = usePathname();
   const { locale, toggleLocale, t } = useI18n();
   const { isDark, toggleTheme } = useTheme();
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const composing = useRef(false);
@@ -71,9 +110,9 @@ function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChan
         </div>
 
         <div className="order-3 w-full md:order-none md:flex-1 md:px-4">
-          <div className="mx-auto w-full max-w-2xl">
-            <label className="relative block">
-              <FiSearch className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
+          <div className="mx-auto flex w-full max-w-3xl items-center gap-2">
+            <label className="group relative block min-w-0 flex-1">
+              <span aria-hidden className="absolute -inset-0.5 rounded-[24px] bg-gradient-to-r from-uit-600 via-ai-cyan to-uit-600 bg-[length:200%_200%] opacity-0 transition-opacity duration-300 group-focus-within:opacity-100 motion-safe:group-focus-within:animate-gradient" />
               <input
                 type="search"
                 aria-label={t('topbarSearchPlaceholder')}
@@ -92,11 +131,19 @@ function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChan
                   onSearchChange?.(event.currentTarget.value, false);
                 }}
                 onChange={(event) => onSearchChange?.(event.target.value, composing.current)}
-                placeholder={t('topbarSearchPlaceholder')}
+                onFocus={() => setIsSearchFocused(true)}
+                onBlur={() => setIsSearchFocused(false)}
                 autoComplete="off"
-                className="h-14 w-full rounded-[22px] field bg-forum-surface pl-11 pr-20 text-sm text-ink-700"
+                className="relative h-14 w-full rounded-[22px] field bg-forum-surface pl-[3.25rem] pr-4 text-sm text-ink-700 focus:ring-0"
               />
+              <SmartSearchIcon />
+              {searchQuery ? null : (
+                <span aria-hidden className="pointer-events-none absolute inset-y-0 left-[3.25rem] right-4 flex items-center overflow-hidden text-sm text-ink-500">
+                  {isSearchFocused ? <SearchHint /> : <span className="truncate">{t('topbarSearchPlaceholder')}</span>}
+                </span>
+              )}
             </label>
+            {searchAction}
           </div>
         </div>
 

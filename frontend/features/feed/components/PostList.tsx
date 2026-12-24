@@ -5,10 +5,9 @@ import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { FiChevronUp, FiPlusCircle, FiSend } from 'react-icons/fi';
 import FeedFilter from '@/features/feed/components/FeedFilter';
-import FeedSort from '@/features/feed/components/FeedSort';
-import TrendingTags from '@/features/feed/components/TrendingTags';
+import TagsPanel from '@/features/feed/components/TagsPanel';
 import PostCard from '@/features/posts/PostCard';
-import PostModal from '@/features/posts/components/PostModal';
+import PostModal from '@/features/posts/PostModal';
 import Avatar from '@/shared/ui/Avatar';
 import Button from '@/shared/ui/Button';
 import Skeleton from '@/shared/ui/Skeleton';
@@ -25,6 +24,7 @@ import { FALLBACK_AVATAR, mapAuthor, mapPost } from '@/features/posts/mappers';
 
 type PostListProps = {
   searchQuery: string;
+  sortBy: SortOption;
   feedMode: FeedMode;
   catalog: CatalogTag[];
   activeTag?: CatalogTag;
@@ -56,7 +56,7 @@ function parseInterestTags(raw: unknown): string[] {
 }
 
 export default function PostList({
-  searchQuery = '', feedMode = 'for-you', catalog = [], activeTag, tagPage, blocked, onSelectTag, onClearTag, openPostId,
+  searchQuery = '', sortBy = 'latest', feedMode = 'for-you', catalog = [], activeTag, tagPage, blocked, onSelectTag, onClearTag, openPostId,
 }: Readonly<PostListProps>) {
   const tags = useMemo(() => catalog.map((tag) => tag.name), [catalog]);
   const tagSlug = activeTag?.slug;
@@ -67,7 +67,6 @@ export default function PostList({
   const [usersById, setUsersById] = useState<Record<string, UserProfile>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [sortBy, setSortBy] = useState<SortOption>('latest');
   const [visibleCount, setVisibleCount] = useState(4);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [likedPostIds, setLikedPostIds] = useState<number[]>([]);
@@ -211,7 +210,6 @@ export default function PostList({
     };
   }, [blocked, tagSlug, feedMode, searchQuery, sortBy]);
 
-  const handleSortChange = useCallback((value: SortOption) => setSortBy(value), []);
 
   const handleToggleLike = useCallback(async (postId: number) => {
     const refresh = refreshTrending.current;
@@ -287,10 +285,11 @@ export default function PostList({
     setBookmarkedPostIds((ids) => withId(ids, bookmarked));
   }, []);
 
-  const tagsByInterest = useMemo(() => {
+  const { favoriteTags, tagsByInterest } = useMemo(() => {
     const interests = new Set(parseInterestTags(storedUser?.interest_tags));
     const isInterest = (tag: string) => interests.has(tag.toLowerCase());
-    return [...tags.filter(isInterest), ...tags.filter((tag) => !isInterest(tag))];
+    const favoriteTags = tags.filter(isInterest);
+    return { favoriteTags, tagsByInterest: [...favoriteTags, ...tags.filter((tag) => !isInterest(tag))] };
   }, [storedUser, tags]);
   const quickSuggestedTags = useMemo(
     () => [...new Set([...quickSelectedTags, ...tagsByInterest])].slice(0, QUICK_TAG_LIMIT),
@@ -433,10 +432,11 @@ export default function PostList({
           </div>
         </section>}
 
-        <FeedSort value={sortBy} onChange={handleSortChange} />
-
         {!tagPage && (tags.length || activeTag) ? (
-          <FeedFilter tags={tagsByInterest} activeTag={activeTag?.name ?? null} onSelectTag={onSelectTag} onClear={onClearTag} />
+          // The tags panel replaces these chips once there is room for it.
+          <div className="xl:hidden">
+            <FeedFilter tags={tagsByInterest} activeTag={activeTag?.name ?? null} onSelectTag={onSelectTag} onClear={onClearTag} />
+          </div>
         ) : null}
 
         {blocked ? null : loading ? (
@@ -513,7 +513,15 @@ export default function PostList({
         )}
         {!blocked && <div ref={sentinelRef} className="h-6" />}
       </section>
-      <TrendingTags activeTag={activeTag?.name ?? null} onSelectTag={onSelectTag} />
+      <TagsPanel
+        catalog={tags}
+        favorites={favoriteTags}
+        postTags={posts.flatMap((post) => post.tags)}
+        showFilter={!tagPage}
+        activeTag={activeTag?.name ?? null}
+        onSelectTag={onSelectTag}
+        onClear={onClearTag}
+      />
       {openPostId ? <PostModal key={openPostId} postId={openPostId} onClose={handleClosePost} onChange={handlePostChange} /> : null}
     </div>
   );

@@ -919,6 +919,14 @@ test('clicking the active tag again clears the feed filter', () => {
   assert.deepEqual(pushed, ['/feed?tab=trending&tag=cpp', '/feed?tab=trending']);
 });
 
+test('suggested tags rank by loaded posts and skip listed or unknown tags', () => {
+  const { suggestTags } = load('features/feed/components/TagsPanel.tsx');
+  assert.deepEqual(
+    suggestTags(['redis', 'python', 'rust', 'redis', 'python', 'deleted', 'python'], ['python', 'redis', 'rust'], ['python']),
+    ['redis', 'rust'],
+  );
+});
+
 test('sidebar highlights only the open feed', () => {
   for (const [query, label] of [['', 'sidebarForYou'], ['tab=following', 'sidebarFollowing'], ['tab=trending&tag=cpp', 'sidebarTrending']]) {
     const sidebar = componentHarness('features/navigation/Sidebar.tsx', [], {
@@ -950,7 +958,7 @@ test('post popup keeps the current page and its filters in the URL', (t) => {
 test('feed callbacks send the new liked and bookmarked states', async () => {
   reset();
   for (const initiallySelected of [false, true]) {
-    const state = [ [postFixture], { author: authorFixture }, false, '', 'latest', 4, false,
+    const state = [ [postFixture], { author: authorFixture }, false, '', 4, false,
       initiallySelected ? [42] : [], initiallySelected ? [42] : [] ];
     const harness = componentHarness('features/feed/components/PostList.tsx', state);
     let actions = findProps(harness.render(), (props) => props.post?.id === 42 && props.onLikeToggle);

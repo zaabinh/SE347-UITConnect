@@ -49,7 +49,7 @@ export default function Dropdown<T extends string>({ label, options, value, onCh
 
   return (
     <div
-      className="relative inline-block"
+      className="relative inline-block shrink-0"
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
     >
       <button
@@ -65,10 +65,10 @@ export default function Dropdown<T extends string>({ label, options, value, onCh
             setOpen(true);
           }
         }}
-        className="inline-flex min-h-11 items-center gap-2 rounded-[22px] bg-forum-surface px-4 py-2.5 text-sm font-medium shadow-card transition-colors hover:bg-uit-50"
+        className="inline-flex h-14 items-center gap-2 rounded-[22px] bg-forum-surface px-4 py-2.5 text-sm font-medium shadow-card transition-colors hover:bg-uit-50"
       >
-        <span className="text-ink-500">{label}</span>
-        <span className="text-ink-800">{options.find((option) => option.value === value)?.label}</span>
+        <span className="sr-only text-ink-500 lg:not-sr-only">{label}</span>
+        <span className="max-w-24 truncate text-ink-800 sm:max-w-none">{options.find((option) => option.value === value)?.label}</span>
         <FiChevronDown aria-hidden className={`h-4 w-4 text-ink-500 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
       </button>
       {open ? (
@@ -79,7 +79,7 @@ export default function Dropdown<T extends string>({ label, options, value, onCh
           tabIndex={-1}
           aria-label={label}
           onKeyDown={handleMenuKeys}
-          className="absolute left-0 z-20 mt-2 min-w-full rounded-3xl bg-forum-surface p-1.5 shadow-float motion-safe:animate-rise xl:left-auto xl:right-0"
+          className="absolute right-0 z-20 mt-2 min-w-full rounded-3xl bg-forum-surface p-1.5 shadow-float motion-safe:animate-rise"
         >
           {options.map((option) => {
             const selected = option.value === value;

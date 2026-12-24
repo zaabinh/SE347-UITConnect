@@ -22,6 +22,9 @@ class Document:
     id: int
     title: str
     content: str
+    # Matched by name only; not part of the digest or the embedded text.
+    author_name: str = ""
+    username: str | None = None
 
     @property
     def digest(self) -> str:
@@ -63,6 +66,8 @@ def lexical_rank(query: str, documents: list[Document]) -> list[int]:
         title = fold(doc.title)
         if term in title:
             hits[doc.id] = 3 if title == term else 2
+        elif term in fold(doc.author_name) or term in fold(doc.username or ""):
+            hits[doc.id] = 2
         elif term in fold(doc.content):
             hits[doc.id] = 1
     # Stable sort preserves retrieval recency, then descending ID, within each tier.
