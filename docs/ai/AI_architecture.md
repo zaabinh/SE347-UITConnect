@@ -305,7 +305,7 @@ Prompt lưu thành file có version. Khi đổi prompt, tạo version mới và 
 | CoreAPI | `AI_GENERATION_TIMEOUT_MS` | `20000` |
 | CoreAPI | `AI_DRAFT_DAILY_LIMIT`, `AI_DISCUSSION_DAILY_LIMIT`, `AI_GLOBAL_DAILY_LIMIT` | `5`, `5`, `50` |
 | AI Service | `AI_GENERATION_ENABLED` (đã có) | `false` |
-| AI Service | `AI_GENERATION_TIMEOUT_MS` (đã có, mặc định `30000`) | Đặt `15000` |
+| AI Service | `AI_GENERATION_TIMEOUT_MS` (đã có) | `15000` |
 | AI Service | `AI_GENERATION_CONCURRENCY`, `AI_GENERATION_REQUESTS_PER_MINUTE` (đã có) | `3`, `20` |
 | AI Service | `AI_GENERATION_PROVIDER` (mới) | Trống (hoặc `fake`, `gemini`) |
 | AI Service | `AI_GENERATION_MAX_OUTPUT_TOKENS` (mới) | `2048` |
