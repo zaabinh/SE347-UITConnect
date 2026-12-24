@@ -288,10 +288,11 @@ test('RFC 9457 errors retain detail and validation extension', async () => {
 });
 
 const { scheduleTagSuggestions } = load('features/tags/suggestions.ts');
+const catalogItem = (name, id) => ({ id, name, slug: `tag-${id}` });
 const tagDraft = {
   title: 'Tối ưu Redis Cache với Python',
   content: 'Ví dụ học máy với Node.js và C++',
-  catalog: ['Redis', 'Python', 'node.js', 'học máy', 'C++', 'C', 'SQL', 'redis', 'Kafka'],
+  catalog: ['Redis', 'Python', 'node.js', 'học máy', 'C++', 'C', 'SQL', 'redis', 'Kafka'].map(catalogItem),
   selected: [' c++ ', 'C++'],
   interests: ['kafka', 'redis'],
 };
@@ -315,7 +316,40 @@ test('editor suggests existing whole terms in English and Vietnamese without sen
   assert.equal(requests.length, 0);
 });
 
-test('editor debounces, aborts obsolete requests and rejects late or out-of-catalog matches', async (t) => {
+test('cold starts use only available interests and longer drafts never attach unrelated interests', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let result;
+  const schedule = (overrides) => scheduleTagSuggestions(
+    { ...tagDraft, title: '', content: '', ...overrides }, (next) => { result = next; }
+  );
+  for (const interests of [[], ['removed', 'C++']]) {
+    schedule({ interests });
+    assert.deepEqual(result, { source: 'interests', tags: [] });
+  }
+  schedule({ title: 'Unrelated title' });
+  t.mock.timers.tick(700);
+  assert.deepEqual(result, { source: 'keywords', tags: [] });
+  schedule({ title: 'SQL Python Redis Kafka C Node.js học máy', selected: [' redis ', 'c'] });
+  t.mock.timers.tick(700);
+  assert.equal(result.tags.length, 5);
+  assert.ok(!result.tags.includes('redis') && !result.tags.includes('c'));
+});
+
+test('refreshing the catalog removes deleted matches and makes an approved request selectable', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let result;
+  const rank = (catalog, selected) => {
+    scheduleTagSuggestions({ ...tagDraft, title: 'Redis and Rust', catalog, selected }, (next) => { result = next; });
+    t.mock.timers.tick(700);
+    return result.tags;
+  };
+  const approved = [catalogItem('rust', 11)];
+  assert.deepEqual(rank(tagDraft.catalog.slice(0, 1), ['rust']), ['redis']);
+  assert.deepEqual(rank(approved, ['RUST']), []);
+  assert.deepEqual(rank(approved, []), ['rust']);
+});
+
+test('editor debounces, aborts obsolete requests and accepts current server identities over stale catalogs', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const pending = [];
   const client = (query, signal) => new Promise((resolve) => pending.push({ query, signal, resolve }));
@@ -327,20 +361,25 @@ test('editor debounces, aborts obsolete requests and rejects late or out-of-cata
   t.mock.timers.tick(1);
   assert.equal(pending.length, 0);
 
-  const abort = schedule({ ...tagDraft, title: 'a'.repeat(300), content: 'b'.repeat(2000) });
+  const abort = schedule({ ...tagDraft, title: 'a'.repeat(300), content: '💡'.repeat(2000) });
   t.mock.timers.tick(700);
   assert.deepEqual(pending[0].query, {
-    title: 'a'.repeat(255), content: 'b'.repeat(1500), selected_tags: ['c++'], limit: 5,
+    title: 'a'.repeat(255), content: '💡'.repeat(1500), selected_tags: ['c++'], limit: 5,
   });
   abort();
   assert.equal(pending[0].signal.aborted, true);
   const unmount = schedule(tagDraft);
   t.mock.timers.tick(700);
-  pending[1].resolve(['Redis', 'deleted', 'c++', 'redis', 'SQL', 'python', 'Kafka', 'node.js', 'học máy']);
+  pending[1].resolve([
+    catalogItem('renamed selection', 4), catalogItem('c++', 40), { ...catalogItem('alias', 41), slug: 'tag-4' },
+    catalogItem('Redis', 0), catalogItem(' redis ', 77), catalogItem('duplicate id', 0),
+    { ...catalogItem('duplicate slug', 78), slug: 'tag-0' },
+    { ...catalogItem('just approved', 99), reason: 'title' }, ...['SQL', 'Python', 'Kafka', 'node.js', 'học máy'].map((name, i) => catalogItem(name, 20 + i)),
+  ]);
   await new Promise(setImmediate);
-  pending[0].resolve(['c']);
+  pending[0].resolve([catalogItem('c', 5)]);
   await new Promise(setImmediate);
-  assert.deepEqual(result, { source: 'remote', tags: ['redis', 'sql', 'python', 'kafka', 'node.js'] });
+  assert.deepEqual(result, { source: 'remote', tags: ['redis', 'just approved', 'sql', 'python', 'kafka'] });
   unmount();
 });
 
@@ -353,17 +392,80 @@ test('a timeout or failed suggestion request falls back to keywords, an empty re
   t.mock.timers.tick(700);
   t.mock.timers.tick(3000);
   assert.equal(delayed.signal.aborted, true);
-  delayed.resolve(['Kafka']);
+  delayed.resolve([catalogItem('Kafka', 8)]);
   await new Promise(setImmediate);
   assert.deepEqual(result, { source: 'fallback', tags: ['redis', 'python', 'học máy', 'node.js'] });
-  scheduleTagSuggestions(tagDraft, update, async () => { throw new Error('offline'); });
-  t.mock.timers.tick(700);
-  await new Promise(setImmediate);
-  assert.equal(result.source, 'fallback');
+  for (const error of [new Error('offline'), ...[401, 403, 429, 500, 503].map((status) => problem({}, status))]) {
+    scheduleTagSuggestions(tagDraft, update, async () => { throw error; });
+    t.mock.timers.tick(700);
+    await new Promise(setImmediate);
+    assert.deepEqual(result, { source: 'fallback', tags: ['redis', 'python', 'học máy', 'node.js'] });
+  }
   scheduleTagSuggestions(tagDraft, update, async () => []);
   t.mock.timers.tick(700);
   await new Promise(setImmediate);
   assert.deepEqual(result, { source: 'remote', tags: [] });
+});
+
+function postEditorHarness() {
+  return componentHarness('features/posts/components/PostEditor.tsx', [], {
+    'next/image': { __esModule: true, default: () => null },
+  });
+}
+
+test('editor permits manual entry during a catalog failure and refreshes stale results without losing picks', async (t) => {
+  reset();
+  const editor = postEditorHarness();
+  const picker = () => {
+    const node = findElement(editor.render({ mode: 'create' }), (p) => p.onAdd);
+    return node.type(node.props);
+  };
+  const input = () => findProps(picker(), (p) => p.id === 'post-tag');
+  const choice = (label) => findProps(picker(), (p) => p.label === label);
+  const listeners = new Map();
+  global.window.addEventListener = (event, fn) => listeners.set(event, fn);
+  global.window.removeEventListener = (event) => listeners.delete(event);
+  t.after(() => {
+    delete global.window.addEventListener;
+    delete global.window.removeEventListener;
+  });
+  reply = () => { throw problem({}, 503); };
+  picker();
+  const cleanup = editor.effects[0]();
+  await new Promise(setImmediate);
+  assert.ok(findProps(picker(), (p) => p.role === 'alert'));
+  input().onChange({ target: { value: ' Rust ' } });
+  const enter = (isComposing) => input().onKeyDown({ key: 'Enter', nativeEvent: { isComposing }, preventDefault() {} });
+  enter(true);
+  assert.equal(input().value, ' Rust ');
+  enter(false);
+  assert.equal(input().value, '');
+  const selected = () => findProps(picker(), (p) => p['aria-label'] === 'editorRemoveTag #rust');
+  assert.ok(selected());
+  reply = () => ({ data: [catalogItem('Python', 1)] });
+  findProps(picker(), (p) => p.children === 'retry').onClick();
+  await new Promise(setImmediate);
+  assert.equal(requests.at(-1).timeout, 5000);
+  assert.ok(choice('python'));
+  assert.ok(findProps(picker(), (p) => p.children?.includes?.('editorNeedsApproval')));
+  let finish;
+  reply = () => new Promise((resolve) => { finish = resolve; });
+  listeners.get('focus')();
+  await new Promise(setImmediate);
+  assert.equal(choice('python'), undefined);
+  const stale = requests.at(-1);
+  reply = () => ({ data: [catalogItem('Rust', 2)] });
+  listeners.get('focus')();
+  assert.equal(stale.signal.aborted, true);
+  finish({ data: [catalogItem('Python', 1)] });
+  await new Promise(setImmediate);
+  assert.equal(choice('python'), undefined);
+  assert.equal(choice('rust'), undefined);
+  assert.equal(findProps(picker(), (p) => p.children?.includes?.('editorNeedsApproval')), undefined);
+  selected().onClick();
+  assert.ok(choice('rust'));
+  cleanup();
+  assert.equal(listeners.size, 0);
 });
 
 test('create and edit submit only chosen tags and preserve requests for moderation', async () => {
@@ -379,9 +481,7 @@ test('create and edit submit only chosen tags and preserve requests for moderati
   cleanup();
 
   for (const props of [{ mode: 'create', initialValue: postFixture }, edit]) {
-    const editor = componentHarness('features/posts/components/PostEditor.tsx', [], {
-      'next/image': { __esModule: true, default: () => null },
-    });
+    const editor = postEditorHarness();
     let submitted;
     const render = () => editor.render({ ...props, onSubmit: (draft) => { submitted = draft; } });
     const choices = () => findProps(render(), (p) => p.onAdd);
@@ -390,7 +490,7 @@ test('create and edit submit only chosen tags and preserve requests for moderati
     choices().onAdd('python');
     choices().onAdd('new-request');
     choices().onRemove('python');
-    findProps(render(), (p) => p.children === (props.mode === 'edit' ? 'Save changes' : 'Publish post')).onClick();
+    findProps(render(), (p) => p.children === (props.mode === 'edit' ? 'profileSaveChanges' : 'editorPublish')).onClick();
     assert.deepEqual(submitted.tags, [...props.initialValue.tags, 'new-request']);
     assert.equal(submitted.title, props.initialValue.title);
     assert.equal(submitted.content, props.initialValue.content);
@@ -463,17 +563,187 @@ function componentHarness(file, initialState, additionalMocks = {}) {
 }
 
 function findProps(node, predicate) {
+  return findElement(node, predicate)?.props;
+}
+
+function findElement(node, predicate) {
   if (!node || typeof node !== 'object') return;
-  if (node.props && predicate(node.props)) return node.props;
+  if (node.props && predicate(node.props)) return node;
   const children = Array.isArray(node) ? node : node.props?.children;
   for (const child of [children].flat(Infinity)) {
-    const found = findProps(child, predicate);
+    const found = findElement(child, predicate);
     if (found) return found;
   }
 }
 
 const postFixture = { id: 42, authorId: 'author', title: 'Title', content: 'Body', tags: [], image: '', createdAt: '2026-01-01T00:00:00Z', likes: 1, comments: 0, shares: 0, views: 0, trendingScore: 0 };
 const authorFixture = { id: 'author', username: 'author', name: 'Author' };
+
+function paginatedFeed(t, getFeed, actions = {}) {
+  const harness = componentHarness('features/feed/components/PostList.tsx', [], {
+    '@/features/feed/api': { getFeed },
+    '@/features/tags/api': { getTags: async () => [] },
+    '@/features/posts/api': { ...posts, ...actions },
+  });
+  let intersect;
+  const original = global.IntersectionObserver;
+  global.IntersectionObserver = class {
+    constructor(callback) { intersect = () => callback([{ isIntersecting: true }]); }
+    observe() {}
+    disconnect() {}
+  };
+  t.after(() => { global.IntersectionObserver = original; });
+  return {
+    start(searchQuery = '', initialFeedMode = 'for-you') {
+      const tree = harness.render({ searchQuery, initialFeedMode });
+      findProps(tree, (props) => props.ref && props.className === 'h-6').ref.current = {};
+      return harness.effects[2]();
+    },
+    render: harness.render,
+    async scroll() {
+      harness.render();
+      intersect = null;
+      harness.effects[3]();
+      intersect?.();
+      intersect?.();
+      await new Promise(setImmediate);
+    },
+  };
+}
+
+function feedPage(page, firstId, count) {
+  return {
+    meta: { page, total_pages: 2, total: 25, page_size: 16 },
+    items: Array.from({ length: count }, (_, i) => ({
+      ...postFixture, id: firstId + i, user_id: 'author', author: authorFixture,
+      is_liked: i === 0, is_bookmarked: i === 0,
+    })),
+  };
+}
+
+test('For You preserves bilingual ranking even when titles do not contain the query', async (t) => {
+  const calls = [];
+  const feed = paginatedFeed(t, async (params) => {
+    calls.push(params);
+    const result = feedPage(1, 10, 2);
+    result.items[1].title = 'Artificial intelligence';
+    result.items.reverse();
+    return result;
+  });
+  feed.start('trí tuệ nhân tạo');
+  await new Promise(setImmediate);
+  assert.equal(calls[0].search, 'trí tuệ nhân tạo');
+  assert.equal(calls[0].mode, 'for-you');
+  assert.equal(calls[0].sort, 'latest');
+  assert.equal(findProps(feed.render(), (props) => !!props.post).post.title, 'Artificial intelligence');
+});
+
+test('feed scrolls through 16 + 9 cards once and stops at the last page', async (t) => {
+  const pages = [];
+  const feed = paginatedFeed(t, async ({ page, pageSize }) => {
+    pages.push(page);
+    assert.equal(pageSize, 16);
+    return page === 1 ? feedPage(1, 1, 16) : feedPage(2, 17, 9);
+  });
+  feed.start();
+  await new Promise(setImmediate);
+  for (let i = 0; i < 9; i++) await feed.scroll();
+  const ids = [];
+  findProps(feed.render(), (props) => {
+    if (props.post) ids.push(props.post.id);
+  });
+  assert.deepEqual(ids, Array.from({ length: 25 }, (_, i) => i + 1));
+  assert.deepEqual(pages, [1, 2]);
+  for (const id of [1, 17]) {
+    const card = findProps(feed.render(), (props) => props.post?.id === id);
+    assert.ok(card.liked && card.bookmarked);
+  }
+});
+
+test('feed keeps cards on failure, retries the same page and ignores stale results', async (t) => {
+  const calls = [];
+  let resolveOld;
+  const feed = paginatedFeed(t, async ({ page, search }) => {
+    calls.push([page, search]);
+    if (search) return { items: feedPage(1, 100, 4).items, meta: { page: 1, total_pages: 1, total: 4 } };
+    if (page === 1) return feedPage(1, 1, 16);
+    if (calls.length === 2) throw new Error('offline');
+    return new Promise((resolve) => { resolveOld = resolve; });
+  });
+  const stop = feed.start();
+  await new Promise(setImmediate);
+  for (let i = 0; i < 5; i++) await feed.scroll();
+  assert.ok(findProps(feed.render(), (props) => props.post?.id === 16));
+  findProps(feed.render(), (props) => props.children === 'retry').onClick();
+  stop();
+  feed.start('python');
+  await new Promise(setImmediate);
+  resolveOld(feedPage(2, 17, 9));
+  await new Promise(setImmediate);
+  await feed.scroll();
+  assert.deepEqual(calls, [[1, ''], [2, ''], [2, ''], [1, 'python']]);
+  assert.ok(findProps(feed.render(), (props) => props.post?.id === 100));
+  assert.equal(findProps(feed.render(), (props) => props.post?.id === 17), undefined);
+});
+
+test('Trending uses server scores and rank after liking and restores an unlike on failure', async (t) => {
+  let liked = false;
+  const feed = paginatedFeed(t, async ({ mode, search }) => {
+    assert.equal(mode, 'trending');
+    assert.equal(search, 'python');
+    const page = feedPage(1, 1, 2);
+    page.meta.total_pages = 1;
+    Object.assign(page.items[1], { is_liked: liked, likes_count: Number(liked), trending_score: Number(liked) });
+    if (liked) page.items.reverse();
+    return page;
+  }, {
+    likePost: async () => { liked = true; },
+    unlikePost: async () => { throw new Error('offline'); },
+  });
+  feed.start('python', 'trending');
+  await new Promise(setImmediate);
+  const card = () => findProps(feed.render(), (props) => props.post?.id === 2);
+  const liking = card().onLikeToggle(2);
+  assert.equal(card().post.trendingScore, 0);
+  await liking;
+  await new Promise(setImmediate);
+  assert.equal(findProps(feed.render(), (props) => !!props.post).post.id, 2);
+  assert.equal(card().post.trendingScore, 1);
+  await assert.rejects(card().onLikeToggle(2), /offline/);
+  assert.ok(card().liked);
+  assert.equal(card().post.likes, 1);
+  assert.equal(card().post.trendingScore, 1);
+});
+
+test('Trending deduplicates overlapping pages and retries a failed refresh of both pages', async (t) => {
+  const calls = [];
+  const feed = paginatedFeed(t, async ({ page, pageSize }) => {
+    calls.push([page, pageSize]);
+    if (pageSize === 16) return page === 1 ? feedPage(1, 1, 16) : feedPage(2, 16, 10);
+    if (calls.length === 3) throw new Error('offline');
+    const result = feedPage(1, 1, 25);
+    result.items.reverse();
+    result.meta.total_pages = 1;
+    return result;
+  }, { likePost: async () => {} });
+  feed.start('', 'trending');
+  await new Promise(setImmediate);
+  for (let i = 0; i < 9; i++) await feed.scroll();
+  const ids = () => {
+    const result = [];
+    findProps(feed.render(), (props) => { if (props.post) result.push(props.post.id); });
+    return result;
+  };
+  const expected = Array.from({ length: 25 }, (_, i) => i + 1);
+  assert.deepEqual(ids(), expected);
+  await findProps(feed.render(), (props) => props.post?.id === 25).onLikeToggle(25);
+  await new Promise(setImmediate);
+  assert.deepEqual(ids(), expected);
+  findProps(feed.render(), (props) => props.children === 'retry').onClick();
+  await new Promise(setImmediate);
+  assert.deepEqual(ids(), expected.reverse());
+  assert.deepEqual(calls, [[1, 16], [2, 16], [1, 32], [1, 32]]);
+});
 
 test('quick publish distinguishes pending moderation from active posts', async () => {
   for (const [status, locale, expected] of [
@@ -589,8 +859,8 @@ test('failed post writes keep the original state and never announce success', as
     componentHarness('features/posts/screens/PostDetailPage.tsx', ['', false, '', postFixture, authorFixture]),
   ]) {
     const current = () => findProps(page.render(), (props) => props.post?.id === 42 && props.onLikeToggle);
-    const like = findProps(actions.render(current()), (p) => p['aria-label'] === 'Like');
-    const save = findProps(actions.render(current()), (p) => p.children?.includes?.('Save'));
+    const like = findProps(actions.render(current()), (p) => p['aria-label'] === 'postLike');
+    const save = findProps(actions.render(current()), (p) => p.children?.includes?.('postSave'));
     await like.onClick();
     await save.onClick();
     assert.equal(current().liked, false);

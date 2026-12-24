@@ -1,6 +1,6 @@
 """Service để gợi ý bài viết theo xu hướng
 
-Compatibility exports; implementation lives in domain and repository.
+Compatibility exports; implementation lives in domain, application and repository.
 """
 
 from app.modules.feed.domain import (
@@ -12,8 +12,8 @@ from app.modules.feed.domain import (
     calculate_text_similarity,
     calculate_content_similarity,
 )
+from app.modules.feed.application import get_trending_posts
 from app.modules.feed.repository import (
-    get_trending_posts,
     get_trending_tags,
     get_similar_posts,
 )

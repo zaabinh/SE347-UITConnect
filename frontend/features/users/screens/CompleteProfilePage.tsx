@@ -9,6 +9,7 @@ import { fetchCurrentUser } from '@/features/auth/api';
 import { completeProfile } from '@/features/users/api';
 import { getTags } from '@/features/tags/api';
 import { uploadImage } from '@/features/media/api';
+import { useI18n } from '@/shared/i18n';
 
 const MAJORS = [
   'Computer Science',
@@ -31,11 +32,12 @@ const CAREER_GOALS_BY_MAJOR: Record<string, string[]> = {
 };
 
 export default function CompleteProfilePage() {
+  const { t } = useI18n();
   return (
     <Suspense
       fallback={
         <main className="flex min-h-screen items-center justify-center bg-slate-100">
-          <div className="rounded-2xl bg-white px-6 py-4 text-sm text-slate-700 shadow-card">Loading profile form...</div>
+          <div className="rounded-2xl bg-white px-6 py-4 text-sm text-slate-700 shadow-card">{t('profileFormLoading')}</div>
         </main>
       }
     >
@@ -45,6 +47,7 @@ export default function CompleteProfilePage() {
 }
 
 function CompleteProfileContent() {
+  const { t } = useI18n();
   const router = useRouter();
   const searchParams = useSearchParams();
   const promptDetails = useMemo(() => searchParams.get('prompt') === 'details', [searchParams]);
@@ -143,7 +146,7 @@ function CompleteProfileContent() {
       const url = await uploadImage(file);
       setForm((prev) => ({ ...prev, avatarUrl: url }));
     } catch (error) {
-      setError(getErrorDetail(error, 'Unable to upload avatar.'));
+      setError(getErrorDetail(error, t('profileUploadFailed')));
       return;
     } finally {
       setUploading(false);
@@ -166,12 +169,12 @@ function CompleteProfileContent() {
       <section className="mx-auto w-full max-w-4xl rounded-3xl border border-white/70 bg-white/90 p-6 shadow-card backdrop-blur sm:p-8">
         <div className="mb-6 border-b border-slate-100 pb-5">
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-            {promptDetails ? 'Profile details' : 'Complete profile'}
+            {promptDetails ? t('profileDetailsTitle') : t('profileCompleteTitle')}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
             {promptDetails
-              ? 'Help us personalize your feed. You can skip and update later in profile settings.'
-              : 'Set up your profile before entering the forum.'}
+              ? t('profileDetailsDesc')
+              : t('profileCompleteDesc')}
           </p>
         </div>
 
@@ -195,7 +198,7 @@ function CompleteProfileContent() {
               });
               router.push('/feed');
             } catch (submitError: unknown) {
-              setError(getErrorDetail(submitError, 'Unable to complete profile.'));
+              setError(getErrorDetail(submitError, t('profileCompleteFailed')));
             } finally {
               setLoading(false);
             }
@@ -203,25 +206,25 @@ function CompleteProfileContent() {
         >
           <div className="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
             <aside className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Avatar</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">{t('profileAvatar')}</p>
               <div className="mt-3 flex items-center gap-3">
                 <div className="h-16 w-16 overflow-hidden rounded-2xl border border-slate-200 bg-white">
                   {avatarPreview || form.avatarUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={avatarPreview || form.avatarUrl} alt="Avatar preview" className="h-full w-full object-cover" />
+                    <img src={avatarPreview || form.avatarUrl} alt={t('profileAvatarPreview')} className="h-full w-full object-cover" />
                   ) : (
-                    <div className="flex h-full w-full items-center justify-center text-xs text-slate-400">No image</div>
+                    <div className="flex h-full w-full items-center justify-center text-xs text-slate-400">{t('postNoImage')}</div>
                   )}
                 </div>
                 <label className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:border-slate-300">
-                  <span>Upload</span>
+                  <span>{t('profileUpload')}</span>
                   <input type="file" accept="image/jpeg,image/png" disabled={uploading} className="hidden" onChange={(e) => onAvatarUpload(e.target.files?.[0])} />
                 </label>
               </div>
               <div className="mt-3">
                 <Input
                   id="complete-avatar"
-                  label="Or Avatar URL"
+                  label={t('profileAvatarUrl')}
                   value={form.avatarUrl}
                   onChange={(e) => setForm((prev) => ({ ...prev, avatarUrl: e.target.value }))}
                 />
@@ -232,14 +235,14 @@ function CompleteProfileContent() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <Input
                   id="complete-username"
-                  label="Username"
+                  label={t('profileUsername')}
                   value={form.username}
                   onChange={(e) => setForm((prev) => ({ ...prev, username: e.target.value }))}
                   required
                 />
                 <Input
                   id="complete-full-name"
-                  label="Full name"
+                  label={t('profileFullName')}
                   value={form.fullName}
                   onChange={(e) => setForm((prev) => ({ ...prev, fullName: e.target.value }))}
                   required
@@ -248,7 +251,7 @@ function CompleteProfileContent() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block space-y-2">
-                  <span className="text-sm font-medium text-slate-700">Major</span>
+                  <span className="text-sm font-medium text-slate-700">{t('profileMajor')}</span>
                   <select
                     value={majorSelection}
                     onChange={(e) =>
@@ -259,7 +262,7 @@ function CompleteProfileContent() {
                     }
                     className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
                   >
-                    <option value="">Select major</option>
+                    <option value="">{t('profileSelectMajor')}</option>
                     {MAJORS.map((m) => (
                       <option key={m} value={m}>
                         {m}
@@ -269,7 +272,7 @@ function CompleteProfileContent() {
                   {majorSelection === 'Other' ? (
                     <Input
                       id="custom-major"
-                      label="Custom major"
+                      label={t('profileCustomMajor')}
                       value={form.customMajor}
                       onChange={(e) => setForm((p) => ({ ...p, customMajor: e.target.value, major: e.target.value }))}
                     />
@@ -277,16 +280,16 @@ function CompleteProfileContent() {
                 </label>
 
                 <label className="block space-y-2">
-                  <span className="text-sm font-medium text-slate-700">Academic year</span>
+                  <span className="text-sm font-medium text-slate-700">{t('profileAcademicYear')}</span>
                   <select
                     value={form.academicYear}
                     onChange={(e) => setForm((p) => ({ ...p, academicYear: e.target.value }))}
                     className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
                   >
-                    <option value="">Select year</option>
+                    <option value="">{t('profileSelectYear')}</option>
                     {[1, 2, 3, 4, 5, 6].map((y) => (
                       <option key={y} value={`Year ${y}`}>
-                        Year {y}
+                        {t('profileYear')} {y}
                       </option>
                     ))}
                   </select>
@@ -294,7 +297,7 @@ function CompleteProfileContent() {
               </div>
 
               <label className="block space-y-2">
-                <span className="text-sm font-medium text-slate-700">Career goal</span>
+                <span className="text-sm font-medium text-slate-700">{t('profileCareerGoal')}</span>
                 <select
                   value={goalSelection}
                   onChange={(e) =>
@@ -305,7 +308,7 @@ function CompleteProfileContent() {
                   }
                   className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
                 >
-                  <option value="">Select career goal</option>
+                  <option value="">{t('profileSelectCareerGoal')}</option>
                   {goalOptions.map((g) => (
                     <option key={g} value={g}>
                       {g}
@@ -315,7 +318,7 @@ function CompleteProfileContent() {
                 {goalSelection === 'Other' ? (
                   <Input
                     id="custom-goal"
-                    label="Custom career goal"
+                    label={t('profileCustomCareerGoal')}
                     value={form.customGoal}
                     onChange={(e) => setForm((p) => ({ ...p, customGoal: e.target.value, careerGoal: e.target.value }))}
                   />
@@ -323,13 +326,13 @@ function CompleteProfileContent() {
               </label>
 
               <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
-                <p className="text-sm font-semibold text-slate-800">Interest tags</p>
-                {tagStatus === 'unavailable' && <p>Choose your interests in Edit Profile after completing your profile.</p>}
-                {tagStatus === 'loading' && <output>Loading tags...</output>}
+                <p className="text-sm font-semibold text-slate-800">{t('profileInterestTags')}</p>
+                {tagStatus === 'unavailable' && <p>{t('profileTagsLater')}</p>}
+                {tagStatus === 'loading' && <output>{t('tagsLoading')}</output>}
                 {tagStatus === 'error' && (
-                  <p role="alert">Cannot load tags. <button type="button" className="underline" onClick={() => setRetry((n) => n + 1)}>Retry</button></p>
+                  <p role="alert">{t('tagsError')} <button type="button" className="underline" onClick={() => setRetry((n) => n + 1)}>{t('retry')}</button></p>
                 )}
-                {tagStatus === 'ready' && !availableTags.length && <p>No tags yet.</p>}
+                {tagStatus === 'ready' && !availableTags.length && <p>{t('tagsEmpty')}</p>}
                 <div className="mt-3 flex flex-wrap gap-2">
                   {availableTags.map((tag) => {
                     const active = selectedTags.has(tag);
@@ -350,12 +353,12 @@ function CompleteProfileContent() {
               </div>
 
               <label className="block space-y-2">
-                <span className="text-sm font-medium text-slate-700">Bio</span>
+                <span className="text-sm font-medium text-slate-700">{t('profileBio')}</span>
                 <textarea
                   value={form.bio}
                   onChange={(e) => setForm((prev) => ({ ...prev, bio: e.target.value }))}
                   className="min-h-28 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
-                  placeholder="Write a short intro..."
+                  placeholder={t('profileBioPlaceholder')}
                 />
               </label>
             </div>
@@ -378,15 +381,15 @@ function CompleteProfileContent() {
                     localStorage.setItem(`profile_details_skipped:${user.id || user.email}`, '1');
                     router.push('/feed');
                   } catch {
-                    setError('Unable to check your profile. Please try again.');
+                    setError(t('profileCheckFailed'));
                   }
                 }}
               >
-                Skip for now
+                {t('profileSkip')}
               </Button>
             ) : null}
             <Button type="submit" disabled={loading || uploading}>
-              {loading ? 'Saving...' : 'Complete profile'}
+              {loading ? t('saving') : t('profileCompleteTitle')}
             </Button>
           </div>
         </form>

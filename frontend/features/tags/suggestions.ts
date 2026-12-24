@@ -1,8 +1,12 @@
+import type { getTags } from '@/features/tags/api';
+
+export type CatalogTag = Awaited<ReturnType<typeof getTags>>[number];
+
 type DraftContext = {
   title: string;
   content: string;
   selected: string[];
-  catalog: string[];
+  catalog: CatalogTag[];
   interests: string[];
 };
 
@@ -11,17 +15,36 @@ export type TagSuggestions = {
   tags: string[];
 };
 
-// Connect the approved client here when API-01 includes draft suggestions.
-// Until then no draft leaves the editor for ranking.
+// Internal ranking boundary only. No HTTP client until the CoreAPI contract is approved.
 export type SuggestTags = (
   query: { title: string; content: string; selected_tags: string[]; limit: number },
   signal: AbortSignal
-) => Promise<string[]>;
+) => Promise<Array<CatalogTag & { reason?: string }>>;
 
 const limit = 5;
 
 export function uniqueTagNames(names: string[]) {
   return Array.from(new Set(names.map((name) => name.trim().toLowerCase()).filter(Boolean)));
+}
+
+// Only use catalog identities for selected names. A fresh ranking can include
+// tags approved after the last GET /tags, including names absent from that list.
+function rankedNames(items: CatalogTag[], catalog: CatalogTag[], selected: Set<string>) {
+  const chosen = catalog.filter((tag) => selected.has(tag.name.trim().toLowerCase()));
+  const ids = new Set(chosen.map((tag) => tag.id));
+  const slugs = new Set(chosen.map((tag) => tag.slug));
+  const names = new Set(selected);
+  const result: string[] = [];
+  for (const item of items) {
+    const name = item.name.trim().toLowerCase();
+    if (!name || names.has(name) || ids.has(item.id) || slugs.has(item.slug)) continue;
+    ids.add(item.id);
+    slugs.add(item.slug);
+    names.add(name);
+    result.push(name);
+    if (result.length === limit) break;
+  }
+  return result;
 }
 
 function excerpt(text: string, max: number) {
@@ -58,15 +81,15 @@ export function scheduleTagSuggestions(
   const title = excerpt(draft.title, 255);
   const content = excerpt(draft.content, 1500);
   const selected = new Set(uniqueTagNames(draft.selected));
-  const available = uniqueTagNames(draft.catalog).filter((tag) => !selected.has(tag));
+  const available = uniqueTagNames(draft.catalog.map((tag) => tag.name)).filter((tag) => !selected.has(tag));
   const interests = new Set(uniqueTagNames(draft.interests));
 
-  if (!available.length) {
-    update({ source: 'keywords', tags: [] });
+  if (Array.from(title).length < 5 && Array.from(content).length < 20) {
+    update({ source: 'interests', tags: available.filter((tag) => interests.has(tag)).slice(0, limit) });
     return;
   }
-  if (title.length < 5 && content.length < 20) {
-    update({ source: 'interests', tags: available.filter((tag) => interests.has(tag)).slice(0, limit) });
+  if (!suggest && !available.length) {
+    update({ source: 'keywords', tags: [] });
     return;
   }
 
@@ -88,9 +111,9 @@ export function scheduleTagSuggestions(
     }
     timeout = setTimeout(fallback, 3000);
     try {
-      const names = await suggest({ title, content, selected_tags: [...selected], limit }, signal);
+      const items = await suggest({ title, content, selected_tags: [...selected], limit }, signal);
       if (signal.aborted) return;
-      const tags = uniqueTagNames(names).filter((tag) => available.includes(tag)).slice(0, limit);
+      const tags = rankedNames(items, draft.catalog, selected);
       update({ source: 'remote', tags });
     } catch {
       fallback();

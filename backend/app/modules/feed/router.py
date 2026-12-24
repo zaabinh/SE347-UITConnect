@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.modules.auth.dependencies import require_active_verified_user
@@ -17,6 +17,7 @@ router = APIRouter(tags=['Discovery'])
 
 @router.get("/feed", response_model=PostListResponse, operation_id="feed_list")
 def get_posts_feed(
+    request: Request,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=10, ge=1, le=50),
     search: str | None = None,
@@ -26,7 +27,13 @@ def get_posts_feed(
     db: Session = Depends(get_db),
     current_user: User | None = Depends(require_active_verified_user),
 ):
+    settings = request.app.state.settings
+    experimental = settings.app_env in {"development", "test"}
     return application.get_posts_feed(
+        orders=request.app.state.feed_orders,
+        settings=settings,
+        client=getattr(request.app.state, "ai_client", None),
+        hybrid=experimental and settings.hybrid_feed_enabled,
         page=page,
         page_size=page_size,
         search=search,
@@ -40,6 +47,7 @@ def get_posts_feed(
 
 @router.get("/recommendations/trending", response_model=TrendingPostListResponse, operation_id="recommendations_list_trending")
 def get_trending_suggestions(
+    request: Request,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=10, ge=1, le=50),
     hours: int = Query(default=24, ge=1, le=168),
@@ -54,6 +62,7 @@ def get_trending_suggestions(
     `hours=7` selects the last seven hours.
     """
     return application.get_trending_suggestions(
+        orders=request.app.state.feed_orders,
         page=page,
         page_size=page_size,
         hours=hours,

@@ -47,8 +47,8 @@ function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChan
   };
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/95 px-4 py-3 shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <header className="sticky top-0 z-50 border-b md:flex md:h-[5.25rem] md:items-center border-slate-200/70 bg-white/95 px-4 py-3 shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
+      <div className="flex w-full flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <div className="hidden items-center gap-3 md:inline-flex">
             <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-slate-200/80 bg-white">
