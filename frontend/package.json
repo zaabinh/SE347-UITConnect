@@ -12,7 +12,7 @@
     "audit": "npm audit --audit-level=low"
   },
   "dependencies": {
-    "axios": "1.21.1",
+    "axios": "1.22.0",
     "next": "15.5.29",
     "react": "19.0.4",
     "react-dom": "19.0.4",
