@@ -120,6 +120,7 @@ test('post, tag and feed clients send frozen paths, methods, bodies and preserve
     [() => posts.reportPost(42, { reason: 'spam' }), 'post', '/posts/42/reports', { reason: 'spam', details: null }],
     [() => posts.reportComment(42, 3, { reason: 'other', details: 'Explanation' }), 'post', '/posts/42/comments/3/reports', { reason: 'other', details: 'Explanation' }],
     [() => tags.getTags(), 'get', '/tags'],
+    [() => feed.getTrendingTags(), 'get', '/tags/trending'],
     [() => feed.getSimilarPosts(42), 'get', '/recommendations/posts/42/similar'],
     [() => feed.getCollaborativeRecommendations(), 'get', '/recommendations/collaborative'],
     [() => feed.getProfileBasedRecommendations(), 'get', '/recommendations/profile'],
@@ -549,12 +550,26 @@ test('quick publish distinguishes pending moderation from active posts', async (
       '@/shared/ui/Toast': { useToast: () => ({ pushToast: (message) => messages.push(message) }) },
     });
     reply = () => ({ data: { ...postFixture, author: authorFixture, status } });
+    findProps(harness.render(), (props) => props.children === translations.t('feedQuickContentPlaceholder')).onClick();
     const content = findProps(harness.render(), (props) => props.placeholder === translations.t('feedQuickContentPlaceholder'));
     content.onChange({ target: { value: 'Test post' } });
     const publish = findProps(harness.render(), (props) => props.children?.includes?.(translations.t('feedPublish')));
     await publish.onClick();
     assert.deepEqual(messages, [expected]);
   }
+});
+
+test('clicking the active tag again clears the feed filter', async (t) => {
+  const feed = paginatedFeed(t, async () => feedPage(1, 1, 2));
+  feed.start();
+  await new Promise(setImmediate);
+  const card = () => findProps(feed.render(), (props) => props.post?.id === 1);
+  card().onSelectTag('python');
+  assert.equal(card().activeTag, 'python');
+  card().onSelectTag('react');
+  assert.equal(card().activeTag, 'react');
+  card().onSelectTag('react');
+  assert.equal(card().activeTag, null);
 });
 
 test('feed callbacks send the new liked and bookmarked states', async () => {
@@ -580,11 +595,11 @@ test('feed callbacks send the new liked and bookmarked states', async () => {
 test('detail callbacks send desired state and record one view per mount', async () => {
   reset();
   for (const initiallySelected of [false, true]) {
-    const state = ['', false, '', postFixture, authorFixture, [], initiallySelected, initiallySelected, { id: 'viewer' }];
-    const harness = componentHarness('features/posts/screens/PostDetailPage.tsx', state);
-    const actions = findProps(harness.render(), (props) => props.post?.id === 42 && props.onLikeToggle);
+    const state = [false, '', postFixture, authorFixture, [], initiallySelected, initiallySelected, { id: 'viewer' }];
+    const harness = componentHarness('features/posts/components/PostDetailView.tsx', state);
+    const actions = findProps(harness.render({ postId: 42 }), (props) => props.post?.id === 42 && props.onLikeToggle);
     harness.effects[0]();
-    harness.render();
+    harness.render({ postId: 42 });
     harness.effects[0]();
     await new Promise(setImmediate);
     assert.equal(requests.filter((r) => r.url.endsWith('/views')).length, initiallySelected ? 2 : 1);
@@ -606,11 +621,11 @@ test('post detail keeps the embedded author and offers retry without mislabellin
     if (url === '/auth/me') return { data: identity };
     throw new Error('Optional data unavailable');
   };
-  const harness = componentHarness('features/posts/screens/PostDetailPage.tsx', []);
-  harness.render();
+  const harness = componentHarness('features/posts/components/PostDetailView.tsx', []);
+  harness.render({ postId: 42 });
   const cleanup = harness.effects[1]();
   await new Promise(setImmediate);
-  const detail = harness.render();
+  const detail = harness.render({ postId: 42 });
   assert.equal(findProps(detail, (props) => props.onLikeToggle).author.id, authorFixture.id);
   assert.equal(findProps(detail, (props) => props.posts), undefined);
   assert.ok(findProps(detail, (props) => props.role === 'alert'));
@@ -642,7 +657,7 @@ test('failed post writes keep the original state and never announce success', as
   const actions = componentHarness('features/posts/components/PostActions.tsx', [], toasts);
   for (const page of [
     componentHarness('features/feed/components/PostList.tsx', [[postFixture], { author: authorFixture }, [], false]),
-    componentHarness('features/posts/screens/PostDetailPage.tsx', ['', false, '', postFixture, authorFixture]),
+    componentHarness('features/posts/components/PostDetailView.tsx', [false, '', postFixture, authorFixture]),
   ]) {
     const current = () => findProps(page.render(), (props) => props.post?.id === 42 && props.onLikeToggle);
     const like = findProps(actions.render(current()), (p) => p['aria-label'] === 'postLike');

@@ -164,9 +164,9 @@ function AdminOperations() {
                 value={usersSearch}
                 onChange={(e) => setUsersSearch(e.target.value)}
                 placeholder={t('adminSearchUsers')}
-                className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                className="rounded-xl field px-3 py-2 text-sm"
               />
-              <select value={usersStatus} onChange={(e) => setUsersStatus(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm">
+              <select value={usersStatus} onChange={(e) => setUsersStatus(e.target.value)} className="rounded-xl field px-3 py-2 text-sm">
                 <option value="">{t('adminAllStatus')}</option>
                 <option value="active">{t('statusActive')}</option>
                 <option value="banned">{t('statusBanned')}</option>
@@ -187,7 +187,7 @@ function AdminOperations() {
                 <tbody>
                   {!users.length && <tr><td colSpan={4}>{t('adminNoUsers')}</td></tr>}
                   {users.map((user) => (
-                    <tr key={user.id} className="border-t border-slate-100">
+                    <tr key={user.id} className="odd:bg-uit-50/60">
                       <td className="py-2">{user.username || '-'}</td>
                       <td>{user.email}</td>
                       <td>{valueLabel(user.status)}</td>
@@ -219,7 +219,7 @@ function AdminOperations() {
           <section className="dashboard-card p-6">
             <div className="flex flex-wrap items-center gap-3">
               <h2 className="text-lg font-semibold text-ink-900">{t('adminReports')}</h2>
-              <select value={reportsStatus} onChange={(e) => setReportsStatus(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm">
+              <select value={reportsStatus} onChange={(e) => setReportsStatus(e.target.value)} className="rounded-xl field px-3 py-2 text-sm">
                 <option value="">{t('adminAllStatus')}</option>
                 <option value="pending">{t('statusPending')}</option>
                 <option value="reviewed">{t('statusReviewed')}</option>
@@ -243,7 +243,7 @@ function AdminOperations() {
                 <tbody>
                   {!reports.length && <tr><td colSpan={6}>{t('adminNoReports')}</td></tr>}
                   {reports.map((report) => (
-                    <tr key={report.id} className="border-t border-slate-100">
+                    <tr key={report.id} className="odd:bg-uit-50/60">
                       <td className="py-2">#{report.id}</td>
                       <td>{report.comment_id ? `${t('adminTargetComment')} ${report.comment_id}` : `${t('adminTargetPost')} ${report.post_id}`}</td>
                       <td>{valueLabel(report.reason)}</td>
@@ -263,7 +263,7 @@ function AdminOperations() {
                             <select
                               value={reportActions[report.id] || getDefaultReportAction(report)}
                               onChange={(event) => setReportActions((prev) => ({ ...prev, [report.id]: event.target.value as ReportModerationAction }))}
-                              className="rounded-lg border border-slate-200 px-2 py-1 text-xs"
+                              className="rounded-lg bg-uit-100/70 hover:bg-uit-200 px-2 py-1 text-xs"
                             >
                               {getReportActionOptions(report).map((option) => (
                                 <option key={option.value} value={option.value}>
@@ -309,7 +309,7 @@ function AdminOperations() {
                 <tbody>
                   {!pendingPosts.length && <tr><td colSpan={5}>{t('adminNoPendingPosts')}</td></tr>}
                   {pendingPosts.map((post) => (
-                    <tr key={post.id} className="border-t border-slate-100">
+                    <tr key={post.id} className="odd:bg-uit-50/60">
                       <td className="py-2">#{post.id}</td>
                       <td>{post.title}</td>
                       <td>
@@ -341,7 +341,7 @@ function AdminOperations() {
 
 function Stat({ title, value }: Readonly<{ title: string; value: number }>) {
   return (
-    <article className="rounded-2xl border border-forum-border bg-forum-surface/80 p-4">
+    <article className="rounded-2xl shadow-card bg-forum-surface/80 p-4">
       <p className="text-xs uppercase tracking-[0.2em] text-ink-400">{title}</p>
       <p className="mt-2 text-2xl font-semibold text-ink-900">{value}</p>
     </article>
@@ -352,9 +352,9 @@ function Pager({ page, total, onPrev, onNext }: Readonly<{ page: number; total: 
   const { t } = useI18n();
   return (
     <div className="mt-4 flex items-center gap-2">
-      <button disabled={page <= 1} onClick={onPrev} className="rounded-lg border border-slate-200 px-2 py-1 text-xs">{t('adminPrev')}</button>
+      <button disabled={page <= 1} onClick={onPrev} className="rounded-lg bg-uit-100/70 hover:bg-uit-200 px-2 py-1 text-xs">{t('adminPrev')}</button>
       <span className="text-xs text-ink-600">{t('adminPage')} {page}</span>
-      <button disabled={page >= total} onClick={onNext} className="rounded-lg border border-slate-200 px-2 py-1 text-xs">{t('adminNext')}</button>
+      <button disabled={page >= total} onClick={onNext} className="rounded-lg bg-uit-100/70 hover:bg-uit-200 px-2 py-1 text-xs">{t('adminNext')}</button>
     </div>
   );
 }

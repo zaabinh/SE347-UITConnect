@@ -59,11 +59,11 @@ export default function AvatarPicker({ value, onChange, onUploadingChange }: Rea
 
       {/* Preview */}
       {value && (
-        <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <div className="flex items-center gap-4 rounded-xl bg-uit-50 p-4">
           <img
             src={value}
             alt={t('profileAvatarPreview')}
-            className="h-16 w-16 rounded-full border-2 border-slate-200 object-cover"
+            className="h-16 w-16 rounded-full object-cover"
             onError={(e) => {
               (e.target as HTMLImageElement).src =
                 'https://api.dicebear.com/7.x/avataaars/svg?seed=default';
@@ -97,7 +97,7 @@ export default function AvatarPicker({ value, onChange, onUploadingChange }: Rea
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          className="flex flex-col items-center gap-2 rounded-lg border border-slate-300 bg-forum-surface px-3 py-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+          className="flex flex-col items-center gap-2 rounded-lg bg-uit-100/70 hover:bg-uit-200 px-3 py-3 text-sm font-medium text-slate-700 transition"
         >
           <FiCamera className="h-5 w-5" />
           <span>{uploading ? t('uploading') : t('avatarUploadPhoto')}</span>
@@ -107,14 +107,14 @@ export default function AvatarPicker({ value, onChange, onUploadingChange }: Rea
         <button
           type="button"
           onClick={() => setShowPresets(!showPresets)}
-          className="flex flex-col items-center gap-2 rounded-lg border border-slate-300 bg-forum-surface px-3 py-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+          className="flex flex-col items-center gap-2 rounded-lg bg-uit-100/70 hover:bg-uit-200 px-3 py-3 text-sm font-medium text-slate-700 transition"
         >
           <FiUpload className="h-5 w-5" />
           <span>{showPresets ? t('avatarHide') : t('avatarPresets')}</span>
         </button>
 
         {/* Custom URL */}
-        <div className="rounded-lg border border-slate-300 bg-forum-surface px-3 py-2">
+        <div className="rounded-lg bg-uit-50 px-3 py-2">
           <label className="flex flex-col items-center gap-1">
             <span className="text-xs font-medium text-slate-700">{t('avatarCustomUrl')}</span>
             <input
@@ -127,7 +127,7 @@ export default function AvatarPicker({ value, onChange, onUploadingChange }: Rea
                 }
               }}
               placeholder={t('avatarPasteUrl')}
-              className="w-full rounded px-2 py-1 text-xs border border-slate-200 outline-none focus:border-forum-primary"
+              className="w-full rounded px-2 py-1 text-xs field"
             />
           </label>
         </div>
@@ -135,7 +135,7 @@ export default function AvatarPicker({ value, onChange, onUploadingChange }: Rea
 
       {/* Preset avatars */}
       {showPresets && (
-        <div className="grid grid-cols-4 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <div className="grid grid-cols-4 gap-3 rounded-xl bg-uit-50 p-4">
           {AVATAR_PRESETS.map((preset) => (
             <button
               key={preset}

@@ -6,7 +6,7 @@ type TabsProps<T extends string> = {
 
 export default function Tabs<T extends string>({ items, value, onChange }: TabsProps<T>) {
   return (
-    <div className="inline-flex rounded-[22px] border border-forum-border bg-forum-surface/70 p-1.5 backdrop-blur-xl">
+    <div className="inline-flex rounded-[22px] shadow-card bg-forum-surface/70 p-1.5 backdrop-blur-xl">
       {items.map((item) => (
         <button
           key={item.value}

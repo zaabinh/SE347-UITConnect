@@ -115,7 +115,7 @@ export default function LoginForm() {
         </Link>
       </p>
       {DEMO_EMAIL && DEMO_PASSWORD ? (
-        <Button type="button" variant="outline" className="w-full border-dashed" disabled={loading} onClick={() => void signIn(DEMO_EMAIL, DEMO_PASSWORD)}>
+        <Button type="button" variant="outline" className="w-full" disabled={loading} onClick={() => void signIn(DEMO_EMAIL, DEMO_PASSWORD)}>
           {t('loginDemo')}
         </Button>
       ) : null}

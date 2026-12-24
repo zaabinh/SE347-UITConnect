@@ -9,9 +9,7 @@ import {
   FiHome,
   FiLogOut,
   FiPlusSquare,
-  FiShield,
-  FiTrendingUp,
-  FiUsers
+  FiShield
 } from 'react-icons/fi';
 import { getStoredUser } from '@/shared/api/axios';
 import { logout } from '@/features/auth/api';
@@ -42,9 +40,7 @@ function Sidebar({ isCollapsed, isMobileOpen, onToggleCollapse, onCloseMobile }:
     const isAdmin = storedUser?.role?.toLowerCase() === 'admin';
   const menuItems = useMemo<SidebarItem[]>(
     () => [
-      { label: t('sidebarForYou'), href: '/feed', icon: FiHome, match: 'exact' },
-      { label: t('sidebarFollowing'), href: '/feed?tab=following', icon: FiUsers, match: 'exact' },
-      { label: t('sidebarTrending'), href: '/feed?tab=trending', icon: FiTrendingUp, match: 'exact' },
+      { label: t('sidebarFeed'), href: '/feed', icon: FiHome, match: 'exact' },
       { label: t('sidebarBookmarks'), href: `${currentProfileHref}?tab=bookmarks`, icon: FiBookmark },
       ...(isAdmin ? [{ label: t('sidebarAdmin'), href: '/dashboard', icon: FiShield, match: 'startsWith' as const }] : []),
     ],
@@ -65,10 +61,6 @@ function Sidebar({ isCollapsed, isMobileOpen, onToggleCollapse, onCloseMobile }:
       return pathname === path && searchParams.get('tab') === new URLSearchParams(query).get('tab');
     }
 
-    if (href === '/feed') {
-      return pathname === '/feed' && !searchParams.get('tab');
-    }
-
     return pathname === href;
   };
 
@@ -78,18 +70,18 @@ function Sidebar({ isCollapsed, isMobileOpen, onToggleCollapse, onCloseMobile }:
     <>
       {isMobileOpen ? <button type="button" className="fixed inset-0 z-[55] bg-slate-950/30 md:hidden" onClick={onCloseMobile} aria-label={t('sidebarClose')} /> : null}
       <aside
-        className={`fixed inset-y-0 left-0 z-[60] md:z-40 flex h-[100dvh] max-h-[100dvh] w-60 md:top-[5.25rem] md:h-auto md:max-h-none flex-col overflow-hidden border-r border-forum-border bg-forum-navigation py-4 transition-[width,padding,transform] duration-300 ease-in-out ${isCollapsed ? 'px-3 md:px-2' : 'px-3'} ${
+        className={`fixed inset-y-0 left-0 z-[60] md:z-40 flex h-[100dvh] max-h-[100dvh] w-60 md:top-[5.25rem] md:h-auto md:max-h-none flex-col overflow-hidden shadow-card bg-forum-navigation py-4 transition-[width,padding,transform] duration-300 ease-in-out ${isCollapsed ? 'px-3 md:px-2' : 'px-3'} ${
           isMobileOpen ? 'translate-x-0' : '-translate-x-full'
         } ${desktopWidthClass} md:translate-x-0`}
       >
         <div className={`mb-5 flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'} gap-3`}>
           <div className={`min-w-0 ${sectionVisibilityClass}`}>
-            <p className="text-[13px] font-medium text-ink-400">{t('sidebarMenu')}</p>
+            <p className="text-[13px] font-medium text-ink-600">{t('sidebarMenu')}</p>
           </div>
           <button
             type="button"
             onClick={onToggleCollapse}
-            className={`hidden h-10 w-10 items-center justify-center rounded-2xl border border-forum-border bg-forum-surface text-ink-600 transition-transform duration-300 ease-in-out hover:border-uit-300 hover:text-uit-700 md:flex ${
+            className={`hidden h-10 w-10 items-center justify-center rounded-2xl shadow-sm hover:bg-uit-50 bg-forum-surface text-ink-600 transition-transform duration-300 ease-in-out hover:text-uit-700 md:flex ${
               isCollapsed ? 'rotate-180' : ''
             }`}
             aria-label={isCollapsed ? t('sidebarExpand') : t('sidebarCollapse')}

@@ -4,6 +4,8 @@
 
 :root {
   color-scheme: light;
+  --shadow-card: 0 1px 2px rgb(20 42 104 / 0.05), 0 6px 20px -6px rgb(20 42 104 / 0.12);
+  --shadow-float: 0 2px 6px rgb(20 42 104 / 0.06), 0 16px 40px -10px rgb(20 42 104 / 0.22);
   --font-sans: 'Segoe UI', 'Be Vietnam Pro', 'Inter', 'Arial', sans-serif;
   --font-mono: 'Cascadia Code', 'SFMono-Regular', 'Consolas', 'Liberation Mono', 'Menlo', monospace;
   --app-bg: none;
@@ -13,10 +15,11 @@
 
 :root.dark {
   color-scheme: dark;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 20px -6px rgb(0 0 0 / 0.5);
+  --shadow-float: 0 2px 6px rgb(0 0 0 / 0.4), 0 16px 40px -10px rgb(0 0 0 / 0.8);
   --app-bg-color: 16 16 18;
   --surface: 26 26 29;
   --navigation: 34 34 38;
-  --card-border: 65 115 185;
   --link: 147 197 253;
   --uit-50: 32 34 39;
   --uit-100: 35 44 60;
@@ -139,20 +142,21 @@ pre,
 }
 
 @layer components {
+  /* Borderless input: the fill marks the field, the ring marks focus. */
+  .field {
+    @apply bg-uit-100/70 outline-none transition duration-200 placeholder:text-ink-500 focus:ring-2 focus:ring-uit-500;
+  }
   .card-surface {
-    @apply rounded-[28px] border border-forum-border bg-forum-surface/90 transition-all duration-300 hover:-translate-y-0.5 hover:border-uit-400;
+    @apply rounded-[28px] bg-forum-surface shadow-card transition-all duration-300 hover:-translate-y-0.5 hover:shadow-float;
   }
   .dashboard-card {
-    @apply rounded-[30px] border border-forum-border bg-forum-surface/95 transition-all duration-300 hover:border-uit-400;
+    @apply rounded-[30px] bg-forum-surface shadow-card transition-shadow duration-300 hover:shadow-float;
   }
   .gradient-border {
     @apply bg-gradient-to-r from-uit-600 via-ai-cyan to-ai-mint bg-clip-text text-transparent;
   }
   .glass-panel {
-    @apply rounded-[28px] border border-forum-border bg-forum-surface/80 backdrop-blur-2xl;
-  }
-  .subtle-ring {
-    @apply ring-1 ring-inset ring-forum-border/50;
+    @apply rounded-[28px] bg-forum-surface/80 shadow-card backdrop-blur-2xl;
   }
   .section-title {
     @apply text-lg font-semibold tracking-tight text-ink-900;

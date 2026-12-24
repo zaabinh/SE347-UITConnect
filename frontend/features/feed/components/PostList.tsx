@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { FiPlusCircle, FiSend } from 'react-icons/fi';
+import { FiChevronUp, FiPlusCircle, FiSend } from 'react-icons/fi';
 import FeedFilter from '@/features/feed/components/FeedFilter';
 import FeedSort from '@/features/feed/components/FeedSort';
 import FeedTabs from '@/features/feed/components/FeedTabs';
+import TrendingTags from '@/features/feed/components/TrendingTags';
 import PostCard from '@/features/posts/PostCard';
+import PostModal from '@/features/posts/components/PostModal';
 import Avatar from '@/shared/ui/Avatar';
 import Button from '@/shared/ui/Button';
 import Skeleton from '@/shared/ui/Skeleton';
@@ -25,6 +27,7 @@ import { FALLBACK_AVATAR, mapAuthor, mapPost } from '@/features/posts/mappers';
 type PostListProps = {
   searchQuery?: string;
   initialFeedMode?: FeedMode;
+  openPostId?: number | null;
 };
 
 const INITIAL_FEED_PAGE_SIZE = 16;
@@ -47,7 +50,7 @@ function parseInterestTags(raw: unknown): string[] {
   return [];
 }
 
-export default function PostList({ searchQuery = '', initialFeedMode = 'for-you' }: PostListProps) {
+export default function PostList({ searchQuery = '', initialFeedMode = 'for-you', openPostId = null }: PostListProps) {
   const router = useRouter();
   const { pushToast } = useToast();
   const { t } = useI18n();
@@ -63,6 +66,8 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [likedPostIds, setLikedPostIds] = useState<number[]>([]);
   const [bookmarkedPostIds, setBookmarkedPostIds] = useState<number[]>([]);
+  // null until first opened, so collapsing returns focus to the prompt but page load does not take it.
+  const [composerOpen, setComposerOpen] = useState<boolean | null>(null);
   const [quickPostTitle, setQuickPostTitle] = useState('');
   const [quickPostContent, setQuickPostContent] = useState('');
   const [quickSelectedTags, setQuickSelectedTags] = useState<string[]>([]);
@@ -218,12 +223,20 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
     };
   }, [activeTag, feedMode, searchQuery, sortBy]);
 
-  const handleSelectTag = useCallback((tag: string) => setActiveTag(tag), []);
+  const handleSelectTag = useCallback((tag: string) => setActiveTag((current) => current === tag ? null : tag), []);
   const handleClearTag = useCallback(() => setActiveTag(null), []);
   const handleFeedModeChange = useCallback(
     async (value: FeedMode) => {
+      // Keep the tab in the URL so reload and Back from a post restore it.
+      const syncUrl = () => {
+        const params = new URLSearchParams(window.location.search);
+        if (value === 'for-you') params.delete('tab');
+        else params.set('tab', value);
+        router.replace(params.size ? `/feed?${params}` : '/feed', { scroll: false });
+      };
       if (value !== 'following') {
         setFeedMode(value);
+        syncUrl();
         return;
       }
 
@@ -240,6 +253,7 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
       }
 
       setFeedMode('following');
+      syncUrl();
     },
     [pushToast, router, t]
   );
@@ -294,17 +308,40 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
     }
   }, [pushToast, quickPostContent, quickPostSubmitting, quickSelectedTags, quickPostTitle, router, t]);
 
-  const quickSuggestedTags = useMemo(() => {
-    if (!tags.length) {
-      return [];
+  // The open post lives in the URL, so Back closes it and the link can be shared.
+  const openedHere = useRef(false);
+  const handleOpenPost = useCallback((postId: number) => {
+    const params = new URLSearchParams(window.location.search);
+    params.set('post', String(postId));
+    openedHere.current = true;
+    window.history.pushState(null, '', `/feed?${params}`);
+  }, []);
+  const handleClosePost = useCallback(() => {
+    if (openedHere.current) {
+      openedHere.current = false;
+      window.history.back();
+      return;
     }
-    const selected = new Set(quickSelectedTags);
-    const available = tags.filter((tag) => !selected.has(tag));
+    const params = new URLSearchParams(window.location.search);
+    params.delete('post');
+    window.history.replaceState(null, '', params.size ? `/feed?${params}` : '/feed');
+  }, []);
+  const handlePostChange = useCallback((changed: Post, liked: boolean, bookmarked: boolean) => {
+    const withId = (ids: number[], on: boolean) => on ? [...new Set([...ids, changed.id])] : ids.filter((id) => id !== changed.id);
+    setPosts((items) => items.map((item) => item.id === changed.id ? { ...item, likes: changed.likes, comments: changed.comments } : item));
+    setLikedPostIds((ids) => withId(ids, liked));
+    setBookmarkedPostIds((ids) => withId(ids, bookmarked));
+  }, []);
+
+  const tagsByInterest = useMemo(() => {
     const interests = new Set(parseInterestTags(storedUser?.interest_tags));
-    const preferred = available.filter((tag) => interests.has(tag.toLowerCase()));
-    const others = available.filter((tag) => !interests.has(tag.toLowerCase()));
-    return [...quickSelectedTags, ...preferred, ...others].slice(0, QUICK_TAG_LIMIT);
-  }, [quickSelectedTags, storedUser, tags]);
+    const isInterest = (tag: string) => interests.has(tag.toLowerCase());
+    return [...tags.filter(isInterest), ...tags.filter((tag) => !isInterest(tag))];
+  }, [storedUser, tags]);
+  const quickSuggestedTags = useMemo(
+    () => [...new Set([...quickSelectedTags, ...tagsByInterest])].slice(0, QUICK_TAG_LIMIT),
+    [quickSelectedTags, tagsByInterest]
+  );
 
   const visiblePosts = posts.slice(0, visibleCount);
 
@@ -333,159 +370,194 @@ export default function PostList({ searchQuery = '', initialFeedMode = 'for-you'
   }, [loading, isLoadingMore, error, visibleCount, posts.length]);
 
   return (
-    <section className="space-y-5">
-      <section className="dashboard-card overflow-hidden p-4 sm:p-5">
-        <div className="flex items-center gap-3">
-          <div className="shrink-0">
-            <Avatar src={currentUser?.avatar || FALLBACK_AVATAR} alt={currentUser?.name || t('feedCurrentUser')} size={40} />
-          </div>
-          <input
-            type="text"
-            value={quickPostTitle}
-            onChange={(event) => setQuickPostTitle(event.target.value)}
-            placeholder={t('feedQuickTitlePlaceholder')}
-            aria-label={t('feedQuickTitlePlaceholder')}
-            className="min-w-0 flex-1 rounded-xl border border-forum-border bg-uit-50/50 px-3 py-2 text-sm font-medium text-ink-800 outline-none transition-colors placeholder:text-ink-500 focus:border-uit-500 focus:bg-forum-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-uit-400"
-          />
-        </div>
-        <textarea
-          value={quickPostContent}
-          onChange={(event) => setQuickPostContent(event.target.value)}
-          placeholder={t('feedQuickContentPlaceholder')}
-          aria-label={t('feedQuickContentPlaceholder')}
-          rows={2}
-          className="mt-3 block min-h-[76px] w-full resize-y rounded-2xl border border-uit-100 bg-uit-50/40 px-3 py-2.5 text-sm leading-6 text-ink-700 outline-none transition-colors placeholder:text-ink-400 focus:border-uit-300 focus:bg-forum-surface"
-        />
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-forum-border/40 pt-3">
-          {tags.length > 0 && (
-            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-xs font-medium text-ink-500">{t('feedTags')}</span>
-              {quickSuggestedTags.map((tag) => {
-                const active = quickSelectedTags.includes(tag);
-                return (
-                  <button
-                    key={`quick-tag-${tag}`}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() =>
-                      setQuickSelectedTags((prev) =>
-                        prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
-                      )
-                    }
-                    className={`max-w-full break-words rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
-                      active
-                        ? 'border-uit-400 bg-uit-100 text-uit-800'
-                        : 'border-uit-100 text-ink-500 hover:border-uit-300 hover:bg-uit-50'
-                    }`}
-                  >
-                    #{tag}
-                  </button>
-                );
-              })}
+    <div className="flex items-start gap-5">
+      <section className="min-w-0 flex-1 space-y-5">
+        <section className="dashboard-card overflow-hidden p-4 sm:p-5">
+          <div className="flex items-center gap-3">
+            <div className="shrink-0">
+              <Avatar src={currentUser?.avatar || FALLBACK_AVATAR} alt={currentUser?.name || t('feedCurrentUser')} size={40} />
             </div>
-          )}
-          <div className="ml-auto flex w-full items-center justify-end gap-2 sm:w-auto">
-            <Button className="gap-2" variant="ghost" onClick={() => router.push('/create')}>
-              <FiPlusCircle className="h-4 w-4 shrink-0" />
-              {t('feedOpenFullComposer')}
-            </Button>
-            <Button
-              className="shrink-0 gap-2"
-              onClick={handleQuickCreatePost}
-              disabled={!quickPostContent.trim() || quickPostSubmitting}
-            >
-              <FiSend className="h-4 w-4" />
-              {quickPostSubmitting ? t('feedPublishing') : t('feedPublish')}
-            </Button>
-          </div>
-        </div>
-      </section>
-
-      <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-        <FeedTabs value={feedMode} onChange={handleFeedModeChange} />
-        <FeedSort value={sortBy} onChange={handleSortChange} />
-      </div>
-
-      {tagsLoading && <output>{t('tagsLoading')}</output>}
-      {!tagsLoading && !tagsFailed && !tags.length && <p>{t('tagsEmpty')}</p>}
-      {tagsFailed && (
-        <p role="alert" className="text-rose-600">
-          {t('tagsError')} <button type="button" className="underline" onClick={() => setTagsRetry((n) => n + 1)}>{t('retry')}</button>
-        </p>
-      )}
-      {tags.length || activeTag ? (
-        <FeedFilter tags={tags} activeTag={activeTag} onSelectTag={handleSelectTag} onClear={handleClearTag} />
-      ) : null}
-
-      {loading ? (
-        <div className="grid gap-5 md:grid-cols-2">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="card-surface p-5">
-              <Skeleton className="h-5 w-1/3" />
-              <Skeleton className="mt-4 h-4 w-full" />
-              <Skeleton className="mt-2 h-4 w-5/6" />
-              <Skeleton className="mt-5 h-48 w-full rounded-2xl" />
-            </div>
-          ))}
-        </div>
-      ) : searchQuery ? (
-        <div className="rounded-[24px] border border-forum-border bg-forum-surface/80 px-4 py-3 text-sm text-ink-600">
-          {t('feedSearchResults')} <span className="font-semibold text-ink-900">&quot;{searchQuery}&quot;</span>
-        </div>
-      ) : null}
-
-      {!loading && !error && !posts.length ? (
-        <div className="card-surface p-6 text-center">
-          <h3 className="font-semibold text-ink-900">{t('feedNoPostsTitle')}</h3>
-          <p className="mt-2 text-sm text-ink-600">{t('feedNoPostsDesc')}</p>
-        </div>
-      ) : (
-        <div className="grid gap-5 md:grid-cols-2">
-          {!loading && visiblePosts.map((post) => {
-            const author = usersById[post.authorId];
-            if (!author) {
-              return null;
-            }
-
-            return (
-              <PostCard
-                key={post.id}
-                post={post}
-                author={author}
-                activeTag={activeTag}
-                onSelectTag={handleSelectTag}
-                liked={likedPostIds.includes(post.id)}
-                bookmarked={bookmarkedPostIds.includes(post.id)}
-                onLikeToggle={handleToggleLike}
-                onBookmarkToggle={handleToggleBookmark}
+            {composerOpen ? (
+              <input
+                type="text"
+                value={quickPostTitle}
+                onChange={(event) => setQuickPostTitle(event.target.value)}
+                placeholder={t('feedQuickTitlePlaceholder')}
+                aria-label={t('feedQuickTitlePlaceholder')}
+                className="min-w-0 flex-1 rounded-xl field px-3 py-2 text-sm font-medium text-ink-800"
               />
-            );
-          })}
-        </div>
-      )}
-
-      {isLoadingMore ? (
-        <div className="grid gap-5 md:grid-cols-2">
-          {Array.from({ length: 2 }).map((_, index) => (
-            <div key={index} className="card-surface p-5">
-              <Skeleton className="h-5 w-1/3" />
-              <Skeleton className="mt-4 h-4 w-full" />
-              <Skeleton className="mt-2 h-4 w-5/6" />
-              <Skeleton className="mt-5 h-48 w-full rounded-2xl" />
+            ) : (
+              <button
+                type="button"
+                autoFocus={composerOpen === false}
+                onClick={() => setComposerOpen(true)}
+                className="min-h-11 min-w-0 flex-1 truncate rounded-xl bg-uit-100/70 hover:bg-uit-200 px-3 py-2 text-left text-sm text-ink-500 transition-colors"
+              >
+                {quickPostTitle.trim() || quickPostContent.trim() || t('feedQuickContentPlaceholder')}
+              </button>
+            )}
+            {composerOpen ? (
+              <button
+                type="button"
+                onClick={() => setComposerOpen(false)}
+                aria-label={t('feedCollapseComposer')}
+                title={t('feedCollapseComposer')}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-ink-600 transition-colors hover:bg-uit-50 hover:text-uit-700"
+              >
+                <FiChevronUp aria-hidden className="h-5 w-5" />
+              </button>
+            ) : null}
+          </div>
+          {composerOpen ? (
+            <div className="grid motion-safe:animate-expand">
+              {/* Padding leaves room for the focus ring inside the clipped area. */}
+              <div className="-mx-1 min-h-0 overflow-hidden px-1 pb-1">
+                <textarea
+                  autoFocus
+                  value={quickPostContent}
+                  onChange={(event) => setQuickPostContent(event.target.value)}
+                  placeholder={t('feedQuickContentPlaceholder')}
+                  aria-label={t('feedQuickContentPlaceholder')}
+                  rows={2}
+                  className="mt-3 block min-h-[76px] w-full resize-y rounded-2xl field px-3 py-2.5 text-sm leading-6 text-ink-700"
+                />
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 pt-3">
+                  {tags.length > 0 && (
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <span className="mr-1 text-xs font-medium text-ink-500">{t('feedTags')}</span>
+                      {quickSuggestedTags.map((tag) => {
+                        const active = quickSelectedTags.includes(tag);
+                        return (
+                          <button
+                            key={`quick-tag-${tag}`}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() =>
+                              setQuickSelectedTags((prev) =>
+                                prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
+                              )
+                            }
+                            className={`max-w-full break-words rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
+                              active
+                                ? 'bg-uit-200 text-uit-800'
+                                : 'bg-uit-100/70 hover:bg-uit-200 text-ink-500'
+                            }`}
+                          >
+                            #{tag}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <div className="ml-auto flex w-full items-center justify-end gap-2 sm:w-auto">
+                    <Button className="gap-2" variant="ghost" onClick={() => router.push('/create')}>
+                      <FiPlusCircle className="h-4 w-4 shrink-0" />
+                      {t('feedOpenFullComposer')}
+                    </Button>
+                    <Button
+                      className="shrink-0 gap-2"
+                      onClick={handleQuickCreatePost}
+                      disabled={!quickPostContent.trim() || quickPostSubmitting}
+                    >
+                      <FiSend className="h-4 w-4" />
+                      {quickPostSubmitting ? t('feedPublishing') : t('feedPublish')}
+                    </Button>
+                  </div>
+                </div>
+              </div>
             </div>
-          ))}
-        </div>
-      ) : null}
+          ) : null}
+        </section>
 
-      {error && (
-        <div role="alert" className="card-surface p-6 text-center text-sm text-rose-600">
-          {error === LOAD_FAILED ? t('feedLoadFailed') : error}
-          <button type="button" className="ml-3 font-semibold underline" onClick={() => requestNext.current?.()}>
-            {t('retry')}
-          </button>
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+          <FeedTabs value={feedMode} onChange={handleFeedModeChange} />
+          <FeedSort value={sortBy} onChange={handleSortChange} />
         </div>
-      )}
-      <div ref={sentinelRef} className="h-6" />
-    </section>
+
+        {tagsLoading && <output>{t('tagsLoading')}</output>}
+        {!tagsLoading && !tagsFailed && !tags.length && <p>{t('tagsEmpty')}</p>}
+        {tagsFailed && (
+          <p role="alert" className="text-rose-600">
+            {t('tagsError')} <button type="button" className="underline" onClick={() => setTagsRetry((n) => n + 1)}>{t('retry')}</button>
+          </p>
+        )}
+        {tags.length || activeTag ? (
+          <FeedFilter tags={tagsByInterest} activeTag={activeTag} onSelectTag={handleSelectTag} onClear={handleClearTag} />
+        ) : null}
+
+        {loading ? (
+          <div className="grid gap-5 md:grid-cols-2">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="card-surface p-5">
+                <Skeleton className="h-5 w-1/3" />
+                <Skeleton className="mt-4 h-4 w-full" />
+                <Skeleton className="mt-2 h-4 w-5/6" />
+                <Skeleton className="mt-5 h-48 w-full rounded-2xl" />
+              </div>
+            ))}
+          </div>
+        ) : searchQuery ? (
+          <div className="rounded-[24px] shadow-card bg-forum-surface/80 px-4 py-3 text-sm text-ink-600">
+            {t('feedSearchResults')} <span className="font-semibold text-ink-900">&quot;{searchQuery}&quot;</span>
+          </div>
+        ) : null}
+
+        {!loading && !error && !posts.length ? (
+          <div className="card-surface p-6 text-center">
+            <h3 className="font-semibold text-ink-900">{t('feedNoPostsTitle')}</h3>
+            <p className="mt-2 text-sm text-ink-600">{t('feedNoPostsDesc')}</p>
+          </div>
+        ) : (
+          <div className="grid gap-5 md:grid-cols-2">
+            {!loading && visiblePosts.map((post) => {
+              const author = usersById[post.authorId];
+              if (!author) {
+                return null;
+              }
+
+              return (
+                <PostCard
+                  key={post.id}
+                  post={post}
+                  author={author}
+                  activeTag={activeTag}
+                  onSelectTag={handleSelectTag}
+                  liked={likedPostIds.includes(post.id)}
+                  bookmarked={bookmarkedPostIds.includes(post.id)}
+                  onLikeToggle={handleToggleLike}
+                  onBookmarkToggle={handleToggleBookmark}
+                  onOpen={handleOpenPost}
+                />
+              );
+            })}
+          </div>
+        )}
+
+        {isLoadingMore ? (
+          <div className="grid gap-5 md:grid-cols-2">
+            {Array.from({ length: 2 }).map((_, index) => (
+              <div key={index} className="card-surface p-5">
+                <Skeleton className="h-5 w-1/3" />
+                <Skeleton className="mt-4 h-4 w-full" />
+                <Skeleton className="mt-2 h-4 w-5/6" />
+                <Skeleton className="mt-5 h-48 w-full rounded-2xl" />
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {error && (
+          <div role="alert" className="card-surface p-6 text-center text-sm text-rose-600">
+            {error === LOAD_FAILED ? t('feedLoadFailed') : error}
+            <button type="button" className="ml-3 font-semibold underline" onClick={() => requestNext.current?.()}>
+              {t('retry')}
+            </button>
+          </div>
+        )}
+        <div ref={sentinelRef} className="h-6" />
+      </section>
+      <TrendingTags activeTag={activeTag} onSelectTag={handleSelectTag} />
+      {openPostId ? <PostModal key={openPostId} postId={openPostId} onClose={handleClosePost} onChange={handlePostChange} /> : null}
+    </div>
   );
 }

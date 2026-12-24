@@ -89,7 +89,7 @@ export default function NotificationMenu({ isNotificationOpen, onToggle }: Reado
     <div className="sm:relative">
       <button
         type="button"
-        className="relative flex h-11 w-11 items-center justify-center rounded-2xl border border-forum-border bg-forum-surface text-ink-600 transition-all duration-200 hover:border-uit-300 hover:text-uit-700"
+        className="relative flex h-11 w-11 items-center justify-center rounded-2xl shadow-sm hover:bg-uit-50 bg-forum-surface text-ink-600 transition-all duration-200 hover:text-uit-700"
         aria-label={t('topbarNotifications')}
         onClick={onToggle}
       >
@@ -101,7 +101,7 @@ export default function NotificationMenu({ isNotificationOpen, onToggle }: Reado
         )}
       </button>
       {isNotificationOpen && (
-        <div className="absolute right-4 top-[4.25rem] z-10 max-h-[calc(100dvh-5rem)] w-[22rem] max-w-[calc(100vw-2rem)] overflow-y-auto sm:right-0 sm:top-14 rounded-[24px] border border-forum-border bg-forum-surface p-2">
+        <div className="absolute right-4 top-[4.25rem] z-10 max-h-[calc(100dvh-5rem)] w-[22rem] max-w-[calc(100vw-2rem)] overflow-y-auto sm:right-0 sm:top-14 rounded-[24px] shadow-float bg-forum-surface p-2">
           <div className="flex items-center justify-between px-3 py-2">
             <p className="text-sm font-semibold text-ink-900">{t('topbarNotifications')}</p>
             {unreadCount > 0 && <span className="rounded-full bg-uit-50 px-2 py-0.5 text-xs font-semibold text-uit-700">{unreadCount}</span>}
@@ -138,7 +138,7 @@ export default function NotificationMenu({ isNotificationOpen, onToggle }: Reado
                   {notification.is_read ? (
                     <button
                       type="button"
-                      className="mt-0.5 shrink-0 rounded-xl border border-slate-200 p-2 text-ink-400 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-500"
+                      className="mt-0.5 shrink-0 rounded-xl p-2 text-ink-400 transition hover:bg-rose-50 hover:text-rose-500"
                       aria-label={t('topbarNotificationsDelete')}
                       title={t('topbarNotificationsDelete')}
                       onClick={() => handleDeleteNotification(notification.id)}

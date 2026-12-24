@@ -29,8 +29,8 @@ export default function CommentItem({ comment, depth = 0, postId, currentUser, o
   const [submitting, setSubmitting] = useState(false);
 
   return (
-    <div className={`${depth > 0 ? 'ml-5 border-l border-slate-200 pl-5' : ''}`}>
-      <div className="flex items-start gap-3 rounded-3xl border border-forum-border bg-forum-surface p-4">
+    <div className={`${depth > 0 ? 'ml-5 pl-5' : ''}`}>
+      <div className="flex items-start gap-3 rounded-3xl bg-uit-50 p-4">
         <Avatar src={comment.author.avatar} alt={comment.author.name} size={40} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -44,7 +44,7 @@ export default function CommentItem({ comment, depth = 0, postId, currentUser, o
             <button
               type="button"
               onClick={() => setIsReplying((prev) => !prev)}
-              className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition-all duration-200 hover:border-forum-primary hover:text-forum-primary"
+              className="rounded-xl bg-uit-100/70 hover:bg-uit-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition-all duration-200 hover:text-forum-primary"
             >
               {t('commentReply')}
             </button>
@@ -54,7 +54,7 @@ export default function CommentItem({ comment, depth = 0, postId, currentUser, o
                 setReportError('');
                 setIsReportOpen(true);
               }}
-              className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition-all duration-200 hover:border-rose-300 hover:text-rose-600"
+              className="rounded-xl bg-uit-100/70 hover:bg-uit-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition-all duration-200 hover:text-rose-600"
             >
               {t('postReport')}
             </button>
@@ -65,7 +65,7 @@ export default function CommentItem({ comment, depth = 0, postId, currentUser, o
                 value={replyValue}
                 onChange={(event) => setReplyValue(event.target.value)}
                 placeholder={t('commentReplyPlaceholder')}
-                className="min-h-24 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 outline-none transition-all duration-200 focus:border-forum-primary"
+                className="min-h-24 w-full rounded-2xl field bg-forum-surface px-4 py-3 text-sm text-slate-700"
               />
               <div className="flex gap-2">
                 <button
@@ -94,7 +94,7 @@ export default function CommentItem({ comment, depth = 0, postId, currentUser, o
                     setReplyValue('');
                     setIsReplying(false);
                   }}
-                  className="rounded-2xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 transition-all duration-200 hover:border-slate-300 hover:text-slate-900"
+                  className="rounded-2xl bg-uit-100/70 hover:bg-uit-200 px-4 py-2 text-sm font-semibold text-slate-600 transition-all duration-200 hover:text-slate-900"
                 >
                   {t('cancel')}
                 </button>

@@ -54,7 +54,7 @@ function AuthCallbackContent() {
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-100">
-      <div className="rounded-2xl border border-forum-border bg-forum-surface px-6 py-4 text-sm text-slate-700">
+      <div className="rounded-2xl shadow-card bg-forum-surface px-6 py-4 text-sm text-slate-700">
         Completing sign-in...
       </div>
     </main>
@@ -67,7 +67,7 @@ export default function AuthCallbackPage() {
     <Suspense
       fallback={
         <main className="flex min-h-screen items-center justify-center bg-slate-100">
-          <div className="rounded-2xl border border-forum-border bg-forum-surface px-6 py-4 text-sm text-slate-700">{t('loading')}</div>
+          <div className="rounded-2xl shadow-card bg-forum-surface px-6 py-4 text-sm text-slate-700">{t('loading')}</div>
         </main>
       }
     >

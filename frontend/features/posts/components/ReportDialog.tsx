@@ -42,10 +42,10 @@ export default function ReportDialog({ targetLabel, open, loading = false, error
       }}
     >
       <section
-        className="my-auto flex max-h-[calc(100dvh-2.5rem)] w-full max-w-2xl flex-col overflow-hidden rounded-[24px] border border-forum-border bg-forum-surface sm:rounded-[28px]"
+        className="my-auto flex max-h-[calc(100dvh-2.5rem)] w-full max-w-2xl flex-col overflow-hidden rounded-[24px] shadow-float bg-forum-surface sm:rounded-[28px]"
         onClick={(event) => event.stopPropagation()}
       >
-        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 bg-gradient-to-r from-rose-500/10 to-forum-surface px-4 py-4 sm:px-6 sm:py-5">
+        <header className="flex shrink-0 items-start justify-between gap-3 bg-gradient-to-r from-rose-500/10 to-forum-surface px-4 py-4 sm:px-6 sm:py-5">
           <div className="flex min-w-0 gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-600 sm:h-11 sm:w-11">
               <FiAlertTriangle className="h-5 w-5" />
@@ -61,7 +61,7 @@ export default function ReportDialog({ targetLabel, open, loading = false, error
             type="button"
             onClick={onClose}
             disabled={loading}
-            className="shrink-0 rounded-full border border-slate-200 p-2 text-ink-500 transition hover:border-rose-200 hover:text-rose-600 disabled:opacity-50"
+            className="shrink-0 rounded-full bg-uit-100/70 hover:bg-uit-200 p-2 text-ink-500 transition hover:text-rose-600 disabled:opacity-50"
             aria-label={t('reportClose')}
           >
             <FiX className="h-4 w-4" />
@@ -81,8 +81,8 @@ export default function ReportDialog({ targetLabel, open, loading = false, error
             {reportReasons.map((item) => (
               <label
                 key={item.value}
-                className={`rounded-2xl border p-3 transition sm:p-4 ${
-                  reason === item.value ? 'border-rose-300 bg-rose-50 text-rose-700' : 'border-slate-200 bg-forum-surface text-ink-600 hover:border-rose-200'
+                className={`rounded-2xl p-3 transition sm:p-4 ${
+                  reason === item.value ? 'bg-rose-500/20 font-medium text-rose-700 dark:text-rose-300' : 'bg-uit-50 text-ink-600 hover:bg-rose-500/10'
                 }`}
               >
                 <input
@@ -106,19 +106,19 @@ export default function ReportDialog({ targetLabel, open, loading = false, error
               onChange={(event) => setDetails(event.target.value)}
               maxLength={2000}
               placeholder={t('reportDetailsPlaceholder')}
-              className="min-h-24 w-full resize-y rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-ink-700 outline-none transition focus:border-rose-300 focus:bg-forum-surface sm:min-h-28"
+              className="min-h-24 w-full resize-y rounded-2xl field px-4 py-3 text-sm text-ink-700 sm:min-h-28"
             />
             <span className="block text-right text-xs text-ink-400">{details.length}/2000</span>
           </label>
 
           {error ? <p className="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-600">{error}</p> : null}
 
-          <div className="sticky bottom-0 -mx-4 mt-5 flex flex-col-reverse gap-3 border-t border-slate-100 bg-forum-surface/95 px-4 py-4 backdrop-blur sm:-mx-6 sm:flex-row sm:justify-end sm:px-6">
+          <div className="sticky bottom-0 -mx-4 mt-5 flex flex-col-reverse gap-3 bg-forum-surface/95 px-4 py-4 backdrop-blur sm:-mx-6 sm:flex-row sm:justify-end sm:px-6">
             <button
               type="button"
               onClick={onClose}
               disabled={loading}
-              className="rounded-2xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-ink-600 transition hover:border-slate-300 hover:text-ink-900 disabled:opacity-50"
+              className="rounded-2xl bg-uit-100/70 hover:bg-uit-200 px-5 py-2.5 text-sm font-semibold text-ink-600 transition hover:text-ink-900 disabled:opacity-50"
             >
               {t('cancel')}
             </button>

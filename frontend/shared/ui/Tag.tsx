@@ -8,16 +8,16 @@ type TagProps = {
   onClick?: () => void;
 };
 
-function Tag({ label, active = false, onClick }: TagProps) {
+function Tag({ label, active, onClick }: TagProps) {
   const className = `rounded-full px-3 py-1 text-xs font-medium transition-all duration-200 ${
     active
       ? 'bg-gradient-to-r from-uit-600 to-uit-500 text-white'
-      : 'border border-uit-100 bg-uit-50/80 text-ink-600 hover:border-uit-300 hover:bg-uit-100 hover:text-uit-700'
+      : 'bg-uit-100/70 hover:bg-uit-200 text-ink-600 hover:text-uit-700'
   }`;
 
   if (onClick) {
     return (
-      <button type="button" onClick={onClick} className={className}>
+      <button type="button" aria-pressed={active} onClick={onClick} className={className}>
         #{label}
       </button>
     );

@@ -2,6 +2,7 @@
 
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { FiMenu, FiMoon, FiSearch, FiSun } from 'react-icons/fi';
 import Avatar from '@/shared/ui/Avatar';
@@ -49,19 +50,19 @@ function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChan
   };
 
   return (
-    <header className="sticky top-0 z-50 border-b md:flex md:h-[5.25rem] md:items-center border-forum-border bg-forum-navigation px-4 py-3">
+    <header className="sticky top-0 z-50 shadow-card md:flex md:h-[5.25rem] md:items-center bg-forum-navigation px-4 py-3">
       <div className="flex w-full flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="hidden items-center gap-3 md:inline-flex">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-forum-border bg-forum-surface">
+          <Link href="/feed" className="hidden cursor-default select-none items-center gap-3 rounded-2xl md:inline-flex">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl shadow-sm bg-forum-surface">
               <Image src="/images/uit.png" alt="UIT logo" width={28} height={28} className="h-7 w-7 object-contain" priority />
             </div>
             <p className="text-lg font-semibold tracking-tight text-ink-900">UITConnect</p>
-          </div>
+          </Link>
           <button
             type="button"
             onClick={onOpenMobileSidebar}
-            className="flex h-10 w-10 items-center justify-center rounded-2xl border border-forum-border bg-forum-surface text-ink-600 transition-all duration-200 hover:border-uit-300 hover:text-uit-700 md:hidden"
+            className="flex h-10 w-10 items-center justify-center rounded-2xl shadow-sm hover:bg-uit-50 bg-forum-surface text-ink-600 transition-all duration-200 hover:text-uit-700 md:hidden"
             aria-label={t('topbarOpenSidebarMenu')}
           >
             <FiMenu className="h-5 w-5" />
@@ -83,7 +84,7 @@ function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChan
                 onChange={(event) => onSearchChange?.(event.target.value)}
                 placeholder={t('topbarSearchPlaceholder')}
                 autoComplete="off"
-                className="h-14 w-full rounded-[22px] border border-forum-border bg-forum-surface pl-11 pr-20 text-sm text-ink-700 outline-none transition-all duration-200 placeholder:text-ink-400 focus:border-uit-300"
+                className="h-14 w-full rounded-[22px] field bg-forum-surface pl-11 pr-20 text-sm text-ink-700"
               />
             </label>
           </div>
@@ -93,7 +94,7 @@ function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChan
           <button
             type="button"
             onClick={toggleTheme}
-            className="flex h-11 w-11 items-center justify-center rounded-2xl border border-forum-border bg-forum-surface text-ink-600 transition-colors hover:border-uit-400 hover:text-uit-700"
+            className="flex h-11 w-11 items-center justify-center rounded-2xl shadow-sm hover:bg-uit-50 bg-forum-surface text-ink-600 transition-colors hover:text-uit-700"
             aria-label={t(isDark ? 'topbarLightMode' : 'topbarDarkMode')}
             title={t(isDark ? 'topbarLightMode' : 'topbarDarkMode')}
           >
@@ -102,7 +103,7 @@ function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChan
           <button
             type="button"
             onClick={toggleLocale}
-            className="flex h-11 min-w-14 items-center justify-center rounded-2xl border border-forum-border bg-forum-surface px-3 text-xs font-semibold uppercase tracking-wide text-ink-600 transition-all duration-200 hover:border-uit-300 hover:text-uit-700"
+            className="flex h-11 min-w-14 items-center justify-center rounded-2xl shadow-sm hover:bg-uit-50 bg-forum-surface px-3 text-xs font-semibold uppercase tracking-wide text-ink-600 transition-all duration-200 hover:text-uit-700"
             aria-label={t('topbarToggleLang')}
             title={t('topbarToggleLang')}
           >
@@ -118,7 +119,7 @@ function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChan
           <div className="relative">
             <button
               type="button"
-              className="flex items-center gap-3 rounded-[22px] border border-forum-border bg-forum-surface px-2 py-1.5 transition-all duration-200 hover:border-uit-300 hover:bg-forum-surface"
+              className="flex items-center gap-3 rounded-[22px] shadow-sm hover:bg-uit-50 bg-forum-surface px-2 py-1.5 transition-all duration-200"
               onClick={() => {
                 setIsProfileOpen((prev) => !prev);
                 setIsNotificationOpen(false);
@@ -130,7 +131,7 @@ function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChan
               </div>
             </button>
             {isProfileOpen ? (
-              <div className="absolute right-0 top-14 w-52 rounded-[24px] border border-forum-border bg-forum-surface p-2">
+              <div className="absolute right-0 top-14 w-52 rounded-[24px] shadow-float bg-forum-surface p-2">
                 <button
                   type="button"
                   className="block w-full rounded-2xl px-3 py-2.5 text-left text-sm text-ink-700 transition-all duration-200 hover:bg-uit-50"

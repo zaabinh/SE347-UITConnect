@@ -18,7 +18,7 @@ export default function AuthPanel() {
   const { t } = useI18n();
 
   return (
-    <div className="w-full rounded-[32px] border border-forum-border bg-forum-surface/95 p-5 sm:p-6">
+    <div className="w-full rounded-[32px] shadow-card bg-forum-surface/95 p-5 sm:p-6">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-semibold uppercase tracking-[0.24em] text-uit-700">{t('landingAuthWelcome')}</p>
@@ -26,12 +26,12 @@ export default function AuthPanel() {
             {mode === 'login' ? t('landingAuthSignInTitle') : t('landingAuthCreateTitle')}
           </h2>
         </div>
-        <div className="flex h-14 w-14 items-center justify-center rounded-[22px] border border-uit-100 bg-uit-50">
+        <div className="flex h-14 w-14 items-center justify-center rounded-[22px] bg-uit-100/70">
           <Image src="/images/uit.png" alt="UIT logo" width={36} height={36} className="h-9 w-9 object-contain" />
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-2 rounded-[20px] border border-uit-100 bg-uit-50/70 p-1">
+      <div className="mt-4 grid grid-cols-2 rounded-[20px] bg-uit-100/70 p-1">
         <button
           type="button"
           onClick={() => setMode('login')}

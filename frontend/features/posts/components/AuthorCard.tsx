@@ -28,7 +28,7 @@ export default function AuthorCard({ author, currentUserId }: AuthorCardProps) {
   }, [author.followers, author.isFollowing]);
 
   return (
-    <section className="rounded-3xl border border-forum-border bg-forum-surface p-5">
+    <section className="rounded-3xl shadow-card bg-forum-surface p-5">
       <div className="flex items-start gap-4">
         <Avatar src={author.avatar} alt={author.name} size={56} />
         <div className="min-w-0">
@@ -40,7 +40,7 @@ export default function AuthorCard({ author, currentUserId }: AuthorCardProps) {
         </div>
       </div>
       <p className="mt-4 text-sm leading-6 text-slate-600">{author.bio}</p>
-      <div className="mt-4 flex items-center justify-between rounded-2xl border border-forum-primary/10 bg-forum-primary/[0.06] px-4 py-3">
+      <div className="mt-4 flex items-center justify-between rounded-2xl bg-forum-primary/[0.06] px-4 py-3">
         <div>
           <p className="text-xs uppercase tracking-[0.2em] text-slate-500">{t('authorFollowers')}</p>
           <p className="text-lg font-semibold text-slate-900">{followersCount.toLocaleString()}</p>

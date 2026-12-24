@@ -47,7 +47,7 @@ function ResetPasswordContent() {
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-100 px-4">
-      <section className="w-full max-w-md rounded-2xl border border-forum-border bg-forum-surface p-6">
+      <section className="w-full max-w-md rounded-2xl shadow-card bg-forum-surface p-6">
         <h1 className="mb-2 text-2xl font-bold">{t('resetTitle')}</h1>
         <p className="mb-6 text-sm text-slate-600">{t('resetSubtitle')}</p>
         <div className="space-y-4">
@@ -70,7 +70,7 @@ export default function ResetPasswordPage() {
     <Suspense
       fallback={
         <main className="flex min-h-screen items-center justify-center bg-slate-100">
-          <div className="rounded-2xl border border-forum-border bg-forum-surface px-6 py-4 text-sm text-slate-700">{t('loading')}</div>
+          <div className="rounded-2xl shadow-card bg-forum-surface px-6 py-4 text-sm text-slate-700">{t('loading')}</div>
         </main>
       }
     >
