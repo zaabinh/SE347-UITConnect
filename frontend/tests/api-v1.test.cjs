@@ -519,6 +519,7 @@ function componentHarness(file, initialState, additionalMocks = {}) {
   let index = 0;
   let effects = [];
   const hooks = {
+    Suspense: require('react').Suspense,
     useState(value) {
       const slot = index++;
       if (!(slot in states)) states[slot] = typeof value === 'function' ? value() : value;
@@ -595,15 +596,15 @@ function paginatedFeed(t, getFeed, actions = {}) {
   t.after(() => { global.IntersectionObserver = original; });
   return {
     start(searchQuery = '', initialFeedMode = 'for-you') {
-      const tree = harness.render({ searchQuery, initialFeedMode });
+      const tree = harness.render({ searchQuery, feedMode: initialFeedMode });
       findProps(tree, (props) => props.ref && props.className === 'h-6').ref.current = {};
-      return harness.effects[2]();
+      return harness.effects[0]();
     },
     render: harness.render,
     async scroll() {
       harness.render();
       intersect = null;
-      harness.effects[3]();
+      harness.effects[1]();
       intersect?.();
       intersect?.();
       await new Promise(setImmediate);
@@ -771,10 +772,138 @@ test('quick publish distinguishes pending moderation from active posts', async (
   }
 });
 
+const { feedUrl, parseFeedSearch, resolveFeedSearch } = load('features/feed/filters.ts');
+const catalog = [
+  { id: 1, name: 'Python', slug: 'python' },
+  { id: 2, name: 'Học máy', slug: 'machine-learning' },
+  { id: 3, name: 'C++', slug: 'cpp' },
+];
+
+test('hashtag search uses a catalog slug and keeps plain terms, C# and URL fragments', () => {
+  for (const [raw, expected] of [
+    ['#PYTHON', { tag: catalog[0], search: '' }],
+    ['#python redis', { tag: catalog[0], search: 'redis' }],
+    ['redis  #machine-learning cache', { tag: catalog[1], search: 'redis cache' }],
+    ['#C++', { tag: catalog[2], search: '' }],
+    ['C# guide doc#intro', { search: 'C# guide doc#intro' }],
+  ]) assert.deepEqual(resolveFeedSearch(raw, null, catalog), expected);
+  assert.deepEqual(resolveFeedSearch('redis', 'python', catalog), { tag: catalog[0], search: 'redis' });
+  assert.equal(parseFeedSearch('#python #redis').error, 'feedMultipleTags');
+  assert.equal(parseFeedSearch('#').error, 'feedInvalidTag');
+  assert.equal(resolveFeedSearch('#unknown', null, catalog).error, 'feedUnknownTag');
+  assert.equal(resolveFeedSearch('', 'unknown', catalog).error, 'feedUnknownTag');
+  assert.equal(resolveFeedSearch('#python', 'cpp', catalog).error, 'feedMultipleTags');
+});
+
+test('an explicit tag and a hashtag conflict only after resolving their catalog identities', () => {
+  const vietnamese = { id: 4, name: 'DữLiệu', slug: 'data' };
+  const tags = [...catalog, vietnamese];
+  for (const [text, slug, tag] of [
+    ['#C++ guide', ' CPP ', catalog[2]],
+    ['#cpp guide', 'cpp', catalog[2]],
+    ['#DỮLIỆU guide'.normalize('NFD'), 'data', vietnamese],
+    ['#Machine-Learning guide', 'machine-learning', catalog[1]],
+  ]) assert.deepEqual(resolveFeedSearch(text, slug, tags), { tag, search: 'guide' });
+  assert.equal(resolveFeedSearch('#C++', 'Python', tags).error, 'feedMultipleTags');
+  assert.equal(resolveFeedSearch('#C++', 'deleted', tags).error, 'feedUnknownTag');
+  assert.equal(resolveFeedSearch('#deleted', 'cpp', tags).error, 'feedUnknownTag');
+  assert.equal(resolveFeedSearch('', 'C++', tags).error, 'feedUnknownTag');
+});
+
+test('feed debounce waits for composition, keeps newer edits and cancels work on history navigation', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const previous = global.window;
+  const location = new URL('https://example.test/feed?keep=1#section');
+  const updates = [];
+  global.window = {
+    location, setTimeout, clearTimeout,
+    history: { replaceState(_state, _title, url) { updates.push(url); location.href = new URL(url, location).href; } },
+  };
+  t.after(() => { global.window = previous; });
+  const feed = componentHarness('features/feed/screens/FeedPage.tsx', [], {
+    'next/navigation': {
+      useParams: () => ({}), useRouter: () => ({}), useSearchParams: () => location.searchParams,
+    },
+    '@/features/tags/useTagCatalog': { useTagCatalog: () => ({ tags: catalog }) },
+  });
+  const input = () => {
+    const content = feed.render().props.children;
+    return findProps(content.type(content.props), (p) => p.onSearchChange);
+  };
+  const type = (value, composing = false) => {
+    input().onSearchChange(value, composing);
+    input();
+    return feed.effects[1]();
+  };
+  const cancel = type('old');
+  t.mock.timers.tick(349);
+  cancel();
+  type('tìm', true);
+  t.mock.timers.tick(700);
+  assert.deepEqual(updates, []);
+  type('#C++ tìm');
+  t.mock.timers.tick(350);
+  assert.deepEqual(updates, ['/feed?keep=1&tag=cpp&q=t%C3%ACm#section']);
+  // The previous URL effect runs after the user has continued typing.
+  type('tìm kiếm');
+  feed.effects[0]();
+  assert.equal(input().searchQuery, 'tìm kiếm');
+  t.mock.timers.tick(350);
+  assert.equal(location.searchParams.get('q'), 'tìm kiếm');
+  type('obsolete');
+  location.href = 'https://example.test/feed?q=restored';
+  t.mock.timers.tick(350);
+  assert.equal(updates.length, 2);
+  input();
+  feed.effects[0]();
+  assert.equal(input().searchQuery, 'restored');
+});
+
+test('changing tab, selecting and clearing a tag preserves other parameters and encodes input', () => {
+  const params = 'tab=following&q=redis&sort=latest&extra=1&extra=2';
+  const selected = feedUrl(params, { tag: 'machine-learning' });
+  assert.equal(selected, '/feed?' + params + '&tag=machine-learning');
+  assert.equal(feedUrl(selected.split('?')[1], { tag: null }), '/feed?' + params);
+  assert.equal(feedUrl('tag=python&q=cache', { tab: 'trending' }), '/feed?tag=python&q=cache&tab=trending');
+  assert.equal(feedUrl('tag=python&tab=trending', { tab: 'for-you' }), '/feed?tag=python');
+  assert.equal(feedUrl('tag=python', { tag: null }), '/feed');
+  assert.equal(feedUrl('', { q: 'C# & C++' }), '/feed?q=C%23+%26+C%2B%2B');
+});
+
+test('post detail resolves display names from the catalog and does not guess missing slugs', () => {
+  const { tagHref } = load('features/tags/useTagCatalog.ts');
+  assert.equal(tagHref('a/b #?'), '/tags/a%2Fb%20%23%3F');
+  const detail = componentHarness('features/posts/components/PostDetail.tsx', [catalog, false, false], {
+    'next/image': { __esModule: true, default: () => null },
+    '@/features/posts/components/PostActions': { PurePostActions: () => null },
+  });
+  const tree = detail.render({ author: authorFixture, post: { ...postFixture, tags: ['Học máy', 'deleted'] } });
+  assert.equal(findProps(tree, (p) => p.label === 'Học máy').href, '/tags/machine-learning');
+  assert.equal(findProps(tree, (p) => p.label === 'deleted').href, undefined);
+});
+
+test('tag page uses the existing feed client, ignores blocked slugs and resets the first page', async () => {
+  reset();
+  const list = componentHarness('features/feed/components/PostList.tsx', []);
+  list.render({ tagPage: true, blocked: true });
+  list.effects[0]();
+  assert.equal(requests.length, 0);
+  const result = list.render({ tagPage: true, activeTag: catalog[1], catalog });
+  assert.equal(findProps(result, (p) => p.placeholder === 'feedQuickContentPlaceholder'), undefined);
+  reply = () => ({ data: { items: [] } });
+  const cleanup = list.effects[0]();
+  await new Promise(setImmediate);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, '/feed');
+  assert.equal(requests[0].params.tag, 'machine-learning');
+  assert.equal(requests[0].params.page, 1);
+  cleanup();
+});
+
 test('feed callbacks send the new liked and bookmarked states', async () => {
   reset();
   for (const initiallySelected of [false, true]) {
-    const state = [ [postFixture], { author: authorFixture }, [], false, '', 'for-you', null, 'latest', 4, false,
+    const state = [ [postFixture], { author: authorFixture }, false, '', 'latest', 4, false,
       initiallySelected ? [42] : [], initiallySelected ? [42] : [] ];
     const harness = componentHarness('features/feed/components/PostList.tsx', state);
     let actions = findProps(harness.render(), (props) => props.post?.id === 42 && props.onLikeToggle);
@@ -855,7 +984,7 @@ test('failed post writes keep the original state and never announce success', as
   const toasts = { '@/shared/ui/Toast': { useToast: () => ({ pushToast: (text) => messages.push(text) }) } };
   const actions = componentHarness('features/posts/components/PostActions.tsx', [], toasts);
   for (const page of [
-    componentHarness('features/feed/components/PostList.tsx', [[postFixture], { author: authorFixture }, [], false]),
+    componentHarness('features/feed/components/PostList.tsx', [[postFixture], { author: authorFixture }, false]),
     componentHarness('features/posts/screens/PostDetailPage.tsx', ['', false, '', postFixture, authorFixture]),
   ]) {
     const current = () => findProps(page.render(), (props) => props.post?.id === 42 && props.onLikeToggle);

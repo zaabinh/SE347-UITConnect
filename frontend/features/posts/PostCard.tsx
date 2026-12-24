@@ -14,6 +14,7 @@ type PostCardProps = {
   post: Post;
   author: UserProfile;
   activeTag?: string | null;
+  availableTags: readonly string[];
   onSelectTag?: (tag: string) => void;
   liked: boolean;
   bookmarked: boolean;
@@ -21,7 +22,7 @@ type PostCardProps = {
   onBookmarkToggle: (postId: number) => Promise<boolean>;
 };
 
-function PostCard({ post, author, activeTag, onSelectTag, liked, bookmarked, onLikeToggle, onBookmarkToggle }: PostCardProps) {
+function PostCard({ post, author, activeTag, availableTags, onSelectTag, liked, bookmarked, onLikeToggle, onBookmarkToggle }: Readonly<PostCardProps>) {
   const router = useRouter();
   const handleOpenPost = useCallback(() => router.push(`/post/${post.id}`), [post.id, router]);
   const handleCommentClick = useCallback(() => router.push(`/post/${post.id}`), [post.id, router]);
@@ -47,7 +48,7 @@ function PostCard({ post, author, activeTag, onSelectTag, liked, bookmarked, onL
 
       <div className="mt-3 flex flex-wrap gap-2">
         {post.tags.map((tag) => (
-          <Tag key={`${post.id}-${tag}`} label={tag} active={activeTag === tag} onClick={onSelectTag ? () => onSelectTag(tag) : undefined} />
+          <Tag key={`${post.id}-${tag}`} label={tag} active={activeTag === tag} onClick={onSelectTag && availableTags.includes(tag) ? () => onSelectTag(tag) : undefined} />
         ))}
       </div>
 

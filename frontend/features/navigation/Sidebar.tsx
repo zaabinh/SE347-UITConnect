@@ -13,6 +13,7 @@ import {
   FiTrendingUp,
   FiUsers
 } from 'react-icons/fi';
+import { feedUrl } from '@/features/feed/filters';
 import { getStoredUser } from '@/shared/api/axios';
 import { logout } from '@/features/auth/api';
 import { useI18n } from '@/shared/i18n';
@@ -39,16 +40,17 @@ function Sidebar({ isCollapsed, isMobileOpen, onToggleCollapse, onCloseMobile }:
   const currentProfileHref = storedUser?.username ? `/profile/${storedUser.username}` : '/profile/current-user';
   const desktopWidthClass = isCollapsed ? 'md:w-16' : 'md:w-60';
   const sectionVisibilityClass = isCollapsed ? 'md:hidden' : 'md:block';
-    const isAdmin = storedUser?.role?.toLowerCase() === 'admin';
+  const isAdmin = storedUser?.role?.toLowerCase() === 'admin';
+  const query = pathname === '/feed' ? searchParams.toString() : '';
   const menuItems = useMemo<SidebarItem[]>(
     () => [
-      { label: t('sidebarForYou'), href: '/feed', icon: FiHome, match: 'exact' },
-      { label: t('sidebarFollowing'), href: '/feed?tab=following', icon: FiUsers, match: 'exact' },
-      { label: t('sidebarTrending'), href: '/feed?tab=trending', icon: FiTrendingUp, match: 'exact' },
+      { label: t('sidebarForYou'), href: feedUrl(query, { tab: 'for-you' }), icon: FiHome, match: 'exact' },
+      { label: t('sidebarFollowing'), href: feedUrl(query, { tab: 'following' }), icon: FiUsers, match: 'exact' },
+      { label: t('sidebarTrending'), href: feedUrl(query, { tab: 'trending' }), icon: FiTrendingUp, match: 'exact' },
       { label: t('sidebarBookmarks'), href: `${currentProfileHref}?tab=bookmarks`, icon: FiBookmark },
       ...(isAdmin ? [{ label: t('sidebarAdmin'), href: '/dashboard', icon: FiShield, match: 'startsWith' as const }] : []),
     ],
-    [currentProfileHref, isAdmin, t]
+    [currentProfileHref, isAdmin, query, t]
   );
 
   const isItemActive = ({ href, label, match = 'exact' }: SidebarItem) => {
