@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     semantic_recent_limit: int = Field(default=200, ge=1, le=400)
     semantic_lexical_limit: int = Field(default=200, ge=1, le=400)
     semantic_result_limit: int = Field(default=200, ge=1, le=400)
+    realtime_enabled: bool = False
+    redis_url: SecretStr = SecretStr("")
     database_url: str = Field(min_length=1, repr=False)
     frontend_url: HttpUrl = "http://localhost:3000"
     cors_allowed_origins: Annotated[list[str], NoDecode] = Field(min_length=1)
@@ -100,6 +102,19 @@ class Settings(BaseSettings):
     @classmethod
     def empty_public_api_url(cls, value: str | None) -> str | None:
         return None if value == "" else value
+
+    @field_validator("redis_url")
+    @classmethod
+    def validate_redis_url(cls, value: SecretStr) -> SecretStr:
+        if value.get_secret_value() and not value.get_secret_value().startswith(("redis://", "rediss://")):
+            raise ValueError("REDIS_URL must use redis:// or rediss://.")
+        return value
+
+    @model_validator(mode="after")
+    def require_redis_tls(self) -> Self:
+        if self.app_env in {"staging", "production"} and self.redis_url.get_secret_value().startswith("redis://"):
+            raise ValueError("REDIS_URL must use rediss:// outside development and test.")
+        return self
 
     @field_validator("jwt_secret_key")
     @classmethod

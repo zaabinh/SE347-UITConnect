@@ -1,3 +1,4 @@
+from app.core.realtime import signal
 from app.db.uow import UnitOfWork
 from app.modules.notifications.domain import require_notification, require_read
 from app.modules.notifications.repository import NotificationRepository
@@ -15,6 +16,8 @@ def get_unread_count(current_user, db):
 def mark_all_read(current_user, db):
     with UnitOfWork(db):
         updated = NotificationRepository(db).mark_all_read(current_user.id)
+        if updated:
+            signal(db, 'notification.changed', {'change': 'read_all'}, user_id=current_user.id)
     return MarkAllReadResponse(updated_count=updated)
 
 
@@ -22,6 +25,8 @@ def mark_notification_read(notification_id, current_user, db):
     repo = NotificationRepository(db)
     with UnitOfWork(db):
         notification = require_notification(repo.owned(current_user.id, notification_id))
+        if not notification.is_read:
+            signal(db, 'notification.changed', {'change': 'read'}, user_id=current_user.id)
         notification.is_read = True
         repo.flush()
         repo.refresh(notification)
@@ -35,3 +40,4 @@ def delete_read_notification(notification_id, current_user, db):
         notification = require_notification(repo.owned(current_user.id, notification_id))
         require_read(notification)
         repo.delete(notification)
+        signal(db, 'notification.changed', {'change': 'deleted'}, user_id=current_user.id)

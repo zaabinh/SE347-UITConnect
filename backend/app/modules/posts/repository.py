@@ -169,6 +169,16 @@ class PostRepository(Repository):
     def stats(self, post_id: int, current_user_id: str):
         return build_stats_for_post(self, post_id, current_user_id)
 
+    def engagement(self, post_id: int):
+        def total(column, *conditions):
+            return select(func.count(column)).where(*conditions).scalar_subquery()
+
+        return self.execute(select(
+            total(PostLike.user_id, PostLike.post_id == post_id).label("likes_count"),
+            total(Comment.id, Comment.post_id == post_id, Comment.status == "active").label("comments_count"),
+            total(PostShare.id, PostShare.post_id == post_id).label("shares_count"),
+        )).one()
+
     def active_row(self, post_id: int, current_user_id: str):
         query = build_post_query(current_user_id, None, None, "for-you", "latest").where(Post.id == post_id)
         return self.execute(query).first()

@@ -1,4 +1,6 @@
+from sqlalchemy import inspect
 from sqlalchemy.orm import Session
+from app.core.realtime import signal
 from app.modules.notifications.repository import NotificationRepository
 from app.modules.notifications.models import Notification
 
@@ -26,6 +28,10 @@ def create_notification(
         report_id=report_id,
     )
     NotificationRepository(db).add(notification)
+    # The identity stays readable after commit without reloading the expired row.
+    signal(db, 'notification.created',
+           lambda: {'notification_id': inspect(notification).identity[0], 'notification_type': notification_type},
+           user_id=user_id)
     return notification
 
 
