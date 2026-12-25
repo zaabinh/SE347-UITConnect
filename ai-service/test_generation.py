@@ -5,17 +5,130 @@ import secrets
 import unittest
 from unittest.mock import patch
 
+import httpx
 from fastapi import HTTPException, Request, Response
 
 import generation
 import main
-from providers import ContentBlocked, FakeProvider, ProviderBusy, ProviderError, create_provider
+import providers
+from providers import (
+    ContentBlocked, FakeProvider, GeminiProvider, InvalidOutput, ModelRequest, ProviderBusy, ProviderError,
+    create_provider,
+)
 
 TOPIC = "Kinh nghiệm học môn Công nghệ Web"
 
 
 def output(**changes):
     return json.dumps({"title": "Tiêu đề hợp lệ", "content": "Nội dung", "tags": []} | changes)
+
+
+def reply(text="{}", finish="STOP", **changes):
+    return {
+        "candidates": [{"content": {"role": "model", "parts": [{"text": text}]}, "finishReason": finish}],
+        "usageMetadata": {"promptTokenCount": 120, "candidatesTokenCount": 80, "thoughtsTokenCount": 10},
+    } | changes
+
+
+def gemini(handler):
+    return GeminiProvider("test-key", "gemini-test", transport=httpx.MockTransport(handler))
+
+
+class GeminiProviderTests(unittest.IsolatedAsyncioTestCase):
+    request = ModelRequest(
+        system="Quy tắc", data='{"topic":"Chủ đề"}', schema={"type": "object"}, max_output_tokens=2048)
+
+    async def fails(self, error, handler, log=""):
+        provider = gemini(handler)
+        with self.assertRaises(error) as raised, self.assertLogs(providers.log, level="WARNING") as logs:
+            providers.log.warning("start")
+            await provider.generate(self.request)
+        self.assertIs(type(raised.exception), error)
+        self.assertIn(log, str(logs.output))
+        self.assertNotIn("test-key", str(logs.output))
+        self.assertNotIn("private", str(logs.output))
+        await provider.close()
+
+    async def test_request_format(self):
+        sent = []
+
+        def handler(request):
+            sent.append(request)
+            return httpx.Response(200, json=reply())
+
+        provider = gemini(handler)
+        await provider.generate(self.request)
+        await provider.close()
+        self.assertTrue(provider.client.is_closed)
+        self.assertEqual(str(sent[0].url),
+                         "https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent")
+        self.assertEqual(sent[0].headers["x-goog-api-key"], "test-key")
+        self.assertEqual(json.loads(sent[0].content), {
+            "systemInstruction": {"parts": [{"text": "Quy tắc"}]},
+            "contents": [{"role": "user", "parts": [{"text": '{"topic":"Chủ đề"}'}]}],
+            "generationConfig": {
+                "responseMimeType": "application/json",
+                "responseJsonSchema": {"type": "object"},
+                "maxOutputTokens": 2048,
+            },
+            "store": False,
+        })
+
+    async def test_joins_text_and_skips_thoughts(self):
+        body = reply()
+        body["candidates"][0]["content"]["parts"] = [
+            {"text": "private", "thought": True}, {"text": '{"a":'}, {"text": "1}"}]
+        del body["usageMetadata"]
+        result = await gemini(lambda _: httpx.Response(200, json=body)).generate(self.request)
+        self.assertEqual((result.text, result.input_tokens, result.output_tokens), ('{"a":1}', 0, 0))
+
+    async def test_blocked_content(self):
+        for body in (
+            {"promptFeedback": {"blockReason": "SAFETY"}},
+            *(reply(finish=reason) for reason in sorted(providers.BLOCKED_REASONS)),
+            {"candidates": [{"finishReason": "SAFETY"}]},
+        ):
+            with self.subTest(body=str(body)[-60:]):
+                await self.fails(ContentBlocked, lambda _, body=body: httpx.Response(200, json=body))
+
+    async def test_incomplete_output(self):
+        await self.fails(InvalidOutput, lambda _: httpx.Response(200, json=reply(finish="MAX_TOKENS")), "MAX_TOKENS")
+        await self.fails(InvalidOutput, lambda _: httpx.Response(200, json=reply(finish="private text")), "UNKNOWN")
+        await self.fails(InvalidOutput, lambda _: httpx.Response(200, json=reply(finish=None)), "UNKNOWN")
+
+    async def test_http_errors(self):
+        key_error = {"error": {"status": "INVALID_ARGUMENT", "message": "private",
+                               "details": [{"reason": "API_KEY_INVALID"}]}}
+        for status, body, error, log in (
+            (400, key_error, ProviderError, "status=400 reason=API_KEY_INVALID"),
+            (403, {"error": {"status": "PERMISSION_DENIED", "message": "private"}}, ProviderError, "PERMISSION_DENIED"),
+            (404, {"error": {"status": "NOT_FOUND"}}, ProviderError, "status=404 reason=NOT_FOUND"),
+            (429, {"error": {"status": "RESOURCE_EXHAUSTED"}}, ProviderBusy, "RESOURCE_EXHAUSTED"),
+            (503, {"error": {"status": "private message"}}, ProviderError, "status=503 reason=UNKNOWN"),
+            (500, ["private"], ProviderError, "UNKNOWN"),
+            (302, {}, ProviderError, "status=302"),
+        ):
+            with self.subTest(status=status):
+                await self.fails(error, lambda _, status=status, body=body: httpx.Response(status, json=body), log)
+        await self.fails(ProviderError, lambda _: httpx.Response(502, text="<html>private</html>"), "UNKNOWN")
+
+    async def test_unexpected_responses(self):
+        for body in ([], {}, {"candidates": []}, {"candidates": [{"finishReason": "STOP"}]},
+                     {"candidates": "private"}, reply(usageMetadata={"promptTokenCount": "private"}),
+                     {"promptFeedback": None}):
+            with self.subTest(body=str(body)[:60]):
+                await self.fails(ProviderError, lambda _, body=body: httpx.Response(200, json=body), "structure")
+        await self.fails(ProviderError, lambda _: httpx.Response(200, text="private"), "structure")
+
+    async def test_connection_failures(self):
+        def raises(error):
+            def handler(request):
+                raise error("private", request=request)
+            return handler
+
+        await self.fails(ProviderError, raises(httpx.ConnectError), "type=ConnectError")
+        await self.fails(TimeoutError, raises(httpx.ConnectTimeout))
+        await self.fails(TimeoutError, raises(httpx.ReadTimeout))
 
 
 class GenerationTests(unittest.IsolatedAsyncioTestCase):
@@ -98,6 +211,7 @@ class GenerationTests(unittest.IsolatedAsyncioTestCase):
             (RuntimeError("secret_content"), 502, "provider_error"),
             (ProviderBusy("secret_content"), 429, "busy"),
             (ContentBlocked("secret_content"), 422, "content_blocked"),
+            (InvalidOutput("secret_content"), 502, "invalid_output"),
             (TimeoutError("secret_content"), 504, "deadline_exceeded"),
         ):
             with self.subTest(error=type(error).__name__):
@@ -172,6 +286,7 @@ class GenerationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_provider_configuration(self):
         self.assertIsInstance(create_provider(), FakeProvider)
+        self.assertEqual(self.runtime.generation.timeout, 15)
         for name in ("", "unknown"):
             os.environ["AI_GENERATION_PROVIDER"] = name
             runtime = main.Runtime()
@@ -198,6 +313,41 @@ class GenerationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual((await self.call()).model, "fake")
         self.assertFalse(runtime.generation.available)
+
+    async def test_gemini_configuration(self):
+        os.environ["AI_GENERATION_PROVIDER"] = "gemini"
+        key = secrets.token_hex(16)
+        for api_key, model, ready in (
+            (key, "gemini-3.5-flash-lite", True), (f" {key}\n", " gemini-3.5-flash-lite ", True),
+            ("", "gemini-3.5-flash-lite", False), (f"{key} {key}", "gemini-3.5-flash-lite", False),
+            (f"{key}é", "gemini-3.5-flash-lite", False), (key, "", False),
+            (key, "../files", False), (key, "models/gemini-3.5-flash-lite", False),
+        ):
+            with self.subTest(model=model, ready=ready):
+                os.environ.update(GEMINI_API_KEY=api_key, GEMINI_MODEL=model)
+                runtime = main.Runtime()
+                self.addCleanup(runtime.embedding_pool.shutdown)
+                with self.assertLogs(main.log, level="INFO") as logs:
+                    runtime.start_generation()
+                self.assertEqual(runtime.generation.available, ready)
+                self.assertNotIn(key, str(logs.output))
+                await runtime.stop_generation()
+
+    async def test_draft_with_gemini(self):
+        text = output(title="Kinh nghiệm học Web", tags=["WEB", "unknown"])
+        self.runtime.provider = gemini(lambda _: httpx.Response(200, json=reply(text)))
+        result = await self.call({"topic": TOPIC, "allowed_tags": ["web", "git"]})
+        self.assertEqual((result.title, result.tags), ("Kinh nghiệm học Web", ["web"]))
+        self.assertEqual((result.model, result.usage.input_tokens, result.usage.output_tokens),
+                         ("gemini-test", 120, 90))
+
+    async def test_gemini_deadline_releases_slot(self):
+        async def slow(_):
+            await asyncio.sleep(5)
+
+        self.runtime.provider = gemini(slow)
+        self.runtime.generation.timeout = .01
+        await self.fails(504, "deadline_exceeded")
 
     def test_documented_responses(self):
         operation = main.app.openapi()["paths"]["/internal/v1/draft"]["post"]

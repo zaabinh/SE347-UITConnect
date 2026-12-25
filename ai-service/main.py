@@ -47,7 +47,7 @@ class Runtime:
     def __init__(self):
         self.auth = service_auth()
         self.embeddings = Capability("AI_EMBEDDING", active=True, timeout_ms=1000, limit=1, rpm=120)
-        self.generation = Capability("AI_GENERATION", active=False, timeout_ms=30000, limit=3, rpm=20)
+        self.generation = Capability("AI_GENERATION", active=False, timeout_ms=15000, limit=3, rpm=20)
         self.max_batch = setting("AI_MAX_BATCH", MAX_BATCH, MAX_BATCH)
         self.embedding_pool = ThreadPoolExecutor(max_workers=self.embeddings.limit)
         self.model: MiniLM | None = None
@@ -62,7 +62,7 @@ class Runtime:
             self.generation.ready = True
             log.info("Generation provider ready")
         except Exception:
-            log.error("Generation initialization failed, check AI_GENERATION_PROVIDER")
+            log.error("Generation initialization failed, check AI_GENERATION_PROVIDER, GEMINI_API_KEY and GEMINI_MODEL")
 
     async def stop_generation(self):
         self.generation.ready = False
