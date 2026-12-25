@@ -69,11 +69,12 @@ def notify_followers(
     title: str,
     message: str | None = None,
     post_id: int | None = None,
+    exclude_user_id: str | None = None,
 ) -> list[Notification]:
     follows = NotificationRepository(db).followers(author_id)
     notifications: list[Notification] = []
     for follow in follows:
-        if follow.follower_id == author_id:
+        if follow.follower_id in (author_id, exclude_user_id):
             continue
         notifications.append(
             create_notification(

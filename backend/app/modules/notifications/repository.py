@@ -18,4 +18,5 @@ class NotificationRepository(Repository):
         return self.query(User).filter(User.role.ilike('admin'), User.status == 'active').all()
 
     def followers(self, author_id):
-        return self.query(Follow).filter(Follow.following_id == author_id).all()
+        return self.query(Follow).join(User, User.id == Follow.follower_id).filter(
+            Follow.following_id == author_id, User.status == 'active').all()

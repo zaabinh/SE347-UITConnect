@@ -33,6 +33,14 @@ def _response(repo, post, current_user, *, persist=True):
     return PostResponse.model_validate(result)
 
 
+def _notify_submission(db, post, current_user):
+    notify_admins(
+        db, actor_id=current_user.id, notification_type="post_pending",
+        title="New post awaiting approval",
+        message=f'{current_user.username} submitted "{post.title}" for moderation.', post_id=post.id,
+    )
+
+
 def _sync_tags(repo, post, user, tags):
     if domain.is_admin(user):
         repo.sync_tags(post, tags, create_missing=True)
@@ -56,11 +64,7 @@ def create_post(db, current_user, payload):
         repo.flush()
         _sync_tags(repo, post, current_user, payload.tags)
         if not domain.is_admin(current_user):
-            notify_admins(
-                db, actor_id=current_user.id, notification_type="post_pending",
-                title="New post awaiting approval",
-                message=f'{current_user.username} submitted "{post.title}" for moderation.', post_id=post.id,
-            )
+            _notify_submission(db, post, current_user)
         if post.status == "active":
             notify_followers(
                 db, author_id=current_user.id, notification_type="new_post",
@@ -99,9 +103,12 @@ def update_post(db, current_user, post_id, payload):
         post = get_post_or_404(repo, post_id)
         domain.require_visible(post, current_user)
         data = payload.model_dump(exclude_unset=True)
+        previous_status = post.status
         domain.apply_update(post, current_user, data)
         if "tags" in data:
             _sync_tags(repo, post, current_user, data["tags"])
+        if post.status != previous_status and post.status == "pending":
+            _notify_submission(db, post, current_user)
         return _response(repo, post, current_user)
 
 
@@ -174,11 +181,15 @@ def share_post(db, current_user, post_id, payload=None):
                 db, author_id=current_user.id, notification_type="new_post",
                 title="New post from someone you follow",
                 message=f'{current_user.username} shared "{post.title}".', post_id=shared_post.id,
+                exclude_user_id=post.user_id,
             )
-        if post.user_id != current_user.id:
+        else:
+            _notify_submission(db, shared_post, current_user)
+        # A pending share is announced to the original author when it is approved.
+        if shared_post.status == "active" and post.user_id != current_user.id:
             create_notification(
                 db, user_id=post.user_id, actor_id=current_user.id, notification_type="post_share",
-                title="Your post was shared", message=f"{current_user.username} shared your post.", post_id=post.id,
+                title="Your post was shared", message=f"{current_user.username} shared your post.", post_id=shared_post.id,
             )
         return SharePostResponse(post_id=shared_post.id, original_post_id=post.id)
 

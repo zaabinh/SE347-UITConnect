@@ -221,11 +221,19 @@ def _approve_post(db, repo, current_user, post):
             title="Your post was approved", message=f'Your post "{post.title}" is now visible in the feed.',
             post_id=post.id,
         )
+    original = repo.post(post.original_post_id) if post.original_post_id else None
+    original_author = original.author if original and original.user_id != post.user_id else None
+    if original_author and original_author.status == "active":
+        create_notification(
+            db, user_id=original_author.id, actor_id=post.user_id, notification_type="post_share",
+            title="Your post was shared",
+            message=f'{post.author.username if post.author else "A user"} shared your post.', post_id=post.id,
+        )
     notify_followers(
         db, author_id=post.user_id, notification_type="new_post",
         title="New post from someone you follow",
         message=f'{post.author.username if post.author else "A user"} published "{post.title}".',
-        post_id=post.id,
+        post_id=post.id, exclude_user_id=original_author.id if original_author else None,
     )
 
 
