@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, Request, status
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
@@ -21,7 +21,9 @@ from app.modules.auth.service import is_profile_completed
 from app.modules.users.models import User
 
 
-router = APIRouter(tags=["Authentication"])
+router = APIRouter(prefix="/auth", tags=["Authentication"])
+public_user_router = APIRouter(tags=["Users"])
+profile_completion_router = APIRouter(tags=["Users"])
 
 
 def parse_interest_tags(raw_tags: str | None) -> list[str]:
@@ -30,8 +32,8 @@ def parse_interest_tags(raw_tags: str | None) -> list[str]:
     return [tag for tag in [item.strip() for item in raw_tags.split(",")] if tag]
 
 
-def build_current_user_response(user: User) -> CurrentUserResponse:
-    return CurrentUserResponse(
+def build_current_user_response(user: User) -> CurrentUserIdentityResponse:
+    return CurrentUserIdentityResponse(
         id=user.id, username=user.username, email=user.email, full_name=user.full_name,
         avatar_url=user.avatar_url, bio=user.bio, major=user.major,
         academic_year=user.academic_year, career_goal=user.career_goal,
@@ -72,7 +74,7 @@ def login(
     return AuthApplicationService(db).login(payload, **request_metadata(request))
 
 
-@router.get("/google/login")
+@router.get("/google/login", status_code=307, response_class=RedirectResponse, operation_id="auth_google_login")
 def google_login():
     return RedirectResponse(AuthApplicationService.google_login())
 
@@ -112,7 +114,7 @@ def logout(
     _rate_limit=Depends(auth_rate_limit("logout")),
 ):
     AuthApplicationService(db).logout(payload.refresh_token)
-    return MessageResponse(message="Logged out successfully.")
+    return Response(status_code=204)
 
 
 @router.post("/change-password", response_model=MessageResponse)
@@ -186,7 +188,7 @@ def forgot_password(
     _rate_limit=Depends(auth_rate_limit("forgot-password")),
 ):
     AuthApplicationService(db).forgot_password(payload.email)
-    return MessageResponse(message="If the email exists, a reset link has been sent.")
+    return MessageResponse(message="If the email exists, a password reset email has been queued.")
 
 
 @router.post("/reset-password", response_model=MessageResponse)
@@ -199,7 +201,7 @@ def reset_password(
     return MessageResponse(message="Password has been reset successfully.")
 
 
-@router.post("/complete-profile", response_model=CurrentUserResponse)
+@profile_completion_router.put("/users/me/profile-completion", response_model=CurrentUserIdentityResponse, operation_id="users_complete_profile")
 def complete_profile(
     payload: CompleteProfileRequest,
     current_user: User = Depends(get_current_user),
@@ -208,14 +210,11 @@ def complete_profile(
     return build_current_user_response(AuthApplicationService(db).complete_profile(current_user, payload))
 
 
-@router.get("/me", response_model=CurrentUserResponse)
+@router.get("/me", response_model=CurrentUserIdentityResponse, operation_id="auth_me")
 def get_me(current_user: User = Depends(get_current_user)):
     return build_current_user_response(current_user)
 
 
-@router.get("/users/{user_id}", response_model=UserResponse)
+@public_user_router.get("/users/{user_id}", response_model=PublicUserSummary, operation_id="users_get_by_id")
 def get_user_by_id(user_id: str, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    response = build_current_user_response(AuthApplicationService(db).get_user(user_id))
-    payload = response.model_dump()
-    payload.pop("profile_completed", None)
-    return UserResponse(**payload)
+    return PublicUserSummary.model_validate(AuthApplicationService(db).get_user(user_id))

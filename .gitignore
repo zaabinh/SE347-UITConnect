@@ -24,9 +24,14 @@ backend/*.pyd
 backend/*.db
 backend/*.sqlite3
 backend/.packages/
+backend/.coverage
+backend/coverage.xml
 
 # Environment variables
-backend/.env
+/docker-compose.override.yml
+.env
+backend/.env.*
+!backend/.env*.example
 backend/.env.local
 backend/.env.docker
 
@@ -39,6 +44,14 @@ backend/ENV/
 # =========================
 # AI / Models / Data
 # =========================
+ai-service/models/
+ai-service/.env.*
+!ai-service/.env.example
+ai-service/.venv/
+ai-service/__pycache__/
+ai-service/*.onnx
+/docker-compose.override.yml
+backend/coverage.xml
 ai/models/
 ai/checkpoints/
 ai/data/
@@ -122,3 +135,7 @@ pytest.ini
 # Graphify local cache and machine-specific state; graph/report exports stay visible.
 graphify-out/cache/
 graphify-out/.*
+
+# TypeScript incremental build cache
+*.tsbuildinfo
+secret.txt

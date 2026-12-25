@@ -117,6 +117,26 @@ def canonical(snapshot: dict) -> str:
     return json.dumps(snapshot, indent=2, sort_keys=True, ensure_ascii=False) + '\n'
 
 
+# SQL Server's generated constraint names end in a random hex suffix that differs per database.
+SYSTEM_NAME = re.compile(r'(PK|UQ|DF|FK|C|CK)__.+__[0-9A-F]{8,16}')
+
+
+def comparable(snapshot: dict) -> dict:
+    """Drop per-database generated names and column order so equivalent schemas compare equal."""
+    snapshot = json.loads(json.dumps(snapshot, default=str))
+
+    def unname(item, key='name'):
+        if item.get(key) and SYSTEM_NAME.fullmatch(item[key]):
+            item[key] = None
+        return item
+
+    for table in snapshot.get('tables', []):
+        table['columns'] = sorted((unname(c, 'default_name') for c in table['columns']), key=lambda c: c['name'])
+        for key in ('indexes', 'foreign_keys', 'checks'):
+            table[key] = sorted((unname(item) for item in table.get(key, [])), key=lambda item: json.dumps(item, sort_keys=True))
+    return snapshot
+
+
 def differences(expected, actual, path='$') -> list[str]:
     if type(expected) is not type(actual):
         return [f'{path}: value/type changed']

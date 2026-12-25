@@ -1,0 +1,31 @@
+name: AI Service
+on:
+  pull_request:
+    paths: ["ai-service/**", "docker-compose.ai*.yml", ".github/workflows/ai-service.yml"]
+  push:
+    paths: ["ai-service/**", "docker-compose.ai*.yml", ".github/workflows/ai-service.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    strategy:
+      matrix:
+        python: ["3.12", "3.13"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate local Compose overlay
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.ai.yml --profile ai config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.ai.yml -f docker-compose.ai-egress.yml --profile ai config --quiet
+      - name: Build isolated runtime
+        run: docker build --build-arg PYTHON_VERSION=${{ matrix.python }} -t uitconnect-ai:ci ai-service
+      - name: Test without weights, API keys or network
+        run: |
+          docker run --rm --network none --read-only --tmpfs /tmp:size=8m \
+            -v "$PWD/ai-service/test_service.py:/srv/test_service.py:ro" \
+            -v "$PWD/ai-service/test_generation.py:/srv/test_generation.py:ro" \
+            uitconnect-ai:ci python -m unittest -v test_service test_generation

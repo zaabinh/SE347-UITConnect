@@ -4,12 +4,49 @@
 
 :root {
   color-scheme: light;
+  --shadow-card: 0 1px 2px rgb(20 42 104 / 0.05), 0 6px 20px -6px rgb(20 42 104 / 0.12);
+  --shadow-float: 0 2px 6px rgb(20 42 104 / 0.06), 0 16px 40px -10px rgb(20 42 104 / 0.22);
   --font-sans: 'Segoe UI', 'Be Vietnam Pro', 'Inter', 'Arial', sans-serif;
   --font-mono: 'Cascadia Code', 'SFMono-Regular', 'Consolas', 'Liberation Mono', 'Menlo', monospace;
-  --app-bg:
-    radial-gradient(circle at top left, rgba(55, 107, 180, 0.18), transparent 28%),
-    radial-gradient(circle at top right, rgba(72, 200, 255, 0.16), transparent 22%),
-    linear-gradient(180deg, #f8fbff 0%, #f2f7ff 42%, #edf3ff 100%);
+  --app-bg: none;
+  --scrollbar-track: #eef3fa;
+  --scroll-panel-track: rgba(219, 232, 255, 0.65);
+}
+
+:root.dark {
+  color-scheme: dark;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 20px -6px rgb(0 0 0 / 0.5);
+  --shadow-float: 0 2px 6px rgb(0 0 0 / 0.4), 0 16px 40px -10px rgb(0 0 0 / 0.8);
+  --app-bg-color: 16 16 18;
+  --surface: 26 26 29;
+  --navigation: 34 34 38;
+  --link: 147 197 253;
+  --uit-50: 32 34 39;
+  --uit-100: 35 44 60;
+  --uit-200: 43 77 124;
+  --uit-300: 100 149 218;
+  --ink-50: 16 16 18;
+  --ink-100: 34 34 38;
+  --ink-200: 48 48 53;
+  --ink-300: 73 73 80;
+  --ink-400: 161 161 170;
+  --ink-500: 177 177 186;
+  --ink-600: 202 202 210;
+  --ink-700: 219 219 226;
+  --ink-800: 235 235 240;
+  --ink-900: 246 246 248;
+  --slate-50: 16 16 18;
+  --slate-100: 34 34 38;
+  --slate-200: 48 48 53;
+  --slate-300: 73 73 80;
+  --slate-400: 161 161 170;
+  --slate-500: 177 177 186;
+  --slate-600: 202 202 210;
+  --slate-700: 219 219 226;
+  --slate-800: 235 235 240;
+  --slate-900: 246 246 248;
+  --scrollbar-track: #101012;
+  --scroll-panel-track: rgba(48, 48, 53, 0.65);
 }
 
 html {
@@ -41,12 +78,21 @@ pre,
   font-family: var(--font-mono), 'SFMono-Regular', 'Consolas', 'Liberation Mono', 'Menlo', monospace;
 }
 
+@layer base {
+  input:where(:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file'])),
+  textarea,
+  select,
+  option {
+    @apply bg-forum-surface text-forum-text;
+  }
+}
+
 ::-webkit-scrollbar {
   width: 10px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #eef3fa;
+  background: var(--scrollbar-track);
 }
 
 ::-webkit-scrollbar-thumb {
@@ -56,7 +102,7 @@ pre,
 
 .scroll-panel {
   scrollbar-width: thin;
-  scrollbar-color: rgba(55, 107, 180, 0.7) rgba(219, 232, 255, 0.6);
+  scrollbar-color: rgba(55, 107, 180, 0.7) var(--scroll-panel-track);
   overscroll-behavior: contain;
 }
 
@@ -65,7 +111,7 @@ pre,
 }
 
 .scroll-panel::-webkit-scrollbar-track {
-  background: rgba(219, 232, 255, 0.65);
+  background: var(--scroll-panel-track);
   border-radius: 999px;
 }
 
@@ -96,20 +142,21 @@ pre,
 }
 
 @layer components {
+  /* Borderless input: the fill marks the field, the ring marks focus. */
+  .field {
+    @apply bg-uit-100/70 outline-none transition duration-200 placeholder:text-ink-500 focus:ring-2 focus:ring-uit-500;
+  }
   .card-surface {
-    @apply rounded-[28px] border border-white/60 bg-white/90 shadow-card transition-all duration-300 hover:-translate-y-0.5 hover:border-uit-300/70;
+    @apply rounded-[28px] bg-forum-surface shadow-card transition-all duration-300 hover:-translate-y-0.5 hover:shadow-float;
   }
   .dashboard-card {
-    @apply rounded-[30px] border border-white/60 bg-white/80 shadow-dashboard transition-all duration-300 hover:border-uit-300/70 hover:shadow-gradient;
+    @apply rounded-[30px] bg-forum-surface shadow-card transition-shadow duration-300 hover:shadow-float;
   }
   .gradient-border {
     @apply bg-gradient-to-r from-uit-600 via-ai-cyan to-ai-mint bg-clip-text text-transparent;
   }
   .glass-panel {
-    @apply rounded-[28px] border border-white/60 bg-white/60 shadow-glass backdrop-blur-2xl;
-  }
-  .subtle-ring {
-    @apply ring-1 ring-inset ring-white/50;
+    @apply rounded-[28px] bg-forum-surface/80 shadow-card backdrop-blur-2xl;
   }
   .section-title {
     @apply text-lg font-semibold tracking-tight text-ink-900;

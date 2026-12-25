@@ -30,6 +30,21 @@ class Settings(BaseSettings):
     )
 
     app_env: Literal["development", "test", "staging", "production"] = "development"
+    hybrid_feed_enabled: bool = False
+    ai_service_enabled: bool = False
+    ai_service_url: str = Field(default="http://ai-service:8080", repr=False)
+    ai_service_token: SecretStr = SecretStr("")
+    ai_connect_timeout_ms: int = Field(default=200, ge=1, le=5000)
+    ai_timeout_ms: int = Field(default=1000, ge=1, le=30000)
+    ai_failure_limit: int = Field(default=3, ge=1, le=20)
+    ai_cooldown_seconds: int = Field(default=30, ge=1, le=600)
+    semantic_search_enabled: bool = False
+    embedding_precompute_enabled: bool = False
+    semantic_threshold: float = Field(default=0.474, ge=0, le=1)
+    semantic_rrf_k: int = Field(default=60, ge=1, le=1000)
+    semantic_recent_limit: int = Field(default=200, ge=1, le=400)
+    semantic_lexical_limit: int = Field(default=200, ge=1, le=400)
+    semantic_result_limit: int = Field(default=200, ge=1, le=400)
     database_url: str = Field(min_length=1, repr=False)
     frontend_url: HttpUrl = "http://localhost:3000"
     cors_allowed_origins: Annotated[list[str], NoDecode] = Field(min_length=1)
@@ -44,7 +59,7 @@ class Settings(BaseSettings):
     public_api_url: HttpUrl | None = None
     google_client_id: str = ""
     google_client_secret: SecretStr = SecretStr("")
-    google_redirect_uri: HttpUrl = HttpUrl("http://127.0.0.1:8000/auth/google/callback")
+    google_redirect_uri: HttpUrl = HttpUrl("http://127.0.0.1:8000/api/v1/auth/google/callback")
     app_host: str = Field(default="0.0.0.0", min_length=1)
     app_port: int = Field(default=8000, ge=1, le=65535)
     port: int = Field(default=8000, ge=1, le=65535)

@@ -1,11 +1,11 @@
 [
   [
     "DELETE",
-    "/api/admin/tags/{tag_id}"
+    "/api/v1/admin/tags/{tag_id}"
   ],
   [
     "DELETE",
-    "/api/posts/{post_id}"
+    "/api/v1/admin/users/{user_id}/ban"
   ],
   [
     "DELETE",
@@ -17,83 +17,95 @@
   ],
   [
     "DELETE",
-    "/users/me/notifications/{notification_id}"
+    "/api/v1/posts/{post_id}"
+  ],
+  [
+    "DELETE",
+    "/api/v1/posts/{post_id}/bookmarks/me"
+  ],
+  [
+    "DELETE",
+    "/api/v1/posts/{post_id}/likes/me"
+  ],
+  [
+    "DELETE",
+    "/api/v1/users/{user_id}/followers/me"
   ],
   [
     "GET",
-    "/api/admin/analytics/overview"
+    "/api/v1/admin/analytics/overview"
   ],
   [
     "GET",
-    "/api/admin/posts/pending"
+    "/api/v1/admin/posts/pending"
   ],
   [
     "GET",
-    "/api/admin/reports"
+    "/api/v1/admin/reports"
   ],
   [
     "GET",
-    "/api/admin/tags"
+    "/api/v1/admin/tags"
   ],
   [
     "GET",
-    "/api/admin/users"
+    "/api/v1/admin/users"
   ],
   [
     "GET",
-    "/api/posts/feed"
+    "/api/v1/auth/google/callback"
   ],
   [
     "GET",
-    "/api/posts/profile/analysis"
+    "/api/v1/auth/google/login"
   ],
   [
     "GET",
-    "/api/posts/profile/summary"
+    "/api/v1/auth/me"
   ],
   [
     "GET",
-    "/api/posts/recommendations/collaborative"
+    "/api/v1/feed"
   ],
   [
     "GET",
-    "/api/posts/recommendations/profile"
+    "/api/v1/notifications"
   ],
   [
     "GET",
-    "/api/posts/tags"
+    "/api/v1/posts/{post_id}"
   ],
   [
     "GET",
-    "/api/posts/trending/suggestions"
+    "/api/v1/posts/{post_id}/comments"
   ],
   [
     "GET",
-    "/api/posts/trending/tags"
+    "/api/v1/recommendations/collaborative"
   ],
   [
     "GET",
-    "/api/posts/{post_id}"
+    "/api/v1/recommendations/posts/{post_id}/similar"
   ],
   [
     "GET",
-    "/api/posts/{post_id}/comments/"
+    "/api/v1/recommendations/profile"
   ],
   [
     "GET",
-    "/api/posts/{post_id}/similar"
+    "/api/v1/recommendations/profile-analysis"
   ],
   [
     "GET",
-    "/auth/google/callback"
+    "/api/v1/recommendations/profile-summary"
   ],
   [
     "GET",
-    "/auth/google/login"
+    "/api/v1/recommendations/trending"
   ],
   [
     "GET",
-    "/auth/me"
+    "/api/v1/tags"
   ],
   [
     "GET",
@@ -109,79 +121,91 @@
   ],
   [
     "GET",
-    "/users/me"
+    "/api/v1/users/by-username/{username}"
   ],
   [
     "GET",
-    "/users/me/notifications"
+    "/api/v1/users/by-username/{username}/comments"
   ],
   [
     "GET",
-    "/users/{username}"
+    "/api/v1/users/by-username/{username}/posts"
   ],
   [
     "GET",
-    "/users/{username}/bookmarks"
+    "/api/v1/users/me"
   ],
   [
     "GET",
-    "/users/{username}/comments"
+    "/api/v1/users/me/bookmarks"
   ],
   [
     "GET",
-    "/users/{username}/posts"
+    "/api/v1/users/{user_id}"
+  ],
+  [
+    "PATCH",
+    "/api/v1/admin/tags/{tag_id}"
+  ],
+  [
+    "PATCH",
+    "/api/v1/posts/{post_id}"
+  ],
+  [
+    "PATCH",
+    "/api/v1/users/me"
   ],
   [
     "POST",
-    "/api/admin/posts/{post_id}/approve"
+    "/api/v1/admin/tags"
   ],
   [
     "POST",
-    "/api/admin/posts/{post_id}/reject"
+    "/api/v1/auth/forgot-password"
   ],
   [
     "POST",
-    "/api/admin/reports/{report_id}/moderate"
+    "/api/v1/auth/login"
   ],
   [
     "POST",
-    "/api/admin/tags"
+    "/api/v1/auth/logout"
   ],
   [
     "POST",
-    "/api/admin/users/{user_id}/ban"
+    "/api/v1/auth/refresh"
   ],
   [
     "POST",
-    "/api/admin/users/{user_id}/unban"
+    "/api/v1/auth/register"
   ],
   [
     "POST",
-    "/api/posts/"
+    "/api/v1/auth/resend-verification"
   ],
   [
     "POST",
-    "/api/posts/{post_id}/bookmark"
+    "/api/v1/auth/reset-password"
   ],
   [
     "POST",
-    "/api/posts/{post_id}/comments/"
+    "/api/v1/auth/verify-email"
   ],
   [
     "POST",
-    "/api/posts/{post_id}/comments/{comment_id}/report"
+    "/api/v1/media/images"
   ],
   [
     "POST",
-    "/api/posts/{post_id}/like"
+    "/api/v1/posts"
   ],
   [
     "POST",
-    "/api/posts/{post_id}/report"
+    "/api/v1/posts/{post_id}/comments"
   ],
   [
     "POST",
-    "/api/posts/{post_id}/share"
+    "/api/v1/posts/{post_id}/comments/{comment_id}/reports"
   ],
   [
     "POST",
@@ -193,7 +217,7 @@
   ],
   [
     "POST",
-    "/auth/forgot-password"
+    "/api/v1/posts/{post_id}/shares"
   ],
   [
     "POST",
@@ -241,11 +265,11 @@
   ],
   [
     "PUT",
-    "/api/admin/tags/{tag_id}"
+    "/api/v1/admin/posts/{post_id}/moderation"
   ],
   [
     "PUT",
-    "/api/posts/{post_id}"
+    "/api/v1/admin/reports/{report_id}/moderation"
   ],
   [
     "PUT",
