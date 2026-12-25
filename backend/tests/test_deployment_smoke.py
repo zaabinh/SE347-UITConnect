@@ -5,6 +5,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import text
 
+from app.modules.users.models import User
 from scripts.deployment_smoke import request_json, run_smoke
 from test_api_security_v1 import auth, http_api  # noqa: F401 - reuse isolated HTTP/SQLite fixture
 
@@ -59,6 +60,9 @@ def test_supported_auth_posts_feed_tags_and_interactions(http_api):
         'password': password, 'full_name': 'Smoke Test',
     })
     assert registered.status_code == 201, registered.text
+    registered_user = db.query(User).filter(User.username == username).one()
+    registered_user.is_verified = True
+    db.commit()
     login = client.post('/api/v1/auth/login', json={'identifier': username, 'password': password})
     assert login.status_code == 200, login.text
     tokens = login.json()

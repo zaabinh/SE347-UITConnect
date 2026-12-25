@@ -100,6 +100,20 @@ export async function getFeed(params: {
   return response.data;
 }
 
+export type TrendingTag = {
+  tag_name: string;
+  post_count: number;
+  trend_score: number;
+};
+
+export async function getTrendingTags() {
+  // 168 hours (7 days) is the longest window the API accepts.
+  const response = await api.get<{ items: TrendingTag[]; updated_at: string }>('/tags/trending', {
+    params: { limit: 8, hours: 168 },
+  });
+  return response.data.items;
+}
+
 export async function getSimilarPosts(postId: number, params?: {
   limit?: number;
   min_similarity?: number;

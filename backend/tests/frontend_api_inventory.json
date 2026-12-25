@@ -292,7 +292,31 @@
       "status": "Planned",
       "clients": [],
       "consumers": [],
-      "notes": "Deferred — Future Phase. Backend callback cũ còn đăng ký, provider là caller nếu bật lại OAuth. features/auth/screens/AuthCallbackPage.tsx chỉ nhận redirect/token, không gọi callback backend. Không là blocker release.",
+      "notes": "Google provider calls this backend callback directly; provider sign-in remains opt-in and has not had browser or deployment smoke tests.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication APIs",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
+    },
+    {
+      "operation_id": "auth_google_exchange",
+      "method": "POST",
+      "path": "/api/v1/auth/google/exchange",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/auth/api.ts",
+          "symbol": "exchangeGoogleCallback"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/auth/screens/AuthCallbackPage.tsx",
+          "symbol": "exchangeGoogleCallback"
+        }
+      ],
+      "notes": "The frontend callback page exchanges the short-lived one-time code. Google provider sign-in remains opt-in and has not had browser or deployment smoke tests.",
       "maintainer": "Thiện (Thien-create)",
       "maintainer_evidence": [
         "user-assignment: Authentication APIs",
@@ -395,7 +419,7 @@
           "symbol": "fetchCurrentUser"
         },
         {
-          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "file": "frontend/features/posts/components/PostDetailView.tsx",
           "symbol": "fetchCurrentUser"
         },
         {
@@ -658,7 +682,7 @@
       ],
       "consumers": [
         {
-          "file": "frontend/features/feed/components/PostList.tsx",
+          "file": "frontend/features/feed/components/QuickComposer.tsx",
           "symbol": "createPost"
         },
         {
@@ -708,7 +732,7 @@
       ],
       "consumers": [
         {
-          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "file": "frontend/features/posts/components/PostDetailView.tsx",
           "symbol": "getPost"
         },
         {
@@ -766,7 +790,7 @@
           "symbol": "unbookmarkPost"
         },
         {
-          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "file": "frontend/features/posts/components/PostDetailView.tsx",
           "symbol": "unbookmarkPost"
         }
       ],
@@ -793,7 +817,7 @@
           "symbol": "bookmarkPost"
         },
         {
-          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "file": "frontend/features/posts/components/PostDetailView.tsx",
           "symbol": "bookmarkPost"
         }
       ],
@@ -889,7 +913,7 @@
           "symbol": "unlikePost"
         },
         {
-          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "file": "frontend/features/posts/components/PostDetailView.tsx",
           "symbol": "unlikePost"
         }
       ],
@@ -916,7 +940,7 @@
           "symbol": "likePost"
         },
         {
-          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "file": "frontend/features/posts/components/PostDetailView.tsx",
           "symbol": "likePost"
         }
       ],
@@ -989,7 +1013,7 @@
       ],
       "consumers": [
         {
-          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "file": "frontend/features/posts/components/PostDetailView.tsx",
           "symbol": "recordPostView"
         }
       ],
@@ -1030,7 +1054,7 @@
       ],
       "consumers": [
         {
-          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "file": "frontend/features/posts/components/PostDetailView.tsx",
           "symbol": "getSimilarPosts"
         }
       ],
@@ -1120,8 +1144,8 @@
       ],
       "consumers": [
         {
-          "file": "frontend/features/feed/components/PostList.tsx",
-          "symbol": "getAllTags"
+          "file": "frontend/features/tags/useTagCatalog.ts",
+          "symbol": "getTags"
         },
         {
           "file": "frontend/features/posts/components/PostEditor.tsx",
@@ -1136,7 +1160,7 @@
           "symbol": "getTags"
         }
       ],
-      "notes": "Danh mục thật cho feed và editor. Onboarding chỉ tải sau khi auth/me xác nhận profile_completed.",
+      "notes": "Danh mục tên và slug cho bảng tin, trang thẻ, chi tiết bài viết và trình soạn. Onboarding chỉ tải sau khi auth/me xác nhận profile_completed.",
       "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
       "maintainer_evidence": [
         "user-assignment: Feed, Search & Recommendation"
@@ -1146,10 +1170,20 @@
       "operation_id": "recommendations_list_trending_tags",
       "method": "GET",
       "path": "/api/v1/tags/trending",
-      "status": "No Consumer",
-      "clients": [],
-      "consumers": [],
-      "notes": "Không tìm thấy luồng web gọi operation này.",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/feed/api.ts",
+          "symbol": "getTrendingTags"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/feed/components/TagsPanel.tsx",
+          "symbol": "getTrendingTags"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
       "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
       "maintainer_evidence": [
         "user-assignment: Feed, Search & Recommendation"
@@ -1232,7 +1266,7 @@
           "symbol": "getUserProfile"
         },
         {
-          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "file": "frontend/features/posts/components/PostDetailView.tsx",
           "symbol": "getUserProfile"
         }
       ],
@@ -1305,10 +1339,6 @@
       "consumers": [
         {
           "file": "frontend/features/users/screens/ProfilePage.tsx",
-          "symbol": "getMyProfile"
-        },
-        {
-          "file": "frontend/features/feed/components/PostList.tsx",
           "symbol": "getMyProfile"
         },
         {

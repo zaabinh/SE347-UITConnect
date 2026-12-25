@@ -44,6 +44,17 @@ def authenticate(request: Request) -> None:
         raise HTTPException(401, "unauthorized")
 
 
+async def read_json(request: Request, max_bytes: int) -> bytes:
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+        raise HTTPException(415, "json_required")
+    data = bytearray()
+    async for part in request.stream():
+        if len(data) + len(part) > max_bytes:
+            raise HTTPException(413, "payload_too_large")
+        data.extend(part)
+    return bytes(data)
+
+
 class Slot:
     """Hold capacity for native work even when its HTTP caller has left."""
 

@@ -95,6 +95,17 @@ function problem(config, status = 401) {
     { status, data, headers: { 'content-type': 'application/problem+json' }, config });
 }
 
+test('Google callback exchanges a one-time code through public auth v1', async () => {
+  reset();
+  const result = { ...tokens, next_path: '/complete-profile' };
+  reply = () => ({ data: result });
+  assert.deepEqual(await authApi.exchangeGoogleCallback('c'.repeat(32)), result);
+  assert.equal(requests[0].method, 'post');
+  assert.equal(requests[0].url, '/auth/google/exchange');
+  assert.deepEqual(body(requests[0]), { code: 'c'.repeat(32) });
+  assert.equal(requests[0].headers.get('Authorization'), undefined);
+  assert.equal(requests.length, 1);
+});
 test('profile completion uses v1 PUT, preserves its payload and stores the returned identity', async () => {
   reset();
   const payload = { username: 'student', full_name: 'Student Name', bio: null, interest_tags: ['python'] };
@@ -120,6 +131,7 @@ test('post, tag and feed clients send frozen paths, methods, bodies and preserve
     [() => posts.reportPost(42, { reason: 'spam' }), 'post', '/posts/42/reports', { reason: 'spam', details: null }],
     [() => posts.reportComment(42, 3, { reason: 'other', details: 'Explanation' }), 'post', '/posts/42/comments/3/reports', { reason: 'other', details: 'Explanation' }],
     [() => tags.getTags(), 'get', '/tags'],
+    [() => feed.getTrendingTags(), 'get', '/tags/trending'],
     [() => feed.getSimilarPosts(42), 'get', '/recommendations/posts/42/similar'],
     [() => feed.getCollaborativeRecommendations(), 'get', '/recommendations/collaborative'],
     [() => feed.getProfileBasedRecommendations(), 'get', '/recommendations/profile'],
@@ -234,7 +246,7 @@ test('auth forms use the original anonymous POST resources and payloads', async 
 
 test('anonymous auth requests carry no bearer and never trigger token refresh', async () => {
   reset();
-  for (const name of ['login', 'register', 'refresh', 'logout', 'forgot-password', 'reset-password', 'verify-email', 'resend-verification']) {
+  for (const name of ['login', 'register', 'refresh', 'logout', 'forgot-password', 'reset-password', 'verify-email', 'resend-verification', 'google/exchange']) {
     reply = (config) => { throw problem(config); };
     const before = requests.length;
     await assert.rejects(auth.api.post(`/auth/${name}`, { token: 'invalid' }));
@@ -287,6 +299,216 @@ test('RFC 9457 errors retain detail and validation extension', async () => {
   assert.equal(requests.length, 1);
 });
 
+const { scheduleTagSuggestions } = load('features/tags/suggestions.ts');
+const catalogItem = (name, id) => ({ id, name, slug: `tag-${id}` });
+const tagDraft = {
+  title: 'Tối ưu Redis Cache với Python',
+  content: 'Ví dụ học máy với Node.js và C++',
+  catalog: ['Redis', 'Python', 'node.js', 'học máy', 'C++', 'C', 'SQL', 'redis', 'Kafka'].map(catalogItem),
+  selected: [' c++ ', 'C++'],
+  interests: ['kafka', 'redis'],
+};
+
+test('editor suggests existing whole terms in English and Vietnamese without sending a draft', (t) => {
+  reset();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let result;
+  const update = (next) => { result = next; };
+  scheduleTagSuggestions(tagDraft, update);
+  assert.equal(result.source, 'loading');
+  t.mock.timers.tick(700);
+  assert.deepEqual(result, { source: 'keywords', tags: ['redis', 'python', 'học máy', 'node.js'] });
+  scheduleTagSuggestions({ ...tagDraft, title: 'HOC MAY', content: 'TypeScript and MySQL' }, update);
+  t.mock.timers.tick(700);
+  assert.deepEqual(result.tags, ['học máy']);
+  scheduleTagSuggestions({ ...tagDraft, title: '  ', content: ' ' }, update);
+  assert.deepEqual(result, { source: 'interests', tags: ['redis', 'kafka'] });
+  scheduleTagSuggestions({ ...tagDraft, catalog: [] }, update);
+  assert.deepEqual(result.tags, []);
+  assert.equal(requests.length, 0);
+});
+
+test('cold starts use only available interests and longer drafts never attach unrelated interests', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let result;
+  const schedule = (overrides) => scheduleTagSuggestions(
+    { ...tagDraft, title: '', content: '', ...overrides }, (next) => { result = next; }
+  );
+  for (const interests of [[], ['removed', 'C++']]) {
+    schedule({ interests });
+    assert.deepEqual(result, { source: 'interests', tags: [] });
+  }
+  schedule({ title: 'Unrelated title' });
+  t.mock.timers.tick(700);
+  assert.deepEqual(result, { source: 'keywords', tags: [] });
+  schedule({ title: 'SQL Python Redis Kafka C Node.js học máy', selected: [' redis ', 'c'] });
+  t.mock.timers.tick(700);
+  assert.equal(result.tags.length, 5);
+  assert.ok(!result.tags.includes('redis') && !result.tags.includes('c'));
+});
+
+test('refreshing the catalog removes deleted matches and makes an approved request selectable', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let result;
+  const rank = (catalog, selected) => {
+    scheduleTagSuggestions({ ...tagDraft, title: 'Redis and Rust', catalog, selected }, (next) => { result = next; });
+    t.mock.timers.tick(700);
+    return result.tags;
+  };
+  const approved = [catalogItem('rust', 11)];
+  assert.deepEqual(rank(tagDraft.catalog.slice(0, 1), ['rust']), ['redis']);
+  assert.deepEqual(rank(approved, ['RUST']), []);
+  assert.deepEqual(rank(approved, []), ['rust']);
+});
+
+test('editor debounces, aborts obsolete requests and accepts current server identities over stale catalogs', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const pending = [];
+  const client = (query, signal) => new Promise((resolve) => pending.push({ query, signal, resolve }));
+  let result;
+  const schedule = (draft) => scheduleTagSuggestions(draft, (next) => { result = next; }, client);
+  const cancel = schedule(tagDraft);
+  t.mock.timers.tick(699);
+  cancel();
+  t.mock.timers.tick(1);
+  assert.equal(pending.length, 0);
+
+  const abort = schedule({ ...tagDraft, title: 'a'.repeat(300), content: '💡'.repeat(2000) });
+  t.mock.timers.tick(700);
+  assert.deepEqual(pending[0].query, {
+    title: 'a'.repeat(255), content: '💡'.repeat(1500), selected_tags: ['c++'], limit: 5,
+  });
+  abort();
+  assert.equal(pending[0].signal.aborted, true);
+  const unmount = schedule(tagDraft);
+  t.mock.timers.tick(700);
+  pending[1].resolve([
+    catalogItem('renamed selection', 4), catalogItem('c++', 40), { ...catalogItem('alias', 41), slug: 'tag-4' },
+    catalogItem('Redis', 0), catalogItem(' redis ', 77), catalogItem('duplicate id', 0),
+    { ...catalogItem('duplicate slug', 78), slug: 'tag-0' },
+    { ...catalogItem('just approved', 99), reason: 'title' }, ...['SQL', 'Python', 'Kafka', 'node.js', 'học máy'].map((name, i) => catalogItem(name, 20 + i)),
+  ]);
+  await new Promise(setImmediate);
+  pending[0].resolve([catalogItem('c', 5)]);
+  await new Promise(setImmediate);
+  assert.deepEqual(result, { source: 'remote', tags: ['redis', 'just approved', 'sql', 'python', 'kafka'] });
+  unmount();
+});
+
+test('a timeout or failed suggestion request falls back to keywords, an empty response stays empty', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let result;
+  const update = (next) => { result = next; };
+  let delayed;
+  scheduleTagSuggestions(tagDraft, update, (_, signal) => new Promise((resolve) => { delayed = { signal, resolve }; }));
+  t.mock.timers.tick(700);
+  t.mock.timers.tick(3000);
+  assert.equal(delayed.signal.aborted, true);
+  delayed.resolve([catalogItem('Kafka', 8)]);
+  await new Promise(setImmediate);
+  assert.deepEqual(result, { source: 'fallback', tags: ['redis', 'python', 'học máy', 'node.js'] });
+  for (const error of [new Error('offline'), ...[401, 403, 429, 500, 503].map((status) => problem({}, status))]) {
+    scheduleTagSuggestions(tagDraft, update, async () => { throw error; });
+    t.mock.timers.tick(700);
+    await new Promise(setImmediate);
+    assert.deepEqual(result, { source: 'fallback', tags: ['redis', 'python', 'học máy', 'node.js'] });
+  }
+  scheduleTagSuggestions(tagDraft, update, async () => []);
+  t.mock.timers.tick(700);
+  await new Promise(setImmediate);
+  assert.deepEqual(result, { source: 'remote', tags: [] });
+});
+
+function postEditorHarness() {
+  return componentHarness('features/posts/components/PostEditor.tsx', [], {
+    'next/image': { __esModule: true, default: () => null },
+  });
+}
+
+test('editor permits manual entry during a catalog failure and refreshes stale results without losing picks', async (t) => {
+  reset();
+  const editor = postEditorHarness();
+  const picker = () => {
+    const node = findElement(editor.render({ mode: 'create' }), (p) => p.onAdd);
+    return node.type(node.props);
+  };
+  const input = () => findProps(picker(), (p) => p.id === 'post-tag');
+  const choice = (label) => findProps(picker(), (p) => p.label === label);
+  const listeners = new Map();
+  global.window.addEventListener = (event, fn) => listeners.set(event, fn);
+  global.window.removeEventListener = (event) => listeners.delete(event);
+  t.after(() => {
+    delete global.window.addEventListener;
+    delete global.window.removeEventListener;
+  });
+  reply = () => { throw problem({}, 503); };
+  picker();
+  const cleanup = editor.effects[0]();
+  await new Promise(setImmediate);
+  assert.ok(findProps(picker(), (p) => p.role === 'alert'));
+  input().onChange({ target: { value: ' Rust ' } });
+  const enter = (isComposing) => input().onKeyDown({ key: 'Enter', nativeEvent: { isComposing }, preventDefault() {} });
+  enter(true);
+  assert.equal(input().value, ' Rust ');
+  enter(false);
+  assert.equal(input().value, '');
+  const selected = () => findProps(picker(), (p) => p['aria-label'] === 'editorRemoveTag #rust');
+  assert.ok(selected());
+  reply = () => ({ data: [catalogItem('Python', 1)] });
+  findProps(picker(), (p) => p.children === 'retry').onClick();
+  await new Promise(setImmediate);
+  assert.equal(requests.at(-1).timeout, 5000);
+  assert.ok(choice('python'));
+  assert.ok(findProps(picker(), (p) => p.children?.includes?.('editorNeedsApproval')));
+  let finish;
+  reply = () => new Promise((resolve) => { finish = resolve; });
+  listeners.get('focus')();
+  await new Promise(setImmediate);
+  assert.equal(choice('python'), undefined);
+  const stale = requests.at(-1);
+  reply = () => ({ data: [catalogItem('Rust', 2)] });
+  listeners.get('focus')();
+  assert.equal(stale.signal.aborted, true);
+  finish({ data: [catalogItem('Python', 1)] });
+  await new Promise(setImmediate);
+  assert.equal(choice('python'), undefined);
+  assert.equal(choice('rust'), undefined);
+  assert.equal(findProps(picker(), (p) => p.children?.includes?.('editorNeedsApproval')), undefined);
+  selected().onClick();
+  assert.ok(choice('rust'));
+  cleanup();
+  assert.equal(listeners.size, 0);
+});
+
+test('create and edit submit only chosen tags and preserve requests for moderation', async () => {
+  reset();
+  const post = { ...postFixture, user_id: identity.id, tags: ['redis'], requested_new_tags: ['proposed'] };
+  reply = ({ url }) => ({ data: url === '/auth/me' ? identity : post });
+  const page = componentHarness('features/posts/screens/EditPostPage.tsx', []);
+  page.render();
+  const cleanup = page.effects[0]();
+  await new Promise(setImmediate);
+  const edit = findProps(page.render(), (p) => p.mode === 'edit');
+  assert.deepEqual(edit.initialValue.tags, ['redis', 'proposed']);
+  cleanup();
+
+  for (const props of [{ mode: 'create', initialValue: postFixture }, edit]) {
+    const editor = postEditorHarness();
+    let submitted;
+    const render = () => editor.render({ ...props, onSubmit: (draft) => { submitted = draft; } });
+    const choices = () => findProps(render(), (p) => p.onAdd);
+    assert.deepEqual(choices().selected, props.initialValue.tags);
+    choices().onAdd('Python');
+    choices().onAdd('python');
+    choices().onAdd('new-request');
+    choices().onRemove('python');
+    findProps(render(), (p) => p.children === (props.mode === 'edit' ? 'profileSaveChanges' : 'editorPublish')).onClick();
+    assert.deepEqual(submitted.tags, [...props.initialValue.tags, 'new-request']);
+    assert.equal(submitted.title, props.initialValue.title);
+    assert.equal(submitted.content, props.initialValue.content);
+  }
+});
+
 test('image upload sends authenticated multipart file and returns server URL', async () => {
   reset();
   reply = () => ({ data: { url: 'https://api.example.test/uploads/image.png' } });
@@ -309,6 +531,7 @@ function componentHarness(file, initialState, additionalMocks = {}) {
   let index = 0;
   let effects = [];
   const hooks = {
+    Suspense: require('react').Suspense,
     useState(value) {
       const slot = index++;
       if (!(slot in states)) states[slot] = typeof value === 'function' ? value() : value;
@@ -353,11 +576,15 @@ function componentHarness(file, initialState, additionalMocks = {}) {
 }
 
 function findProps(node, predicate) {
+  return findElement(node, predicate)?.props;
+}
+
+function findElement(node, predicate) {
   if (!node || typeof node !== 'object') return;
-  if (node.props && predicate(node.props)) return node.props;
+  if (node.props && predicate(node.props)) return node;
   const children = Array.isArray(node) ? node : node.props?.children;
   for (const child of [children].flat(Infinity)) {
-    const found = findProps(child, predicate);
+    const found = findElement(child, predicate);
     if (found) return found;
   }
 }
@@ -381,15 +608,15 @@ function paginatedFeed(t, getFeed, actions = {}) {
   t.after(() => { global.IntersectionObserver = original; });
   return {
     start(searchQuery = '', initialFeedMode = 'for-you') {
-      const tree = harness.render({ searchQuery, initialFeedMode });
+      const tree = harness.render({ searchQuery, feedMode: initialFeedMode });
       findProps(tree, (props) => props.ref && props.className === 'h-6').ref.current = {};
-      return harness.effects[2]();
+      return harness.effects[0]();
     },
     render: harness.render,
     async scroll() {
       harness.render();
       intersect = null;
-      harness.effects[3]();
+      harness.effects[1]();
       intersect?.();
       intersect?.();
       await new Promise(setImmediate);
@@ -543,24 +770,208 @@ test('quick publish distinguishes pending moderation from active posts', async (
       react: { ...require('react'), useEffect() {}, useMemo: (fn) => fn(), useState: () => [locale, () => {}] },
     })('shared/i18n.tsx');
     const translations = LanguageProvider({ children: null }).props.value;
-    const harness = componentHarness('features/feed/components/PostList.tsx', [], {
+    const harness = componentHarness('features/feed/components/QuickComposer.tsx', [], {
       'next/navigation': { useRouter: () => ({ replace() {} }) },
       '@/shared/i18n': { useI18n: () => translations },
       '@/shared/ui/Toast': { useToast: () => ({ pushToast: (message) => messages.push(message) }) },
     });
     reply = () => ({ data: { ...postFixture, author: authorFixture, status } });
-    const content = findProps(harness.render(), (props) => props.placeholder === translations.t('feedQuickContentPlaceholder'));
+    findProps(harness.render({ suggestedTags: [] }), (props) => props.children === translations.t('feedQuickContentPlaceholder')).onClick();
+    const content = findProps(harness.render({ suggestedTags: [] }), (props) => props.placeholder === translations.t('feedQuickContentPlaceholder'));
     content.onChange({ target: { value: 'Test post' } });
-    const publish = findProps(harness.render(), (props) => props.children?.includes?.(translations.t('feedPublish')));
+    const publish = findProps(harness.render({ suggestedTags: [] }), (props) => props.children?.includes?.(translations.t('feedPublish')));
     await publish.onClick();
     assert.deepEqual(messages, [expected]);
   }
 });
 
+const { feedUrl, parseFeedSearch, resolveFeedSearch } = load('features/feed/filters.ts');
+const catalog = [
+  { id: 1, name: 'Python', slug: 'python' },
+  { id: 2, name: 'Học máy', slug: 'machine-learning' },
+  { id: 3, name: 'C++', slug: 'cpp' },
+];
+
+test('hashtag search uses a catalog slug and keeps plain terms, C# and URL fragments', () => {
+  for (const [raw, expected] of [
+    ['#PYTHON', { tag: catalog[0], search: '' }],
+    ['#python redis', { tag: catalog[0], search: 'redis' }],
+    ['redis  #machine-learning cache', { tag: catalog[1], search: 'redis cache' }],
+    ['#C++', { tag: catalog[2], search: '' }],
+    ['C# guide doc#intro', { search: 'C# guide doc#intro' }],
+  ]) assert.deepEqual(resolveFeedSearch(raw, null, catalog), expected);
+  assert.deepEqual(resolveFeedSearch('redis', 'python', catalog), { tag: catalog[0], search: 'redis' });
+  assert.equal(parseFeedSearch('#python #redis').error, 'feedMultipleTags');
+  assert.equal(parseFeedSearch('#').error, 'feedInvalidTag');
+  assert.equal(resolveFeedSearch('#unknown', null, catalog).error, 'feedUnknownTag');
+  assert.equal(resolveFeedSearch('', 'unknown', catalog).error, 'feedUnknownTag');
+  assert.equal(resolveFeedSearch('#python', 'cpp', catalog).error, 'feedMultipleTags');
+});
+
+test('an explicit tag and a hashtag conflict only after resolving their catalog identities', () => {
+  const vietnamese = { id: 4, name: 'DữLiệu', slug: 'data' };
+  const tags = [...catalog, vietnamese];
+  for (const [text, slug, tag] of [
+    ['#C++ guide', ' CPP ', catalog[2]],
+    ['#cpp guide', 'cpp', catalog[2]],
+    ['#DỮLIỆU guide'.normalize('NFD'), 'data', vietnamese],
+    ['#Machine-Learning guide', 'machine-learning', catalog[1]],
+  ]) assert.deepEqual(resolveFeedSearch(text, slug, tags), { tag, search: 'guide' });
+  assert.equal(resolveFeedSearch('#C++', 'Python', tags).error, 'feedMultipleTags');
+  assert.equal(resolveFeedSearch('#C++', 'deleted', tags).error, 'feedUnknownTag');
+  assert.equal(resolveFeedSearch('#deleted', 'cpp', tags).error, 'feedUnknownTag');
+  assert.equal(resolveFeedSearch('', 'C++', tags).error, 'feedUnknownTag');
+});
+
+test('feed debounce waits for composition, keeps newer edits and cancels work on history navigation', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const previous = global.window;
+  const location = new URL('https://example.test/feed?keep=1#section');
+  const updates = [];
+  global.window = {
+    location, setTimeout, clearTimeout,
+    history: { replaceState(_state, _title, url) { updates.push(url); location.href = new URL(url, location).href; } },
+  };
+  t.after(() => { global.window = previous; });
+  const feed = componentHarness('features/feed/screens/FeedPage.tsx', [], {
+    'next/navigation': {
+      useParams: () => ({}), useRouter: () => ({}), useSearchParams: () => location.searchParams,
+    },
+    '@/features/tags/useTagCatalog': { useTagCatalog: () => ({ tags: catalog }) },
+  });
+  const input = () => {
+    const content = feed.render().props.children;
+    return findProps(content.type(content.props), (p) => p.onSearchChange);
+  };
+  const type = (value, composing = false) => {
+    input().onSearchChange(value, composing);
+    input();
+    return feed.effects[1]();
+  };
+  const cancel = type('old');
+  t.mock.timers.tick(349);
+  cancel();
+  type('tìm', true);
+  t.mock.timers.tick(700);
+  assert.deepEqual(updates, []);
+  type('#C++ tìm');
+  t.mock.timers.tick(350);
+  assert.deepEqual(updates, ['/feed?keep=1&tag=cpp&q=t%C3%ACm#section']);
+  // The previous URL effect runs after the user has continued typing.
+  type('tìm kiếm');
+  feed.effects[0]();
+  assert.equal(input().searchQuery, 'tìm kiếm');
+  t.mock.timers.tick(350);
+  assert.equal(location.searchParams.get('q'), 'tìm kiếm');
+  type('obsolete');
+  location.href = 'https://example.test/feed?q=restored';
+  t.mock.timers.tick(350);
+  assert.equal(updates.length, 2);
+  input();
+  feed.effects[0]();
+  assert.equal(input().searchQuery, 'restored');
+});
+
+test('changing tab, selecting and clearing a tag preserves other parameters and encodes input', () => {
+  const params = 'tab=following&q=redis&sort=latest&extra=1&extra=2';
+  const selected = feedUrl(params, { tag: 'machine-learning' });
+  assert.equal(selected, '/feed?' + params + '&tag=machine-learning');
+  assert.equal(feedUrl(selected.split('?')[1], { tag: null }), '/feed?' + params);
+  assert.equal(feedUrl('tag=python&q=cache', { tab: 'trending' }), '/feed?tag=python&q=cache&tab=trending');
+  assert.equal(feedUrl('tag=python&tab=trending', { tab: 'for-you' }), '/feed?tag=python');
+  assert.equal(feedUrl('tag=python', { tag: null }), '/feed');
+  assert.equal(feedUrl('', { q: 'C# & C++' }), '/feed?q=C%23+%26+C%2B%2B');
+});
+
+test('post detail resolves display names from the catalog and does not guess missing slugs', () => {
+  const { tagHref } = load('features/tags/useTagCatalog.ts');
+  assert.equal(tagHref('a/b #?'), '/tags/a%2Fb%20%23%3F');
+  const detail = componentHarness('features/posts/components/PostDetail.tsx', [catalog, false, false], {
+    'next/image': { __esModule: true, default: () => null },
+    '@/features/posts/components/PostActions': { PurePostActions: () => null },
+  });
+  const tree = detail.render({ author: authorFixture, post: { ...postFixture, tags: ['Học máy', 'deleted'] } });
+  assert.equal(findProps(tree, (p) => p.label === 'Học máy').href, '/tags/machine-learning');
+  assert.equal(findProps(tree, (p) => p.label === 'deleted').href, undefined);
+});
+
+test('tag page uses the existing feed client, ignores blocked slugs and resets the first page', async () => {
+  reset();
+  const list = componentHarness('features/feed/components/PostList.tsx', []);
+  list.render({ tagPage: true, blocked: true });
+  list.effects[0]();
+  assert.equal(requests.length, 0);
+  const result = list.render({ tagPage: true, activeTag: catalog[1], catalog });
+  assert.equal(findProps(result, (p) => p.suggestedTags), undefined);
+  assert.ok(findProps(list.render({ catalog }), (p) => p.suggestedTags));
+  list.render({ tagPage: true, activeTag: catalog[1], catalog });
+  reply = () => ({ data: { items: [] } });
+  const cleanup = list.effects[0]();
+  await new Promise(setImmediate);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, '/feed');
+  assert.equal(requests[0].params.tag, 'machine-learning');
+  assert.equal(requests[0].params.page, 1);
+  cleanup();
+});
+
+test('clicking the active tag again clears the feed filter', () => {
+  const params = new URLSearchParams('tab=trending&tag=python');
+  const pushed = [];
+  const page = componentHarness('features/feed/screens/FeedPage.tsx', [], {
+    'next/navigation': {
+      useParams: () => ({}), useRouter: () => ({ push: (url) => pushed.push(url) }), useSearchParams: () => params,
+    },
+    '@/features/tags/useTagCatalog': { ...load('features/tags/useTagCatalog.ts'), useTagCatalog: () => ({ tags: catalog }) },
+  });
+  const content = page.render().props.children;
+  const list = findProps(content.type(content.props), (p) => p.onSelectTag);
+  assert.equal(list.activeTag, catalog[0]);
+  list.onSelectTag('C++');
+  list.onSelectTag('Python');
+  assert.deepEqual(pushed, ['/feed?tab=trending&tag=cpp', '/feed?tab=trending']);
+});
+
+test('suggested tags rank by loaded posts and skip listed or unknown tags', () => {
+  const { suggestTags } = load('features/feed/components/TagsPanel.tsx');
+  assert.deepEqual(
+    suggestTags(['redis', 'python', 'rust', 'redis', 'python', 'deleted', 'python'], ['python', 'redis', 'rust'], ['python']),
+    ['redis', 'rust'],
+  );
+});
+
+test('sidebar highlights only the open feed', () => {
+  for (const [query, label] of [['', 'sidebarForYou'], ['tab=following', 'sidebarFollowing'], ['tab=trending&tag=cpp', 'sidebarTrending']]) {
+    const sidebar = componentHarness('features/navigation/Sidebar.tsx', [], {
+      'next/navigation': { usePathname: () => '/feed', useSearchParams: () => new URLSearchParams(query) },
+    });
+    const tree = sidebar.render();
+    for (const title of ['sidebarForYou', 'sidebarFollowing', 'sidebarTrending']) {
+      assert.equal(findProps(tree, (p) => p.title === title)['aria-current'], title === label ? 'page' : undefined);
+    }
+  }
+});
+
+test('post popup keeps the current page and its filters in the URL', (t) => {
+  const previous = global.window;
+  const location = new URL('https://example.test/tags/python?sort=latest');
+  const urls = [];
+  const record = (_state, _title, url) => { urls.push(url); location.href = new URL(url, location).href; };
+  global.window = { location, history: { pushState: record, replaceState: record } };
+  t.after(() => { global.window = previous; });
+  const state = [[postFixture], { author: authorFixture }, false];
+  const props = { tagPage: true, activeTag: catalog[0], catalog };
+  const list = componentHarness('features/feed/components/PostList.tsx', state);
+  findProps(list.render(props), (p) => p.onOpen).onOpen(42);
+  const direct = componentHarness('features/feed/components/PostList.tsx', state);
+  findProps(direct.render({ ...props, openPostId: 42 }), (p) => p.postId === 42).onClose();
+  assert.deepEqual(urls, ['/tags/python?sort=latest&post=42', '/tags/python?sort=latest']);
+});
+
 test('feed callbacks send the new liked and bookmarked states', async () => {
   reset();
   for (const initiallySelected of [false, true]) {
-    const state = [ [postFixture], { author: authorFixture }, [], false, '', 'for-you', null, 'latest', 4, false,
+    const state = [ [postFixture], { author: authorFixture }, false, '', 4, false,
       initiallySelected ? [42] : [], initiallySelected ? [42] : [] ];
     const harness = componentHarness('features/feed/components/PostList.tsx', state);
     let actions = findProps(harness.render(), (props) => props.post?.id === 42 && props.onLikeToggle);
@@ -580,11 +991,11 @@ test('feed callbacks send the new liked and bookmarked states', async () => {
 test('detail callbacks send desired state and record one view per mount', async () => {
   reset();
   for (const initiallySelected of [false, true]) {
-    const state = ['', false, '', postFixture, authorFixture, [], initiallySelected, initiallySelected, { id: 'viewer' }];
-    const harness = componentHarness('features/posts/screens/PostDetailPage.tsx', state);
-    const actions = findProps(harness.render(), (props) => props.post?.id === 42 && props.onLikeToggle);
+    const state = [false, '', postFixture, authorFixture, [], initiallySelected, initiallySelected, { id: 'viewer' }];
+    const harness = componentHarness('features/posts/components/PostDetailView.tsx', state);
+    const actions = findProps(harness.render({ postId: 42 }), (props) => props.post?.id === 42 && props.onLikeToggle);
     harness.effects[0]();
-    harness.render();
+    harness.render({ postId: 42 });
     harness.effects[0]();
     await new Promise(setImmediate);
     assert.equal(requests.filter((r) => r.url.endsWith('/views')).length, initiallySelected ? 2 : 1);
@@ -606,11 +1017,11 @@ test('post detail keeps the embedded author and offers retry without mislabellin
     if (url === '/auth/me') return { data: identity };
     throw new Error('Optional data unavailable');
   };
-  const harness = componentHarness('features/posts/screens/PostDetailPage.tsx', []);
-  harness.render();
+  const harness = componentHarness('features/posts/components/PostDetailView.tsx', []);
+  harness.render({ postId: 42 });
   const cleanup = harness.effects[1]();
   await new Promise(setImmediate);
-  const detail = harness.render();
+  const detail = harness.render({ postId: 42 });
   assert.equal(findProps(detail, (props) => props.onLikeToggle).author.id, authorFixture.id);
   assert.equal(findProps(detail, (props) => props.posts), undefined);
   assert.ok(findProps(detail, (props) => props.role === 'alert'));
@@ -641,8 +1052,8 @@ test('failed post writes keep the original state and never announce success', as
   const toasts = { '@/shared/ui/Toast': { useToast: () => ({ pushToast: (text) => messages.push(text) }) } };
   const actions = componentHarness('features/posts/components/PostActions.tsx', [], toasts);
   for (const page of [
-    componentHarness('features/feed/components/PostList.tsx', [[postFixture], { author: authorFixture }, [], false]),
-    componentHarness('features/posts/screens/PostDetailPage.tsx', ['', false, '', postFixture, authorFixture]),
+    componentHarness('features/feed/components/PostList.tsx', [[postFixture], { author: authorFixture }, false]),
+    componentHarness('features/posts/components/PostDetailView.tsx', [false, '', postFixture, authorFixture]),
   ]) {
     const current = () => findProps(page.render(), (props) => props.post?.id === 42 && props.onLikeToggle);
     const like = findProps(actions.render(current()), (p) => p['aria-label'] === 'postLike');
@@ -705,7 +1116,7 @@ test('landing, feed, cards and dashboard have no sample UI or unbacked actions',
   for (const [page, unsupported] of [
     ['features/landing/screens/LandingPage.tsx', /Testimonials|landing\/components\/(?:Features|FAQ|Footer)/],
     ['features/landing/components/LandingCollage.tsx', /landingCollageApply|Internship|contributors/i],
-    ['features/feed/components/PostList.tsx', /feedAiDraft|feedAddMedia|Math\.random/],
+    ['features/feed/components/QuickComposer.tsx', /feedAiDraft|feedAddMedia|Math\.random/],
     ['features/posts/PostCard.tsx', /Feed wireframe|Post card|AI relevance/i],
     ['features/posts/components/CommentItem.tsx', /Comment liked|setLikes?\(/],
     ['features/admin/screens/DashboardPage.tsx', /StatsCards|ModernTable|AI usage/],

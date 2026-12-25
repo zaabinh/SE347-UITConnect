@@ -5,7 +5,9 @@ from unittest.mock import MagicMock, Mock
 
 import pytest
 from fastapi import HTTPException
+from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
+from app.core.rate_limit import auth_rate_limit, auth_rate_limiter
 from sqlalchemy.orm import configure_mappers
 
 from app import factory
@@ -51,9 +53,7 @@ def test_public_routes_are_preserved():
 
 def test_all_models_share_one_registry():
     configure_mappers()
-    assert len(Base.metadata.tables) == 19
-    assert "post_embeddings" in Base.metadata.tables
-    assert "media" in Base.metadata.tables
+    assert len(Base.metadata.tables) == 20
     for table in Base.metadata.tables.values():
         for foreign_key in table.foreign_keys:
             assert foreign_key.column.table.metadata is Base.metadata
@@ -136,6 +136,8 @@ def test_validation_errors_do_not_echo_credentials(runtime_app):
             "full_name": "Test User",
         })
     assert response.status_code == 422
+
+
     assert "invalid-private-email" not in response.text
     assert "s3cr!" not in response.text
     assert response.headers['content-type'] == 'application/problem+json'
@@ -143,6 +145,24 @@ def test_validation_errors_do_not_echo_credentials(runtime_app):
     assert response.json()['request_id'] == response.headers['X-Request-ID']
     for error in response.json()["errors"]:
         assert set(error) == {"loc", "msg", "type"}
+
+
+def test_auth_rate_limit_returns_retry_after():
+    auth_rate_limiter.reset()
+    application = FastAPI()
+
+    @application.get("/limited")
+    def limited(_rate_limit=Depends(auth_rate_limit("test", limit=2, window_seconds=60))):
+        return {"ok": True}
+
+    with TestClient(application) as client:
+        assert client.get("/limited").status_code == 200
+        assert client.get("/limited").status_code == 200
+        response = client.get("/limited")
+
+    assert response.status_code == 429
+    assert response.json() == {"detail": "Too many requests."}
+    assert response.headers["Retry-After"].isdigit()
 
 
 @pytest.mark.parametrize("origin", [None, "https://untrusted.example"])

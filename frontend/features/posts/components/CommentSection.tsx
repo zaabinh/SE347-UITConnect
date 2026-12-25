@@ -12,7 +12,12 @@ import { useI18n } from '@/shared/i18n';
 type CommentSectionProps = {
   postId: number;
   currentUser: UserProfile | null;
+  onCountChange: (count: number) => void;
 };
+
+function countNodes(nodes: CommentNode[]): number {
+  return nodes.reduce((count, node) => count + 1 + countNodes(node.replies), 0);
+}
 
 function mapCommentNode(comment: ApiComment): CommentNode {
   return {
@@ -27,7 +32,7 @@ function mapCommentNode(comment: ApiComment): CommentNode {
   };
 }
 
-export default function CommentSection({ postId, currentUser }: CommentSectionProps) {
+export default function CommentSection({ postId, currentUser, onCountChange }: Readonly<CommentSectionProps>) {
   const { t } = useI18n();
   const { pushToast } = useToast();
   const [value, setValue] = useState('');
@@ -42,20 +47,21 @@ export default function CommentSection({ postId, currentUser }: CommentSectionPr
     setLoadFailed(false);
     try {
       const data = await getComments(postId);
-      setComments(data.map(mapCommentNode));
+      const nodes = data.map(mapCommentNode);
+      setComments(nodes);
+      onCountChange(countNodes(nodes));
     } catch {
       setLoadFailed(true);
     } finally {
       setLoading(false);
     }
-  }, [postId]);
+  }, [postId, onCountChange]);
 
   useEffect(() => {
     void loadComments();
   }, [loadComments]);
 
-  const countNodes = useCallback((nodes: CommentNode[]): number => nodes.reduce((count, node) => count + 1 + countNodes(node.replies), 0), []);
-  const totalComments = useMemo(() => countNodes(comments), [comments, countNodes]);
+  const totalComments = useMemo(() => countNodes(comments), [comments]);
 
   const handleReply = useCallback(
     async (parentId: number, content: string) => {
@@ -69,15 +75,15 @@ export default function CommentSection({ postId, currentUser }: CommentSectionPr
     <section className="card-surface rounded-3xl p-6">
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-xl font-semibold text-slate-900">{t('postComments')}</h3>
-        {!loading && !loadFailed && <span className="rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-500">{totalComments} total</span>}
+        {!loading && !loadFailed && <span className="rounded-full bg-uit-100/70 px-3 py-1 text-xs font-medium text-slate-500">{totalComments} total</span>}
       </div>
 
-      <div className="mt-5 rounded-3xl border border-slate-200 bg-slate-50 p-4">
+      <div className="mt-5 rounded-3xl bg-uit-50 p-4">
         <textarea
           value={value}
           onChange={(event) => setValue(event.target.value)}
           placeholder={t('commentPlaceholder')}
-          className="min-h-28 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none transition-all duration-200 focus:border-forum-primary"
+          className="min-h-28 w-full rounded-2xl field bg-forum-surface px-4 py-3 text-sm text-slate-700"
         />
         <div className="mt-3 flex justify-end">
           <button

@@ -23,7 +23,7 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
   if (isCheckingAuth) return <PageLoading label={t('adminLoading')} />;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/30 to-slate-100">
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-uit-50/30 to-slate-100">
       <Suspense fallback={null}>
         <Sidebar
           isCollapsed={isSidebarCollapsed}

@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
     access_token_expire_minutes: int = Field(default=60, gt=0)
     refresh_token_expire_days: int = Field(default=7, gt=0)
+    redis_url: str | None = None
+    auth_rate_limit_requests: int = Field(default=10, gt=0)
+    auth_rate_limit_window_seconds: int = Field(default=60, gt=0)
     upload_dir: str = Field(default="uploads", min_length=1)
     public_api_url: HttpUrl | None = None
     google_client_id: str = ""

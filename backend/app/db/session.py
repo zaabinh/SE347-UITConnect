@@ -1,9 +1,16 @@
 from sqlalchemy import create_engine
+from sqlalchemy.dialects.mssql import UNIQUEIDENTIFIER
 from sqlalchemy.engine import make_url
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.orm import sessionmaker
 
 from app.core.config import settings
 from app.core.exceptions import ConfigurationError
+
+
+@compiles(UNIQUEIDENTIFIER, "sqlite")
+def sqlite_identifier(type_, compiler, **kwargs):
+    return "VARCHAR(36)"
 
 
 def normalize_database_url(database_url: str) -> str:

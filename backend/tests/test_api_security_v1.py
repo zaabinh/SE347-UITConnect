@@ -135,7 +135,7 @@ def test_invalid_jwt_never_authenticates(http_api, token_kind):
     assert token not in response.text
 
 
-@pytest.mark.parametrize('status,expected', [('banned', 403), ('inactive', 403), ('deleted', 404)])
+@pytest.mark.parametrize('status,expected', [('banned', 403), ('inactive', 403), ('deleted', 401)])
 def test_account_state_is_rechecked_after_token_issuance(http_api, status, expected):
     client, db, _, viewer, *_ = http_api
     headers = auth(viewer)
@@ -308,11 +308,13 @@ def test_actual_login_refresh_logout_lifecycle_and_bodyless_logout(http_api):
     assert db.query(AuthSession).count() == 1
     headers = {'Authorization': 'Bearer ' + tokens['access_token']}
     assert client.get('/api/v1/auth/me', headers=headers).json()['id'] == viewer.id
-    assert client.post('/api/v1/auth/refresh', json={
+    refreshed = client.post('/api/v1/auth/refresh', json={
         'refresh_token': tokens['refresh_token'],
-    }).status_code == 200
+    })
+    assert refreshed.status_code == 200
+    rotated_refresh_token = refreshed.json()['refresh_token']
     for _ in range(2):
-        response = client.post('/api/v1/auth/logout', json={'refresh_token': tokens['refresh_token']})
+        response = client.post('/api/v1/auth/logout', json={'refresh_token': rotated_refresh_token})
         assert response.status_code == 204
         assert response.content == b''
     assert db.query(AuthSession).count() == 0

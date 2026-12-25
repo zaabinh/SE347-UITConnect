@@ -10,7 +10,7 @@ from app.core.config import settings
 from app.core.security import decode_token
 from app.modules.auth import email_service
 from app.modules.auth.router import create_session_tokens, refresh_token
-from app.modules.auth.dependencies import require_active_verified_user
+from app.modules.auth.dependencies import require_active_user, require_active_verified_user
 from app.modules.auth.schemas import RefreshTokenRequest
 
 
@@ -95,3 +95,10 @@ def test_active_verified_permission_accepts_qualified_user():
         status="active", is_verified=True, username="student", role="Student",
     )
     assert require_active_verified_user(user) is user
+
+
+def test_active_permission_allows_incomplete_profile():
+    user = SimpleNamespace(
+        status="active", is_verified=True, username="", role="Student",
+    )
+    assert require_active_user(user) is user

@@ -32,9 +32,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="pointer-events-none fixed bottom-5 right-5 z-50 flex w-full max-w-sm flex-col gap-2 px-4">
+      <div className="pointer-events-none fixed bottom-5 right-5 z-[100] flex w-full max-w-sm flex-col gap-2 px-4">
         {toasts.map((toast) => (
-          <div key={toast.id} className="rounded-2xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl">
+          <div key={toast.id} className="rounded-2xl bg-[#27272a] px-4 py-3 text-sm font-medium text-white">
             {toast.message}
           </div>
         ))}

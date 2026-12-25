@@ -11,6 +11,8 @@ DEFAULT_PREFERENCES = {
     "recommendation_notifications": True,
 }
 
+STORED_PREFERENCES_INVALID = "Stored preferences are invalid."
+
 
 def parse_interest_tags(raw_tags: str | None) -> list[str]:
     if not raw_tags:
@@ -33,14 +35,14 @@ def parse_preferences(raw_preferences: str | None) -> dict[str, bool]:
     try:
         value = json.loads(raw_preferences)
     except json.JSONDecodeError as exc:
-        raise ApplicationError(500, "Stored preferences are invalid.") from exc
+        raise ApplicationError(500, STORED_PREFERENCES_INVALID) from exc
     if not isinstance(value, dict):
-        raise ApplicationError(500, "Stored preferences are invalid.")
+        raise ApplicationError(500, STORED_PREFERENCES_INVALID)
     preferences = DEFAULT_PREFERENCES.copy()
     for key in preferences:
         if key in value:
             if not isinstance(value[key], bool):
-                raise ApplicationError(500, "Stored preferences are invalid.")
+                raise ApplicationError(500, STORED_PREFERENCES_INVALID)
             preferences[key] = value[key]
     return preferences
 

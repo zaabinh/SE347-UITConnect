@@ -139,9 +139,9 @@ export default function EditProfilePage() {
   }
 
   return (
-    <main className="min-h-screen bg-gradient-to-br from-slate-100 via-blue-50/50 to-slate-100 px-4 py-8">
-      <section className="mx-auto w-full max-w-4xl rounded-3xl border border-white/70 bg-white/90 p-6 shadow-card backdrop-blur sm:p-8">
-        <div className="mb-6 flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-5">
+    <main className="min-h-screen bg-gradient-to-br from-slate-100 via-uit-50/50 to-slate-100 px-4 py-8">
+      <section className="mx-auto w-full max-w-4xl rounded-3xl shadow-card bg-forum-surface/90 p-6 backdrop-blur sm:p-8">
+        <div className="mb-6 flex flex-wrap items-start justify-between gap-4 pb-5">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">{t('profileEditTitle')}</h1>
             <p className="mt-1 text-sm text-slate-500">{t('profileEditDesc')}</p>
@@ -149,17 +149,17 @@ export default function EditProfilePage() {
           <button
             type="button"
             onClick={() => router.back()}
-            className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:border-slate-300"
+            className="rounded-xl bg-uit-100/70 hover:bg-uit-200 px-3 py-2 text-sm font-medium text-slate-600"
           >
             {t('back')}
           </button>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
-          <aside className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
+          <aside className="rounded-2xl bg-uit-50 p-4">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">{t('profileAvatar')}</p>
             <div className="mt-3 flex items-center gap-3">
-              <div className="h-16 w-16 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+              <div className="h-16 w-16 overflow-hidden rounded-2xl bg-forum-surface">
                 {avatarPreview || form.avatar_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={avatarPreview || form.avatar_url} alt={t('profileAvatarPreview')} className="h-full w-full object-cover" />
@@ -167,13 +167,13 @@ export default function EditProfilePage() {
                   <div className="flex h-full w-full items-center justify-center text-xs text-slate-400">{t('postNoImage')}</div>
                 )}
               </div>
-              <label className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:border-slate-300">
+              <label className="rounded-xl bg-uit-100/70 hover:bg-uit-200 px-3 py-2 text-sm font-medium text-slate-700">
                 <span>{t('profileUpload')}</span>
                 <input type="file" accept="image/jpeg,image/png" disabled={uploading} className="hidden" onChange={(e) => onAvatarUpload(e.target.files?.[0])} />
               </label>
             </div>
             <div className="mt-3">
-              <Input
+              <Input className="bg-forum-surface"
                 id="avatar-url"
                 label={t('profileAvatarUrl')}
                 value={form.avatar_url}
@@ -190,7 +190,7 @@ export default function EditProfilePage() {
                 <select
                   value={form.academic_year}
                   onChange={(e) => setForm((p) => ({ ...p, academic_year: e.target.value }))}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                  className="w-full rounded-xl field px-3 py-2.5 text-sm"
                 >
                   <option value="">{t('profileSelectYear')}</option>
                   {[1, 2, 3, 4, 5, 6].map((y) => (
@@ -213,7 +213,7 @@ export default function EditProfilePage() {
                       major: e.target.value === 'Other' ? '' : e.target.value,
                     }))
                   }
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                  className="w-full rounded-xl field px-3 py-2.5 text-sm"
                 >
                   <option value="">{t('profileSelectMajor')}</option>
                   {MAJORS.map((m) => (
@@ -242,7 +242,7 @@ export default function EditProfilePage() {
                       career_goal: e.target.value === 'Other' ? '' : e.target.value,
                     }))
                   }
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                  className="w-full rounded-xl field px-3 py-2.5 text-sm"
                 >
                   <option value="">{t('profileSelectCareerGoal')}</option>
                   {goalOptions.map((g) => (
@@ -262,7 +262,7 @@ export default function EditProfilePage() {
               </label>
             </div>
 
-            <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
+            <div className="rounded-2xl bg-uit-50 p-4">
               <p className="text-sm font-semibold text-slate-800">{t('profileInterestTags')}</p>
               <p className="mt-1 text-xs text-slate-500">{t('profileInterestTagsHint')}</p>
               <div className="mt-3 flex flex-wrap gap-2">
@@ -273,8 +273,8 @@ export default function EditProfilePage() {
                       key={tag}
                       type="button"
                       onClick={() => toggleTag(tag)}
-                      className={`rounded-full border px-3 py-1 text-sm transition ${
-                        active ? 'border-forum-primary bg-forum-primary/10 text-forum-primary' : 'border-slate-300 bg-white text-slate-700'
+                      className={`rounded-full px-3 py-1 text-sm transition ${
+                        active ? 'bg-uit-200 text-uit-800' : 'bg-forum-surface text-slate-700 hover:bg-uit-100'
                       }`}
                     >
                       #{tag}
@@ -289,7 +289,7 @@ export default function EditProfilePage() {
               <textarea
                 value={form.bio}
                 onChange={(e) => setForm((p) => ({ ...p, bio: e.target.value }))}
-                className="min-h-28 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                className="min-h-28 w-full rounded-xl field px-3 py-2.5 text-sm"
                 placeholder={t('profileBioPlaceholder')}
               />
             </label>
@@ -298,7 +298,7 @@ export default function EditProfilePage() {
 
         {error ? <p className="mt-5 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-600">{error}</p> : null}
 
-        <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-5">
+        <div className="mt-6 flex flex-wrap justify-end gap-2 pt-5">
           <Button type="button" variant="outline" onClick={() => router.back()}>
             {t('cancel')}
           </Button>

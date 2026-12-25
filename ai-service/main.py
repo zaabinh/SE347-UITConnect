@@ -9,8 +9,10 @@ from time import monotonic
 from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+import generation
 from artifacts import MODEL, REVISION
-from runtime import Capability, service_auth, setting
+from providers import ModelProvider, create_provider
+from runtime import Capability, read_json, service_auth, setting
 from embeddings import DIMENSION, MAX_BATCH, MiniLM, PassageTooLong
 
 log = logging.getLogger("uvicorn.error")
@@ -29,13 +31,7 @@ class Batch(BaseModel):
 
 
 async def parse_batch(request: Request, max_batch: int) -> list[Passage]:
-    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
-        raise HTTPException(415, "json_required")
-    data = bytearray()
-    async for part in request.stream():
-        if len(data) + len(part) > BODY_BYTES:
-            raise HTTPException(413, "payload_too_large")
-        data.extend(part)
+    data = await read_json(request, BODY_BYTES)
     try:
         items = Batch.model_validate_json(data).items
     except ValidationError:
@@ -55,6 +51,23 @@ class Runtime:
         self.max_batch = setting("AI_MAX_BATCH", MAX_BATCH, MAX_BATCH)
         self.embedding_pool = ThreadPoolExecutor(max_workers=self.embeddings.limit)
         self.model: MiniLM | None = None
+        self.max_output_tokens = setting("AI_GENERATION_MAX_OUTPUT_TOKENS", 2048, 8192, 256)
+        self.provider: ModelProvider | None = None
+
+    def start_generation(self):
+        if not self.generation.enabled:
+            return
+        try:
+            self.provider = create_provider()
+            self.generation.ready = True
+            log.info("Generation provider ready")
+        except Exception:
+            log.error("Generation initialization failed, check AI_GENERATION_PROVIDER")
+
+    async def stop_generation(self):
+        self.generation.ready = False
+        if self.provider is not None:
+            await self.provider.close()
 
     async def load(self):
         if not self.embeddings.enabled:
@@ -75,15 +88,18 @@ class Runtime:
 async def lifespan(app: FastAPI):
     runtime = Runtime()
     app.state.runtime = runtime
+    runtime.start_generation()
     task = asyncio.create_task(runtime.load())
     try:
         yield
     finally:
         await task
         runtime.embedding_pool.shutdown(wait=True, cancel_futures=True)
+        await runtime.stop_generation()
 
 
 app = FastAPI(lifespan=lifespan, openapi_url=None)
+app.include_router(generation.router)
 
 
 @app.get("/health")

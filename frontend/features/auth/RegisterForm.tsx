@@ -30,7 +30,7 @@ export default function RegisterForm() {
   );
 
   useEffect(() => {
-    router.prefetch('/login');
+    router.prefetch('/verify-email');
   }, [router]);
 
   const updateField = (key: keyof typeof form, value: string) => setForm((prev) => ({ ...prev, [key]: value }));
@@ -57,7 +57,7 @@ export default function RegisterForm() {
 
       setSuccess(response.data.message ?? t('registerSuccess'));
       setTimeout(() => {
-        startTransition(() => router.push('/login'));
+        startTransition(() => router.push(`/verify-email?email=${encodeURIComponent(form.email)}`));
       }, 800);
     } catch (submitError) {
       const message =

@@ -153,6 +153,10 @@
   ],
   [
     "POST",
+    "/api/v1/auth/google/exchange"
+  ],
+  [
+    "POST",
     "/api/v1/auth/login"
   ],
   [
