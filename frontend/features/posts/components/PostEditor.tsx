@@ -35,6 +35,11 @@ function isEditorPostDraft(value: unknown): value is EditorPostDraft {
     draft.tags.every((tag) => typeof tag === 'string');
 }
 
+function getDraftStorage(): Storage | null {
+  if (typeof window === 'undefined' || !window.localStorage) return null;
+  return window.localStorage;
+}
+
 type TagPickerProps = {
   title: string;
   content: string;
@@ -202,26 +207,29 @@ function TagPicker({ title, content, selected, onAdd, onRemove }: Readonly<TagPi
 
 export default function PostEditor({ mode, initialValue = emptyDraft, draftKey, onSubmit, onDelete }: Readonly<PostEditorProps>) {
   const { t } = useI18n();
-  const [draft, setDraft] = useState<EditorPostDraft>(() => ({ ...initialValue, tags: uniqueTagNames(initialValue.tags) }));
   const draftStorageKey = `uitconnect:post-draft:${draftKey ?? mode}`;
-  const [draftRestored, setDraftRestored] = useState(false);
-  useEffect(() => {
-    if (typeof window === 'undefined' || draftRestored) return;
-    const saved = window.localStorage.getItem(draftStorageKey);
-    if (saved) {
-      try {
-        const parsed: unknown = JSON.parse(saved);
-        if (isEditorPostDraft(parsed)) setDraft({ ...parsed, tags: uniqueTagNames(parsed.tags) });
-        else window.localStorage.removeItem(draftStorageKey);
-      } catch { window.localStorage.removeItem(draftStorageKey); }
-    }
-    setDraftRestored(true);
-  }, [draftRestored, draftStorageKey]);
-  useEffect(() => {
-    if (!draftRestored || typeof window === 'undefined') return;
-    const timer = window.setTimeout(() => window.localStorage.setItem(draftStorageKey, JSON.stringify(draft)), 500);
-    return () => window.clearTimeout(timer);
-  }, [draft, draftRestored, draftStorageKey]);
+  const draftSaveTimer = useRef<number | null>(null);
+  const [draft, setDraft] = useState<EditorPostDraft>(() => {
+    const fallback = { ...initialValue, tags: uniqueTagNames(initialValue.tags) };
+    const storage = getDraftStorage();
+    const saved = storage?.getItem(draftStorageKey);
+    if (!saved) return fallback;
+    try {
+      const parsed: unknown = JSON.parse(saved);
+      return isEditorPostDraft(parsed) ? { ...parsed, tags: uniqueTagNames(parsed.tags) } : fallback;
+    } catch { return fallback; }
+  });
+  const updateDraft = (updater: (previous: EditorPostDraft) => EditorPostDraft) => {
+    setDraft((previous) => {
+      const next = updater(previous);
+      const storage = getDraftStorage();
+      if (storage) {
+        if (draftSaveTimer.current !== null) window.clearTimeout(draftSaveTimer.current);
+        draftSaveTimer.current = window.setTimeout(() => storage.setItem(draftStorageKey, JSON.stringify(next)), 500);
+      }
+      return next;
+    });
+  };
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -235,13 +243,13 @@ export default function PostEditor({ mode, initialValue = emptyDraft, draftKey, 
     <div className="grid grid-cols-1 gap-6 [overflow-wrap:anywhere] xl:grid-cols-[minmax(0,1fr)_380px]">
       <section className="card-surface p-6">
         <div className="space-y-5">
-          <Input id="post-title" label={t('editorTitle')} value={draft.title} onChange={(event) => setDraft((prev) => ({ ...prev, title: event.target.value }))} placeholder={t('editorTitlePlaceholder')} className="text-lg font-semibold text-ink-900" />
+          <Input id="post-title" label={t('editorTitle')} value={draft.title} onChange={(event) => updateDraft((prev) => ({ ...prev, title: event.target.value }))} placeholder={t('editorTitlePlaceholder')} className="text-lg font-semibold text-ink-900" />
           {titleError ? <p className="text-xs font-medium text-rose-600">{titleError}</p> : null}
           <label className="block space-y-2">
             <span className="text-sm font-medium text-slate-700">{t('editorContent')}</span>
             <textarea
               value={draft.content}
-              onChange={(event) => setDraft((prev) => ({ ...prev, content: event.target.value }))}
+              onChange={(event) => updateDraft((prev) => ({ ...prev, content: event.target.value }))}
               placeholder={t('editorContentPlaceholder')}
               className="min-h-[320px] w-full rounded-2xl field px-4 py-3 text-sm leading-7 text-slate-700"
             />
@@ -266,7 +274,7 @@ export default function PostEditor({ mode, initialValue = emptyDraft, draftKey, 
                   setUploadError('');
                   try {
                     const url = await uploadImage(file);
-                    setDraft((prev) => ({ ...prev, image: url }));
+                    updateDraft((prev) => ({ ...prev, image: url }));
                   } catch (error) {
                     setUploadError(getErrorDetail(error, t('editorUploadFailed')));
                   } finally {
@@ -282,19 +290,19 @@ export default function PostEditor({ mode, initialValue = emptyDraft, draftKey, 
             title={draft.title}
             content={draft.content}
             selected={draft.tags}
-            onAdd={(tag) => setDraft((prev) => ({ ...prev, tags: uniqueTagNames([...prev.tags, tag]) }))}
-            onRemove={(tag) => setDraft((prev) => ({ ...prev, tags: prev.tags.filter((item) => item !== tag) }))}
+            onAdd={(tag) => updateDraft((prev) => ({ ...prev, tags: uniqueTagNames([...prev.tags, tag]) }))}
+            onRemove={(tag) => updateDraft((prev) => ({ ...prev, tags: prev.tags.filter((item) => item !== tag) }))}
           />
         </div>
         <div className="mt-6 flex flex-wrap justify-end gap-3 pt-5">
           {mode === 'edit' && onDelete ? (
-            <Button type="button" variant="outline" className="!bg-rose-500/10 text-rose-500 hover:!bg-rose-500/20 hover:text-rose-600" onClick={() => { window.localStorage.removeItem(draftStorageKey); onDelete(); }}>
+            <Button type="button" variant="outline" className="!bg-rose-500/10 text-rose-500 hover:!bg-rose-500/20 hover:text-rose-600" onClick={() => { getDraftStorage()?.removeItem(draftStorageKey); onDelete(); }}>
               {t('editorDeletePost')}
             </Button>
           ) : null}
           <Button
             type="button"
-            onClick={() => { window.localStorage.removeItem(draftStorageKey); onSubmit(draft); }}
+            onClick={() => { getDraftStorage()?.removeItem(draftStorageKey); onSubmit(draft); }}
             disabled={uploading || !draft.title.trim() || draft.title.trim().length < 5 || !draft.content.trim()}
           >
             {mode === 'create' ? t('editorPublish') : t('profileSaveChanges')}
