@@ -38,4 +38,3 @@
 - No `GET /api/posts/{id}` - use /feed + client find.
 - Token in localStorage 'access_token'.
 - Image: backend cover_image, frontend map to image.
-
