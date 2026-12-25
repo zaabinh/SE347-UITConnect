@@ -69,7 +69,7 @@ def main():
         'generator': 'FastAPI create_app().openapi(), sorted JSON, UTF-8, LF',
         'dependencies': {name: version(name) for name in ('fastapi', 'pydantic')},
         'approval': None,
-        'notes': 'No approved PR/tag found. Initial API v1 baseline requires team acceptance separately from breaking changes.',
+        'notes': 'Unapproved candidate only. Keep approved-v1 as the compatibility baseline; team acceptance is separate from breaking-change review.',
     }
     SNAPSHOTS.mkdir(parents=True, exist_ok=True)
     snapshot.write_bytes(generated)
