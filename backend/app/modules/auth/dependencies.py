@@ -101,32 +101,35 @@ def require_active_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="User account is inactive.",
         )
+    return current_user
 
+
+def require_verified_user(
+    current_user: User = Depends(require_active_user),
+) -> User:
     if not current_user.is_verified:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Email address is not verified.",
         )
-
     return current_user
 
 
-def require_active_verified_user(
-    current_user: User = Depends(get_current_user),
+def require_profile_completed_user(
+    current_user: User = Depends(require_active_user),
 ) -> User:
-    if current_user.status.lower() != "active":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="User account is inactive.",
-        )
-
     if not is_profile_completed(current_user):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Please complete your profile",
         )
+    return current_user
 
-    return require_active_user(current_user)
+
+def require_active_verified_user(
+    current_user: User = Depends(require_verified_user),
+) -> User:
+    return require_profile_completed_user(current_user)
 
 
 def require_role(*roles: str):

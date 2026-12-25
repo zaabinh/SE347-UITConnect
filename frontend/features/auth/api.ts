@@ -3,6 +3,14 @@
 import { api, clearAuthSession, getRefreshToken, saveStoredUser } from '@/shared/api/axios';
 import type { AuthUser, TokenResponse } from '@/shared/api/axios';
 
+export type OAuthExchangeResponse = TokenResponse & {
+  next_path: string;
+};
+
+export async function exchangeGoogleCallback(code: string) {
+  const response = await api.post<OAuthExchangeResponse>('/auth/google/exchange', { code });
+  return response.data;
+}
 export function login(identifier: string, password: string) {
   return api.post<TokenResponse>('/auth/login', { identifier, password });
 }

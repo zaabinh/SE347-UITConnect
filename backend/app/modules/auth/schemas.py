@@ -28,11 +28,11 @@ class RefreshTokenRequest(AuthRequest):
     refresh_token: str = Field(..., min_length=10)
 
 
-class OAuthExchangeRequest(BaseModel):
+class OAuthExchangeRequest(AuthRequest):
     code: str = Field(..., min_length=20, max_length=100)
 
 
-class LogoutRequest(BaseModel):
+class LogoutRequest(AuthRequest):
     refresh_token: str = Field(..., min_length=10)
 
 
@@ -45,12 +45,12 @@ class ResetPasswordRequest(AuthRequest):
     password: str = Field(..., min_length=6, max_length=128)
 
 
-class ChangePasswordRequest(BaseModel):
+class ChangePasswordRequest(AuthRequest):
     current_password: str = Field(..., min_length=6, max_length=128)
     new_password: str = Field(..., min_length=6, max_length=128)
 
 
-class CompleteProfileRequest(BaseModel):
+class CompleteProfileRequest(AuthRequest):
     username: str = Field(..., min_length=3, max_length=50)
     full_name: str = Field(..., min_length=2, max_length=255)
     avatar_url: str | None = None

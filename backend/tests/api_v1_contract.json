@@ -218,6 +218,16 @@
       "security": "public"
     },
     {
+      "legacy": [],
+      "method": "POST",
+      "path": "/api/v1/auth/google/exchange",
+      "operation_id": "auth_google_exchange",
+      "response": "OAuthExchangeResponse",
+      "status": 200,
+      "request": "OAuthExchangeRequest",
+      "security": "public"
+    },
+    {
       "legacy": [
         "GET /auth/google/login"
       ],

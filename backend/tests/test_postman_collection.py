@@ -91,6 +91,7 @@ def test_postman_unsupported_integrations_are_explicitly_opt_in():
     for identifier, flag in (
         ('auth_verify_email', 'run_disabled'), ('auth_resend_verification', 'run_disabled'),
         ('auth_google_login', 'run_external'), ('auth_google_callback', 'run_external'),
+        ('auth_google_exchange', 'run_external'),
         ('auth_forgot_password', 'run_external'), ('auth_reset_password', 'run_external'),
         ('media_upload_image', 'run_media'),
     ):

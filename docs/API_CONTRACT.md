@@ -1,6 +1,6 @@
 # UITConnect V2 — REST API Contract v1
 
-<!-- OPENAPI_CONTRACT_SHA256: 921f1c067ad554c0025c3f162d0acd6f09ffd9810c47aa6f31e41c3fe985f117 -->
+<!-- OPENAPI_CONTRACT_SHA256: 6ea0b13e38d9d560f03a504c3d33736ef9ce6ea70eb1912a82370d7d0a782d32 -->
 
 > Tài liệu REST API có thẩm quyền duy nhất, viết theo router đã đăng ký, DTO và application/domain service. OpenAPI 3.1 được sinh từ ứng dụng tại `/openapi.json`; không có bản OpenAPI viết tay cạnh tranh. Giá trị ID/token trong ví dụ chỉ minh họa, không phải credential dùng được.
 
@@ -8,9 +8,9 @@
 
 UITConnect V2 dùng Modular Monolith: FastAPI/Pydantic v2 → application service → domain/repository → SQLAlchemy/SQL Server, Unit of Work và Transactional Outbox. Central router chỉ ghép module; router không sở hữu commit. Unified entrypoint vẫn là `python -m app`.
 
-Base URL local: `http://localhost:8000`; API nghiệp vụ: `{BASE_URL}/api/v1`. Frontend dùng cấu hình API origin tương ứng. Có **60 endpoint nghiệp vụ**, **62 REST operations** nếu tính `GET /` và `GET /health`. Swagger `/docs`, ReDoc `/redoc`, OpenAPI `/openapi.json` và static `/uploads/{filename}` là hạ tầng do framework phục vụ, không được tính thành operation REST trong bảng OpenAPI. Không có alias endpoint cũ hoặc route business ngoài `/api/v1`.
+Base URL local: `http://localhost:8000`; API nghiệp vụ: `{BASE_URL}/api/v1`. Frontend dùng cấu hình API origin tương ứng. Có **61 endpoint nghiệp vụ**, **63 REST operations** nếu tính `GET /` và `GET /health`. Swagger `/docs`, ReDoc `/redoc`, OpenAPI `/openapi.json` và static `/uploads/{filename}` là hạ tầng do framework phục vụ, không được tính thành operation REST trong bảng OpenAPI. Không có alias endpoint cũ hoặc route business ngoài `/api/v1`.
 
-Request/response thường là `application/json`; upload dùng `multipart/form-data`; lỗi là `application/problem+json`; redirect OAuth là 307; 204 không có body. Bearer access JWT được gửi qua `Authorization`; refresh token trong JSON chỉ dùng cho refresh/logout. Không đổi kiến trúc JWT/session/OAuth trong đợt chuẩn hóa này.
+Request/response thường là `application/json`; upload dùng `multipart/form-data`; lỗi là `application/problem+json`; redirect OAuth là 307; 204 không có body. Bearer access JWT được gửi qua `Authorization`; refresh token trong JSON chỉ dùng cho refresh/logout. Google callback trả short-lived one-time code; frontend đổi code tại `/api/v1/auth/google/exchange`. Không có access/refresh token trong URL callback.
 
 Hai endpoint hạ tầng cũng có contract dưới đây.
 
@@ -103,6 +103,7 @@ Success: 200 đọc/cập nhật có representation, 201 tạo, 202 đã tiếp 
 | `PUT` | `/api/v1/admin/users/{user_id}/ban` | Thiết lập user bị ban | admin | `BanUserRequest` | `AdminUserResponse` | 200 |
 | `POST` | `/api/v1/auth/forgot-password` | Yêu cầu đặt lại password | public | `ForgotPasswordRequest` | `MessageResponse` | 202 |
 | `GET` | `/api/v1/auth/google/callback` | Nhận Google OAuth callback | public | `Không có` | `Redirect + Location` | 307 |
+| `POST` | `/api/v1/auth/google/exchange` | Đổi one-time callback code | public | `OAuthExchangeRequest` | `OAuthExchangeResponse` | 200 |
 | `GET` | `/api/v1/auth/google/login` | Bắt đầu Google OAuth | public | `Không có` | `Redirect + Location` | 307 |
 | `POST` | `/api/v1/auth/login` | Đăng nhập | public | `LoginRequest` | `TokenResponse` | 200 |
 | `POST` | `/api/v1/auth/logout` | Đăng xuất session | public | `LogoutRequest` | `Không body` | 204 |
@@ -157,7 +158,7 @@ Nhãn auth trong bảng được định nghĩa chính xác ở mục 14; public
 
 Email verification hiện **tắt**: register tạo is_verified=true; verify/resend chỉ validate request rồi trả thông điệp tạm tắt. `require_active_verified_user` là tên helper lịch sử: hiện thực kiểm tra active + profile completed, không kiểm tra is_verified. Không quảng bá các token verification trong ví dụ thành chức năng có sẵn. Profile completion chuyển sang mục Users tại `PUT /api/v1/users/me/profile-completion`.
 
-Google callback mặc định mới là `http://localhost:8000/api/v1/auth/google/callback` (hoặc origin công khai tương ứng). Operator phải cập nhật `GOOGLE_REDIRECT_URI` và Authorized redirect URI của Google Cloud cùng lúc deploy. Google redirect giữ query token như trước; đây là giới hạn bảo mật hiện hữu của luồng, không phải OAuth redesign. Không có state/PKCE hay cookie-session mới được cam kết ở v1.
+Google callback mặc định mới là `http://localhost:8000/api/v1/auth/google/callback` (hoặc origin công khai tương ứng). Operator phải cập nhật `GOOGLE_REDIRECT_URI` và Authorized redirect URI của Google Cloud cùng lúc deploy. Callback redirect chỉ mang short-lived one-time code; frontend đổi code bằng `POST /api/v1/auth/google/exchange`, nhận application tokens qua JSON. Không có state/PKCE hay cookie-session mới được cam kết ở v1. Google provider registration và browser/deployment smoke test vẫn pending.
 
 ### `POST /api/v1/auth/forgot-password` — Yêu cầu đặt lại password
 
@@ -213,13 +214,49 @@ Ví dụ response (giá trị URL/token minh họa):
 
 ```http
 HTTP/1.1 307 Temporary Redirect
-Location: http://localhost:3000/auth/callback?access_token=example-access-jwt-value&refresh_token=example-refresh-token-value&next=%2Ffeed&email=student%40example.com&verified=true&profile_completed=true
+Location: http://localhost:3000/auth/callback?code=example-one-time-code
 X-Request-ID: 44444444-4444-4444-8444-444444444444
 ```
 
 **Lỗi:** 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 400 BAD_REQUEST: Google không trả email; 403 FORBIDDEN: tài khoản banned; 404 NOT_FOUND: tài khoản deleted; 500 INTERNAL_ERROR: cấu hình/provider lỗi. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Đổi code với Google, lấy email, tạo user nếu chưa có và tạo session trong Unit of Work. 307 đến FRONTEND_URL/auth/callback với access_token, refresh_token, next, email, verified, profile_completed trong query như hành vi hiện tại; next là /feed hoặc /complete-profile. Code của provider không bảo đảm tái sử dụng.
+**Hành vi, side effect và retry:** Đổi code với Google, lấy email và tạo user/session nếu cần trong Unit of Work. 307 đến FRONTEND_URL/auth/callback chỉ với short-lived one-time code và next destination; không gửi access/refresh token qua URL. Frontend gửi code đến auth_google_exchange.
+
+### `POST /api/v1/auth/google/exchange` — Đổi one-time callback code
+
+**Định danh:** operation_id `auth_google_exchange`; module `auth`. Đổi one-time callback code.
+
+**Xác thực và quyền:** Public: không yêu cầu Authorization. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+
+**Request:** `Accept: application/json` khi nhận JSON. `Content-Type: application/json` nếu có body JSON.
+
+Không có path/query parameter.
+
+Body bắt buộc: `OAuthExchangeRequest`; toàn bộ field/type/nullability/validation ở mục 12.
+
+Ví dụ JSON request:
+
+```json
+{
+  "code": "example-one-time-oauth-code"
+}
+```
+
+**Response:** `200`, `application/json`, `OAuthExchangeResponse`; mỗi field được định nghĩa ở mục 12. Mọi response có `X-Request-ID` do server tạo.
+
+```json
+{
+  "access_token": "example-access-jwt-value",
+  "refresh_token": "example-refresh-token-value",
+  "token_type": "bearer",
+  "expires_in": 1800,
+  "next_path": "Giá trị minh họa"
+}
+```
+
+**Lỗi:** 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 401 UNAUTHORIZED: code thiếu, sai, hết hạn hoặc đã dùng; 429 TOO MANY REQUESTS: vượt giới hạn auth. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+
+**Hành vi, side effect và retry:** Nhận OAuthExchangeRequest, tiêu thụ short-lived one-time code đúng một lần và trả OAuthExchangeResponse cùng next_path an toàn. Code hết hạn, đã dùng hoặc session không hợp lệ bị từ chối; operation public và rate-limited.
 
 ### `GET /api/v1/auth/google/login` — Bắt đầu Google OAuth
 
@@ -2735,6 +2772,24 @@ title được strip trước minLength=5/maxLength=255; title quá ngắn sau t
 | `report_id` | `integer / null` | Có | Có | — | ID report liên quan. |
 | `created_at` | `string (date-time)` | Có | Không | format="date-time" | Thời điểm tạo theo UTC ISO 8601 có hậu tố Z. |
 
+### `OAuthExchangeRequest`
+
+`additionalProperties=false`: không chấp nhận field lạ.
+
+| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `code` | `string` | Có | Không | minLength=20; maxLength=100 | Mã ứng dụng ổn định dùng cho logic client. |
+
+### `OAuthExchangeResponse`
+
+| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `access_token` | `string` | Có | Không | — | JWT access dùng Authorization: Bearer. |
+| `refresh_token` | `string` | Có | Không | — | JWT refresh gắn AuthSession; chỉ gửi tới luồng auth thích hợp. |
+| `token_type` | `string` | Không | Không | mặc định="bearer" | Kiểu token, mặc định bearer. |
+| `expires_in` | `integer` | Có | Không | — | Thời gian sống access token tính bằng giây, lấy từ cấu hình runtime. |
+| `next_path` | `string` | Có | Không | — | Safe frontend-local redirect destination after Google sign-in. |
+
 ### `PaginationMeta`
 
 | Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
@@ -3156,7 +3211,7 @@ Ví dụ thiếu Bearer token:
 
 | Nhãn | Endpoint/operation | Quyền bắt buộc |
 |---|---|---|
-| public | `auth_forgot_password`, `auth_google_callback`, `auth_google_login`, `auth_login`, `auth_logout`, `auth_refresh`, `auth_register`, `auth_resend_verification`, `auth_reset_password`, `auth_verify_email`, `system_root`, `system_health` | Public: không yêu cầu Authorization. |
+| public | `auth_forgot_password`, `auth_google_callback`, `auth_google_exchange`, `auth_google_login`, `auth_login`, `auth_logout`, `auth_refresh`, `auth_register`, `auth_resend_verification`, `auth_reset_password`, `auth_verify_email`, `system_root`, `system_health` | Public: không yêu cầu Authorization. |
 | authenticated | `auth_me`, `media_upload_image`, `users_complete_profile`, `users_get_by_id` | Bearer access JWT hợp lệ; user tồn tại, không deleted/banned. Cho phép profile chưa hoàn thành; không yêu cầu role cụ thể. |
 | active_user | `feed_list`, `notifications_list`, `notifications_delete`, `notifications_mark_read`, `posts_create`, `posts_delete`, `posts_get_by_id`, `posts_update`, `posts_unbookmark`, `posts_bookmark`, `comments_list`, `comments_create`, `comments_create_report`, `posts_unlike`, `posts_like`, `posts_create_report`, `posts_share`, `posts_record_view`, `recommendations_list_collaborative`, `recommendations_list_similar`, `recommendations_list_profile`, `recommendations_get_profile_analysis`, `recommendations_get_profile_summary`, `recommendations_list_trending`, `tags_list`, `recommendations_list_trending_tags`, `users_get_profile`, `users_list_comments`, `users_list_posts`, `users_get_current`, `users_update_current`, `users_list_bookmarks`, `users_unfollow`, `users_follow` | Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. |
 | admin | `admin_get_analytics`, `admin_list_pending_posts`, `admin_moderate_post`, `admin_list_reports`, `admin_moderate_report`, `admin_list_tags`, `admin_create_tag`, `admin_delete_tag`, `admin_update_tag`, `admin_list_users`, `admin_unban_user`, `admin_ban_user` | Bearer access JWT; user active, profile đã hoàn thành và role=admin (không phân biệt hoa thường). |
@@ -3272,9 +3327,9 @@ Operation mới `POST /api/v1/posts/{post_id}/views` thay side effect cũ của 
 
 ## 18. Inventory frontend sử dụng API (Frontend API Consumption Inventory)
 
-Bao phủ **62 operations**: **46 Integrated**, **0 Mocked**, **4 Planned**, **12 No Consumer**.
+Bao phủ **63 operations**: **47 Integrated**, **0 Mocked**, **4 Planned**, **12 No Consumer**.
 
-Integrated xác nhận call site trong luồng ứng dụng đang được mount/import từ page; không đồng nghĩa đã chạy browser hoặc production smoke. Chỉ có helper chưa được gọi là No Consumer. Planned cần ý định rõ ràng; Google Deferred thuộc nhóm này. Mocked nghĩa là luồng thay response API bằng mock; các card mẫu độc lập không biến analytics API thật thành Mocked.
+Integrated xác nhận call site trong luồng ứng dụng đang được mount/import từ page; không đồng nghĩa đã chạy browser hoặc production smoke. Chỉ có helper chưa được gọi là No Consumer. Planned cần ý định rõ ràng; Google provider sign-in vẫn Deferred, còn callback exchange được tích hợp để nhận one-time code. Mocked nghĩa là luồng thay response API bằng mock; các card mẫu độc lập không biến analytics API thật thành Mocked.
 
 Bảng ghi call site và các page tới được qua local import/re-export/dynamic import. Import graph là bằng chứng tĩnh hỗ trợ, không phân tích điều kiện runtime; ghi chú chỉ rõ call gián tiếp qua interceptor, fallback hoặc component chưa mount. API client dùng origin từ NEXT_PUBLIC_API_URL và tự ghép /api/v1. Cập nhật dữ liệu máy backend/tests/frontend_api_inventory.json và chạy renderer; validator kiểm tra coverage, tham chiếu nguồn và page reachability.
 
@@ -3294,7 +3349,8 @@ Bảng ghi call site và các page tới được qua local import/re-export/dyn
 | `DELETE /api/v1/admin/users/{user_id}/ban` | `admin_unban_user` | [features/admin/api.ts :: unbanUser](../frontend/features/admin/api.ts) | [features/admin/screens/DashboardPage.tsx :: unbanUser](../frontend/features/admin/screens/DashboardPage.tsx)<br>Pages: [app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx) | Integrated | Đông (QuangDong-2006) | Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment. |
 | `PUT /api/v1/admin/users/{user_id}/ban` | `admin_ban_user` | [features/admin/api.ts :: banUser](../frontend/features/admin/api.ts) | [features/admin/screens/DashboardPage.tsx :: banUser](../frontend/features/admin/screens/DashboardPage.tsx)<br>Pages: [app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx) | Integrated | Đông (QuangDong-2006) | Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment. |
 | `POST /api/v1/auth/forgot-password` | `auth_forgot_password` | [features/auth/api.ts :: requestPasswordReset](../frontend/features/auth/api.ts) | [features/auth/screens/ForgotPasswordPage.tsx :: requestPasswordReset](../frontend/features/auth/screens/ForgotPasswordPage.tsx)<br>Pages: [app/forgot-password/page.tsx](../frontend/app/forgot-password/page.tsx) | Integrated | Thiện (Thien-create) | Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment. |
-| `GET /api/v1/auth/google/callback` | `auth_google_callback` | — | — | Planned | Thiện (Thien-create) | Deferred — Future Phase. Backend callback cũ còn đăng ký, provider là caller nếu bật lại OAuth. features/auth/screens/AuthCallbackPage.tsx chỉ nhận redirect/token, không gọi callback backend. Không là blocker release. |
+| `GET /api/v1/auth/google/callback` | `auth_google_callback` | — | — | Planned | Thiện (Thien-create) | Google provider calls this backend callback directly; provider sign-in remains opt-in and has not had browser or deployment smoke tests. |
+| `POST /api/v1/auth/google/exchange` | `auth_google_exchange` | [features/auth/api.ts :: exchangeGoogleCallback](../frontend/features/auth/api.ts) | [features/auth/screens/AuthCallbackPage.tsx :: exchangeGoogleCallback](../frontend/features/auth/screens/AuthCallbackPage.tsx)<br>Pages: [app/auth/callback/page.tsx](../frontend/app/auth/callback/page.tsx) | Integrated | Thiện (Thien-create) | The frontend callback page exchanges the short-lived one-time code. Google provider sign-in remains opt-in and has not had browser or deployment smoke tests. |
 | `GET /api/v1/auth/google/login` | `auth_google_login` | [features/auth/RegisterForm.tsx :: googleLoginUrl](../frontend/features/auth/RegisterForm.tsx) | — | Planned | Thiện (Thien-create) | Deferred — Future Phase. URL tồn tại nhưng nút Google bị JSX comment; không có luồng web đang bật. |
 | `POST /api/v1/auth/login` | `auth_login` | [features/auth/api.ts :: login](../frontend/features/auth/api.ts) | [features/auth/LoginForm.tsx :: login](../frontend/features/auth/LoginForm.tsx)<br>Pages: [app/login/page.tsx](../frontend/app/login/page.tsx)<br>[app/page.tsx](../frontend/app/page.tsx) | Integrated | Thiện (Thien-create) | Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment. |
 | `POST /api/v1/auth/logout` | `auth_logout` | [features/auth/api.ts :: logout](../frontend/features/auth/api.ts) | [features/navigation/Sidebar.tsx :: logout](../frontend/features/navigation/Sidebar.tsx)<br>[features/navigation/Topbar.tsx :: logout](../frontend/features/navigation/Topbar.tsx)<br>Pages: [app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/post/[id]/share/page.tsx](../frontend/app/post/[id]/share/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx)<br>[app/profile/[id]/page.tsx](../frontend/app/profile/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Thiện (Thien-create) | POST khi có refresh token lưu; sau đó xóa session cục bộ. |
@@ -3363,12 +3419,12 @@ GitHub PR inventory trả danh sách rỗng khi rà soát; không có PR/review 
 
 Consistency và backward compatibility là hai kiểm tra độc lập: implementation và tài liệu có thể cùng đổi mà vẫn làm client cũ hỏng. Giữ check hiện có `python -m scripts.check_api_contract --check-docs`; bổ sung baseline OpenAPI thực tế, JSON sắp xếp ổn định và công cụ oasdiff 1.39.0 được pin cùng SHA-256 archive theo platform.
 
-**Trạng thái baseline: approved (15/12/2026).** Bình (zaabinh), owner API governance (#1), duyệt baseline v1 trong [PR #12](https://github.com/zaabinh/SE347-UITConnect/pull/12). Snapshot tại `docs/openapi/approved-v1.json`, metadata tại `docs/openapi/approved-v1.metadata.json`, nguồn commit `fa33563a353ff183d1962e4cfcad368c40eb1005`; nội dung trùng byte với candidate `docs/openapi/candidate-v1.json` (nguồn `85ca80210a02919705498c585f641d951d159364`), không có thay đổi API trong bước duyệt. Candidate được giữ làm bằng chứng provenance; cả hai được sinh bằng FastAPI, không phải OpenAPI viết tay.
+**Trạng thái baseline: approved (15/12/2026).** Bình (zaabinh), owner API governance (#1), duyệt baseline v1 trong [PR #12](https://github.com/zaabinh/SE347-UITConnect/pull/12). Snapshot tại `docs/openapi/approved-v1.json`, metadata tại `docs/openapi/approved-v1.metadata.json`, nguồn commit `fa33563a353ff183d1962e4cfcad368c40eb1005`. Candidate hiện tại là một snapshot riêng, chưa được duyệt; thay đổi tích hợp thêm `POST /api/v1/auth/google/exchange` với contract public và one-time callback code. Tuyệt đối không chép candidate lên approved baseline để làm compatibility check đạt. Cả hai snapshot được sinh bằng FastAPI, không phải OpenAPI viết tay.
 
 Tái tạo từ repository/backend với đúng dependency lock của source:
 
 ```sh
-python -m scripts.api_baseline --source 85ca80210a02919705498c585f641d951d159364
+python -m scripts.api_baseline --source <full-source-commit-sha>
 python -m scripts.api_baseline --verify
 python -m scripts.check_api_contract --check-docs --export "${TMPDIR:-/tmp}/uitconnect-openapi.json"
 python -m scripts.install_oasdiff
@@ -3401,7 +3457,7 @@ Checklist này tách bằng chứng mã nguồn khỏi xác minh môi trường.
 | B — Register/login | Thiện + Na | Pending | auth router; LoginForm/RegisterForm; frontend/tests/api-v1.test.cjs | Chạy account thử, kiểm tra profile-completion redirect, lỗi duplicate/password/banned và không lộ secret. |
 | B — Access/refresh/logout | Thiện + Na | Pending | frontend/shared/api/axios.ts; auth application | Kiểm tra hết hạn access, refresh retry một lần, session hết hạn, logout xóa storage; account admin thử riêng. |
 | B — Session restore/errors/redirects | Thiện + Na | Pending | frontend/features/auth/useAuthGuard.ts; features/users/screens/CompleteProfilePage.tsx | Reload protected page, user chưa hoàn thành profile, 401/403 ProblemDetails, frontend redirect và profile-completion v1. |
-| B — Google OAuth/callback v1 | Thiện | N/A | Auth routes còn đăng ký; RegisterForm nút Google đang comment | N/A — Future Phase / Deferred. Không triển khai hoặc thêm callback; chỉ ghi actual legacy implementation ở mục 4; không chặn release vì chưa tích hợp Google. |
+| B — Google OAuth/callback v1 | Thiện | N/A | Auth routes còn đăng ký; RegisterForm nút Google đang comment | Google provider sign-in vẫn opt-in/deferred; callback đổi code provider thành one-time code rồi frontend gọi exchange. Local contract coverage không xác nhận Google provider đã cấu hình hoặc chạy trên browser/deployment. |
 | C — Xác định frontend đã deploy | Bình + Na | Pending | Mục 17 legacy mapping; chưa có previous deployed frontend artifact | API v1 không giữ alias legacy. Nếu frontend production còn gọi route cũ, rollout backend trước sẽ breaking: cần kế hoạch cutover có kiểm soát cùng đợt release, không giả định tương thích. |
 | C — DB → backend → smoke → frontend → E2E | Bình + Na | Pending | docker-compose.yml db-init dependency; render.yaml không có preDeployCommand | Chạy một migration job riêng, chờ thành công, deploy backend python -m app, smoke backend, deploy frontend đã build đúng origin, rồi E2E. Render phải thực thi migration riêng trước deploy; config hiện không tự đảm bảo bước đó. |
 | C — Backend phục vụ frontend trước rollout | Bình + Na + maintainer domain liên quan (mục 19) | Pending | Approved baseline v1 đã có (mục 20); artifacts frontend trước/mới chưa được đối chiếu | Chạy smoke với frontend artifact trước và mới; chỉ tiếp tục nếu các request thực tế còn hợp lệ. Dừng rollout nếu thiếu baseline/cutover plan cho legacy routes. |

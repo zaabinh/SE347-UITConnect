@@ -83,7 +83,7 @@ type RetryableRequestConfig = InternalAxiosRequestConfig & {
 let refreshPromise: Promise<string | null> | null = null;
 
 function isAnonymousAuthRequest(url?: string) {
-  return /^\/auth\/(login|register|refresh|logout|forgot-password|reset-password|verify-email|resend-verification|google\/login|google\/callback)(?:\?|$)/.test(url ?? '');
+  return /^\/auth\/(login|register|refresh|logout|forgot-password|reset-password|verify-email|resend-verification|google\/login|google\/callback|google\/exchange)(?:\?|$)/.test(url ?? '');
 }
 
 export function getAccessToken() {
@@ -212,7 +212,9 @@ api.interceptors.request.use((config) => {
 
   config.headers ??= new AxiosHeaders();
 
-  if (token) {
+  if (isAnonymousAuthRequest(config.url)) {
+    delete config.headers.Authorization;
+  } else if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
 
@@ -233,11 +235,13 @@ api.interceptors.response.use(
     const isUnauthorized = axiosError.response?.status === 401;
     const isRefreshRequest =
       originalRequest.url?.includes('/auth/refresh');
+    const isAnonymousRequest = isAnonymousAuthRequest(originalRequest.url);
 
     if (
       isUnauthorized &&
       !originalRequest._retry &&
-      !isRefreshRequest
+      !isRefreshRequest &&
+      !isAnonymousRequest
     ) {
       originalRequest._retry = true;
 

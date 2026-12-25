@@ -9,11 +9,7 @@
   ],
   [
     "DELETE",
-    "/auth/sessions/{session_id}"
-  ],
-  [
-    "DELETE",
-    "/follow/{user_id}"
+    "/api/v1/notifications/{notification_id}"
   ],
   [
     "DELETE",
@@ -109,15 +105,7 @@
   ],
   [
     "GET",
-    "/auth/preferences"
-  ],
-  [
-    "GET",
-    "/auth/sessions"
-  ],
-  [
-    "GET",
-    "/auth/users/{user_id}"
+    "/api/v1/tags/trending"
   ],
   [
     "GET",
@@ -209,11 +197,7 @@
   ],
   [
     "POST",
-    "/auth/change-password"
-  ],
-  [
-    "POST",
-    "/auth/complete-profile"
+    "/api/v1/posts/{post_id}/reports"
   ],
   [
     "POST",
@@ -221,47 +205,7 @@
   ],
   [
     "POST",
-    "/auth/google/exchange"
-  ],
-  [
-    "POST",
-    "/auth/login"
-  ],
-  [
-    "POST",
-    "/auth/logout"
-  ],
-  [
-    "POST",
-    "/auth/refresh"
-  ],
-  [
-    "POST",
-    "/auth/register"
-  ],
-  [
-    "POST",
-    "/auth/resend-verification"
-  ],
-  [
-    "POST",
-    "/auth/reset-password"
-  ],
-  [
-    "POST",
-    "/auth/verify-email"
-  ],
-  [
-    "POST",
-    "/follow/{user_id}"
-  ],
-  [
-    "POST",
-    "/upload/image"
-  ],
-  [
-    "POST",
-    "/users/me/notifications/{notification_id}/read"
+    "/api/v1/posts/{post_id}/views"
   ],
   [
     "PUT",
@@ -273,10 +217,26 @@
   ],
   [
     "PUT",
-    "/auth/preferences"
+    "/api/v1/admin/users/{user_id}/ban"
   ],
   [
     "PUT",
-    "/users/me"
+    "/api/v1/notifications/{notification_id}/read"
+  ],
+  [
+    "PUT",
+    "/api/v1/posts/{post_id}/bookmarks/me"
+  ],
+  [
+    "PUT",
+    "/api/v1/posts/{post_id}/likes/me"
+  ],
+  [
+    "PUT",
+    "/api/v1/users/me/profile-completion"
+  ],
+  [
+    "PUT",
+    "/api/v1/users/{user_id}/followers/me"
   ]
 ]

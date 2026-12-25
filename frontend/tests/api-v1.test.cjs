@@ -95,6 +95,17 @@ function problem(config, status = 401) {
     { status, data, headers: { 'content-type': 'application/problem+json' }, config });
 }
 
+test('Google callback exchanges a one-time code through public auth v1', async () => {
+  reset();
+  const result = { ...tokens, next_path: '/complete-profile' };
+  reply = () => ({ data: result });
+  assert.deepEqual(await authApi.exchangeGoogleCallback('c'.repeat(32)), result);
+  assert.equal(requests[0].method, 'post');
+  assert.equal(requests[0].url, '/auth/google/exchange');
+  assert.deepEqual(body(requests[0]), { code: 'c'.repeat(32) });
+  assert.equal(requests[0].headers.get('Authorization'), undefined);
+  assert.equal(requests.length, 1);
+});
 test('profile completion uses v1 PUT, preserves its payload and stores the returned identity', async () => {
   reset();
   const payload = { username: 'student', full_name: 'Student Name', bio: null, interest_tags: ['python'] };
@@ -235,7 +246,7 @@ test('auth forms use the original anonymous POST resources and payloads', async 
 
 test('anonymous auth requests carry no bearer and never trigger token refresh', async () => {
   reset();
-  for (const name of ['login', 'register', 'refresh', 'logout', 'forgot-password', 'reset-password', 'verify-email', 'resend-verification']) {
+  for (const name of ['login', 'register', 'refresh', 'logout', 'forgot-password', 'reset-password', 'verify-email', 'resend-verification', 'google/exchange']) {
     reply = (config) => { throw problem(config); };
     const before = requests.length;
     await assert.rejects(auth.api.post(`/auth/${name}`, { token: 'invalid' }));
