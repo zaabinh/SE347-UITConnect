@@ -37,7 +37,7 @@ These values are empty in every checked-in export.
 ## What to run
 
 - **00 - System & Health:** root, health and framework OpenAPI smoke, no login.
-- **01–11:** the complete domain catalog, **62 unique REST operations** including
+- **01–11:** the complete domain catalog, **64 unique REST operations** including
   the two system operations. Catalog requests outside 00 skip unless
   `run_catalog=true`. Select individual requests after supplying their resource
   prerequisites; catalog order is a reference, not an integration workflow.
@@ -136,11 +136,11 @@ there is no database reset command in this collection.
 | Feed & Search | 1 | 1 |
 | Recommendations | 6 | 6 |
 | Media | 1 | 1 |
-| Notifications | 3 | 3 |
+| Notifications | 5 | 3 |
 | Moderation & Admin | 12 | 12 |
-| **Total** | **62** | **56** |
+| **Total** | **64** | **56** |
 
-The collection has **155 requests**: catalog plus workflow/negative/cleanup
+The collection has **157 requests**: catalog plus workflow/negative/cleanup
 variants and one framework `/openapi.json` request (not a REST operation).
 Schema validation against Postman's official v2.1 JSON Schema passed. Backend
 final regression: 390 passed, 0 failed/skipped (40 warnings). Frontend API

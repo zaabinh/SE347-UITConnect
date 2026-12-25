@@ -1,14 +1,30 @@
+from sqlalchemy import false, func
+
 from app.db.repository import Repository
 from app.modules.notifications.models import Notification
 from app.modules.users.models import Follow, User
 
 
 class NotificationRepository(Repository):
-    def for_user(self, user_id, unread_only=False):
+    def for_user(self, user_id, unread_only=False, limit=None, before_id=None):
         query = self.query(Notification).filter(Notification.user_id == user_id)
         if unread_only:
-            query = query.filter(Notification.is_read.is_(False))
-        return query.order_by(Notification.created_at.desc(), Notification.id.desc()).all()
+            query = query.filter(Notification.is_read == false())
+        if limit is None and before_id is None:
+            return query.order_by(Notification.created_at.desc(), Notification.id.desc()).all()
+        if before_id is not None:
+            query = query.filter(Notification.id < before_id)
+        query = query.order_by(Notification.id.desc())
+        return query.limit(limit).all() if limit is not None else query.all()
+
+    def unread_count(self, user_id):
+        return self.query(func.count(Notification.id)).filter(
+            Notification.user_id == user_id, Notification.is_read == false()).scalar()
+
+    def mark_all_read(self, user_id):
+        return self.query(Notification).filter(
+            Notification.user_id == user_id, Notification.is_read == false(),
+        ).update({Notification.is_read: True}, synchronize_session=False)
 
     def owned(self, user_id, notification_id):
         return self.query(Notification).filter(Notification.id == notification_id,

@@ -598,6 +598,34 @@
       ]
     },
     {
+      "operation_id": "notifications_mark_all_read",
+      "method": "PUT",
+      "path": "/api/v1/notifications/read-all",
+      "status": "No Consumer",
+      "clients": [],
+      "consumers": [],
+      "notes": "Chưa có luồng web gọi operation này.",
+      "maintainer": "Đăng (hmhdang)",
+      "maintainer_evidence": [
+        "user-assignment: Notifications & Event Flows",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/8"
+      ]
+    },
+    {
+      "operation_id": "notifications_unread_count",
+      "method": "GET",
+      "path": "/api/v1/notifications/unread-count",
+      "status": "No Consumer",
+      "clients": [],
+      "consumers": [],
+      "notes": "Chưa có luồng web gọi operation này.",
+      "maintainer": "Đăng (hmhdang)",
+      "maintainer_evidence": [
+        "user-assignment: Notifications & Event Flows",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/8"
+      ]
+    },
+    {
       "operation_id": "notifications_delete",
       "method": "DELETE",
       "path": "/api/v1/notifications/{notification_id}",

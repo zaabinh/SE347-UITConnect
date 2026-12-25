@@ -362,6 +362,26 @@
       "security": "active_user"
     },
     {
+      "legacy": [],
+      "method": "PUT",
+      "path": "/api/v1/notifications/read-all",
+      "operation_id": "notifications_mark_all_read",
+      "response": "MarkAllReadResponse",
+      "status": 200,
+      "request": null,
+      "security": "active_user"
+    },
+    {
+      "legacy": [],
+      "method": "GET",
+      "path": "/api/v1/notifications/unread-count",
+      "operation_id": "notifications_unread_count",
+      "response": "UnreadCountResponse",
+      "status": 200,
+      "request": null,
+      "security": "active_user"
+    },
+    {
       "legacy": [
         "DELETE /users/me/notifications/{notification_id}"
       ],
