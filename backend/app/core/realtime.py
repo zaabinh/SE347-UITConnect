@@ -95,8 +95,9 @@ class RealtimeHub:
         self.tasks.append(asyncio.create_task(self._recheck_loop()))
         if redis_url:
             self.relay = RedisRelay(redis_url, channel, self._deliver)
-            self.tasks += [asyncio.create_task(self.relay.publish_loop()),
-                           asyncio.create_task(self.relay.subscribe_loop())]
+            publisher = asyncio.create_task(self.relay.publish_loop())
+            subscriber = asyncio.create_task(self.relay.subscribe_loop())
+            self.tasks += [publisher, subscriber]
 
     async def stop(self) -> None:
         self.loop = None
