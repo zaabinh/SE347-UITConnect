@@ -22,7 +22,7 @@ export default function RelatedPosts({ posts }: RelatedPostsProps) {
 
   if (!posts || posts.length === 0) {
     return (
-      <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-card">
+      <section className="rounded-3xl shadow-card bg-forum-surface p-5">
         <h3 className="text-lg font-semibold text-slate-900">{t('postRelatedTitle')}</h3>
         <div className="mt-4 text-center text-sm text-slate-500">
           {t('relatedEmpty')}
@@ -32,7 +32,7 @@ export default function RelatedPosts({ posts }: RelatedPostsProps) {
   }
 
   return (
-    <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-card">
+    <section className="rounded-3xl shadow-card bg-forum-surface p-5">
       <div className="flex items-center justify-between">
         <h3 className="text-lg font-semibold text-slate-900">{t('postRelatedTitle')}</h3>
         {posts[0]?.similarity_score !== undefined && (
@@ -45,7 +45,7 @@ export default function RelatedPosts({ posts }: RelatedPostsProps) {
             key={post.id}
             type="button"
             onClick={() => router.push(`/post/${post.id}`)}
-            className="group flex w-full flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-3 text-left transition-all duration-200 hover:border-forum-primary/60 hover:bg-forum-primary/[0.04]"
+            className="group flex w-full flex-col gap-2 rounded-2xl bg-uit-50 p-3 text-left transition-all duration-200 hover:bg-uit-100"
           >
             {/* Similarity badge và reason */}
             {similarity_score !== undefined && (

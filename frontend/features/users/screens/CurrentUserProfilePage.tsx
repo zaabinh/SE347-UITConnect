@@ -36,20 +36,20 @@ export default function CurrentUserProfilePage() {
 
   return (
     <main className="mx-auto max-w-3xl p-6">
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card">
+      <div className="rounded-2xl shadow-card bg-forum-surface p-6">
         <h1 className="text-2xl font-bold">{profile.full_name}</h1>
         <p className="mt-1 text-slate-600">@{profile.username}</p>
         <p className="mt-4 text-slate-700">{profile.bio || t('profileNoBioShort')}</p>
         <div className="mt-6 grid gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-slate-200 p-3">
+          <div className="rounded-xl bg-uit-50 p-3">
             <p className="text-xs uppercase tracking-wide text-slate-500">{t('profileMajor')}</p>
             <p className="mt-1 font-semibold text-slate-900">{profile.major || t('profileNotSet')}</p>
           </div>
-          <div className="rounded-xl border border-slate-200 p-3">
+          <div className="rounded-xl bg-uit-50 p-3">
             <p className="text-xs uppercase tracking-wide text-slate-500">{t('profileAcademicYear')}</p>
             <p className="mt-1 font-semibold text-slate-900">{profile.academic_year || t('profileNotSet')}</p>
           </div>
-          <div className="rounded-xl border border-slate-200 p-3">
+          <div className="rounded-xl bg-uit-50 p-3">
             <p className="text-xs uppercase tracking-wide text-slate-500">{t('profileCareerGoal')}</p>
             <p className="mt-1 font-semibold text-slate-900">{profile.career_goal || t('profileNotSet')}</p>
           </div>

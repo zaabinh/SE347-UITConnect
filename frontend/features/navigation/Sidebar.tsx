@@ -62,36 +62,28 @@ function Sidebar({ isCollapsed, isMobileOpen, onToggleCollapse, onCloseMobile }:
       return pathname.startsWith(href);
     }
 
-    if (href.includes('?')) {
-      const [path, query] = href.split('?');
-      return pathname === path && searchParams.get('tab') === new URLSearchParams(query).get('tab');
-    }
-
-    if (href === '/feed') {
-      return pathname === '/feed' && !searchParams.get('tab');
-    }
-
-    return pathname === href;
+    const [path, search] = href.split('?');
+    return pathname === path && searchParams.get('tab') === new URLSearchParams(search).get('tab');
   };
 
-  const isCreateActive = pathname === '/create';
+  const isCreateActive = pathname === '/create' || pathname === '/post/create';
 
   return (
     <>
-      {isMobileOpen ? <button type="button" className="fixed inset-0 z-30 bg-slate-950/30 md:hidden" onClick={onCloseMobile} aria-label={t('sidebarClose')} /> : null}
+      {isMobileOpen ? <button type="button" className="fixed inset-0 z-[55] bg-slate-950/30 md:hidden" onClick={onCloseMobile} aria-label={t('sidebarClose')} /> : null}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex h-[100dvh] max-h-[100dvh] w-60 md:top-[5.25rem] md:h-auto md:max-h-none flex-col overflow-hidden border-r border-slate-200/80 bg-white py-4 transition-[width,padding,transform] duration-300 ease-in-out ${isCollapsed ? 'px-3 md:px-2' : 'px-3'} ${
+        className={`fixed inset-y-0 left-0 z-[60] md:z-40 flex h-[100dvh] max-h-[100dvh] w-60 md:top-[5.25rem] md:h-auto md:max-h-none flex-col overflow-hidden shadow-card bg-forum-navigation py-4 transition-[width,padding,transform] duration-300 ease-in-out ${isCollapsed ? 'px-3 md:px-2' : 'px-3'} ${
           isMobileOpen ? 'translate-x-0' : '-translate-x-full'
         } ${desktopWidthClass} md:translate-x-0`}
       >
         <div className={`mb-5 flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'} gap-3`}>
           <div className={`min-w-0 ${sectionVisibilityClass}`}>
-            <p className="text-[13px] font-medium text-ink-400">{t('sidebarMenu')}</p>
+            <p className="text-[13px] font-medium text-ink-600">{t('sidebarMenu')}</p>
           </div>
           <button
             type="button"
             onClick={onToggleCollapse}
-            className={`hidden h-10 w-10 items-center justify-center rounded-2xl border border-slate-200/80 bg-white text-ink-600 transition-transform duration-300 ease-in-out hover:border-uit-300 hover:text-uit-700 md:flex ${
+            className={`hidden h-10 w-10 items-center justify-center rounded-2xl shadow-sm hover:bg-uit-50 bg-forum-surface text-ink-600 transition-transform duration-300 ease-in-out hover:text-uit-700 md:flex ${
               isCollapsed ? 'rotate-180' : ''
             }`}
             aria-label={isCollapsed ? t('sidebarExpand') : t('sidebarCollapse')}
@@ -106,13 +98,15 @@ function Sidebar({ isCollapsed, isMobileOpen, onToggleCollapse, onCloseMobile }:
               <Link
                 href="/create"
                 onClick={onCloseMobile}
+                aria-current={isCreateActive ? 'page' : undefined}
+                title={t('sidebarNewPost')}
                 className={`group flex h-12 items-center gap-3 overflow-hidden rounded-2xl pr-3 text-[15px] font-medium transition-all duration-300 ease-in-out ${
-                  isCreateActive ? 'bg-uit-50 text-uit-700' : 'text-ink-600 hover:bg-slate-100 hover:text-ink-900'
+                  isCreateActive ? 'bg-uit-600 text-white font-semibold' : 'text-ink-600 hover:bg-slate-100 hover:text-ink-900'
                 } w-full ${isCollapsed ? 'md:pr-0' : ''}`}
               >
                 <span
                   className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition-all duration-200 ease-in-out ${
-                    isCreateActive ? 'text-uit-600' : 'text-ink-500 group-hover:text-ink-900'
+                    isCreateActive ? 'text-white' : 'text-ink-500 group-hover:text-ink-900'
                   }`}
                 >
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center">
@@ -139,13 +133,15 @@ function Sidebar({ isCollapsed, isMobileOpen, onToggleCollapse, onCloseMobile }:
                     key={label}
                     href={href}
                     onClick={onCloseMobile}
+                    aria-current={isActive ? 'page' : undefined}
+                    title={label}
                     className={`group flex h-12 items-center gap-3 rounded-2xl pr-3 text-[15px] font-medium transition-colors duration-200 ${
-                      isActive ? 'bg-uit-50 text-uit-700 font-semibold' : 'text-ink-600 hover:bg-slate-100 hover:text-ink-900'
+                      isActive ? 'bg-uit-600 text-white font-semibold' : 'text-ink-600 hover:bg-slate-100 hover:text-ink-900'
                     } ${isCollapsed ? 'md:pr-0' : ''}`}
                   >
                     <span
                       className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${
-                        isActive ? 'text-uit-600' : 'text-ink-500 group-hover:text-ink-900'
+                        isActive ? 'text-white' : 'text-ink-500 group-hover:text-ink-900'
                       }`}
                     >
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center">

@@ -21,9 +21,10 @@ type PostDetailProps = {
   bookmarked: boolean;
   onLikeToggle: (postId: number) => Promise<boolean>;
   onBookmarkToggle: (postId: number) => Promise<boolean>;
+  onCommentCount: (count: number) => void;
 };
 
-export default function PostDetail({ post, author, currentUser, isOwner, liked, bookmarked, onLikeToggle, onBookmarkToggle }: PostDetailProps) {
+export default function PostDetail({ post, author, currentUser, isOwner, liked, bookmarked, onLikeToggle, onBookmarkToggle, onCommentCount }: Readonly<PostDetailProps>) {
   const router = useRouter();
   const { t } = useI18n();
   const catalog = useTagCatalog(post.tags.length > 0);
@@ -47,7 +48,7 @@ export default function PostDetail({ post, author, currentUser, isOwner, liked, 
               <span>/</span>
               <span>{formatRelativeTime(post.createdAt)}</span>
               <span>/</span>
-              <span>{post.views} views</span>
+              <span>{post.views} {t('postViews')}</span>
             </div>
           </div>
         </div>
@@ -67,7 +68,7 @@ export default function PostDetail({ post, author, currentUser, isOwner, liked, 
         </div>
 
         {post.image ? (
-          <div className="relative mt-6 h-80 overflow-hidden rounded-[24px] border border-slate-200">
+          <div className="relative mt-6 h-80 overflow-hidden rounded-[24px]">
             <Image src={post.image} alt={post.title} fill className="object-cover" />
           </div>
         ) : null}
@@ -78,12 +79,12 @@ export default function PostDetail({ post, author, currentUser, isOwner, liked, 
           ))}
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-5">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 pt-5">
           {isOwner ? (
             <button
               type="button"
               onClick={() => router.push(`/edit/${post.id}`)}
-              className="rounded-2xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 transition-all duration-200 hover:border-forum-primary hover:text-forum-primary"
+              className="rounded-2xl bg-uit-100/70 hover:bg-uit-200 px-4 py-2 text-sm font-semibold text-slate-600 transition-all duration-200 hover:text-forum-primary"
             >
               {t('postEdit')}
             </button>
@@ -102,7 +103,7 @@ export default function PostDetail({ post, author, currentUser, isOwner, liked, 
       </article>
 
       <div id={`comments-${post.id}`}>
-        <CommentSection postId={post.id} currentUser={currentUser} />
+        <CommentSection postId={post.id} currentUser={currentUser} onCountChange={onCommentCount} />
       </div>
     </div>
   );

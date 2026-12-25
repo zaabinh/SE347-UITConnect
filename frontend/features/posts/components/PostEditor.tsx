@@ -88,7 +88,7 @@ function DraftSuggestions({
   useEffect(() => scheduleTagSuggestions(draft, (next) => setResolved({ draft, result: next })), [draft, retry]);
 
   return (
-    <section aria-labelledby="draft-tag-suggestions" className="space-y-2 rounded-2xl border border-uit-100 bg-uit-50/40 p-4">
+    <section aria-labelledby="draft-tag-suggestions" className="space-y-2 rounded-2xl bg-uit-50 p-4">
       <h3 id="draft-tag-suggestions" className="text-sm font-semibold text-uit-800">{t('editorSuggestions')}</h3>
       <div aria-live="polite" className="space-y-2 text-xs text-slate-600">
         {result.source === 'loading' && <output>{t('editorFindingTags')}</output>}
@@ -170,7 +170,7 @@ function TagPicker({ title, content, selected, onAdd, onRemove }: Readonly<TagPi
             }
           }}
           placeholder={t('editorAddTagPlaceholder')}
-          className="min-w-0 flex-1 rounded-2xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-forum-primary"
+          className="min-w-0 flex-1 rounded-2xl field px-4 py-2.5 text-sm"
         />
         <Button type="button" variant="outline" disabled={!query || selected.includes(query)} onClick={() => add(query)}>
           {t('editorAddTag')}
@@ -207,7 +207,7 @@ export default function PostEditor({ mode, initialValue = emptyDraft, onSubmit, 
     <div className="grid grid-cols-1 gap-6 [overflow-wrap:anywhere] xl:grid-cols-[minmax(0,1fr)_380px]">
       <section className="card-surface p-6">
         <div className="space-y-5">
-          <Input id="post-title" label={t('editorTitle')} value={draft.title} onChange={(event) => setDraft((prev) => ({ ...prev, title: event.target.value }))} placeholder={t('editorTitlePlaceholder')} />
+          <Input id="post-title" label={t('editorTitle')} value={draft.title} onChange={(event) => setDraft((prev) => ({ ...prev, title: event.target.value }))} placeholder={t('editorTitlePlaceholder')} className="text-lg font-semibold text-ink-900" />
           {titleError ? <p className="text-xs font-medium text-rose-600">{titleError}</p> : null}
           <label className="block space-y-2">
             <span className="text-sm font-medium text-slate-700">{t('editorContent')}</span>
@@ -215,7 +215,7 @@ export default function PostEditor({ mode, initialValue = emptyDraft, onSubmit, 
               value={draft.content}
               onChange={(event) => setDraft((prev) => ({ ...prev, content: event.target.value }))}
               placeholder={t('editorContentPlaceholder')}
-              className="min-h-[320px] w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm leading-7 text-slate-700 outline-none transition-all duration-200 focus:border-forum-primary"
+              className="min-h-[320px] w-full rounded-2xl field px-4 py-3 text-sm leading-7 text-slate-700"
             />
           </label>
           <div className="space-y-3">
@@ -258,9 +258,9 @@ export default function PostEditor({ mode, initialValue = emptyDraft, onSubmit, 
             onRemove={(tag) => setDraft((prev) => ({ ...prev, tags: prev.tags.filter((item) => item !== tag) }))}
           />
         </div>
-        <div className="mt-6 flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-5">
+        <div className="mt-6 flex flex-wrap justify-end gap-3 pt-5">
           {mode === 'edit' && onDelete ? (
-            <Button type="button" variant="outline" className="border-rose-200 text-rose-500 hover:border-rose-300 hover:text-rose-600" onClick={onDelete}>
+            <Button type="button" variant="outline" className="!bg-rose-500/10 text-rose-500 hover:!bg-rose-500/20 hover:text-rose-600" onClick={onDelete}>
               {t('editorDeletePost')}
             </Button>
           ) : null}
@@ -288,11 +288,11 @@ export default function PostEditor({ mode, initialValue = emptyDraft, onSubmit, 
           </div>
           <h4 className="text-2xl font-bold leading-tight text-slate-900">{draft.title || t('editorTitlePreview')}</h4>
           {draft.image ? (
-            <div className="relative h-52 overflow-hidden rounded-3xl border border-slate-200">
+            <div className="relative h-52 overflow-hidden rounded-3xl">
               <Image src={draft.image} alt={t('editorPreview')} fill className="object-cover" />
             </div>
           ) : (
-            <div className="flex h-52 items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-slate-50 text-sm text-slate-400">
+            <div className="flex h-52 items-center justify-center rounded-3xl bg-uit-50 text-sm text-slate-400">
               {t('editorImagePreview')}
             </div>
           )}

@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta
 from types import SimpleNamespace
-from sqlalchemy import Select, case, func, select
+from sqlalchemy import Select, case, false, func, select
 from sqlalchemy.orm import Session, joinedload
 from app.modules.comments.models import Comment
 from app.modules.posts.models import Post, PostLike, PostShare, PostTag, PostView, Tag, Bookmark
@@ -881,11 +881,29 @@ def hybrid_history(db: Session, user: User, ids: list[int]) -> tuple[list[Post],
     return history, votes
 
 
-def feed_ids(viewer: str, search: str, tag: str, mode: str) -> Select:
+def _contains(db: Session, column, term: str):
+    """Case- and accent-insensitive literal match for a folded term."""
+    if db.get_bind().dialect.name == "sqlite":
+        db.connection().connection.driver_connection.create_function("feed_fold", 1, fold)
+        return func.instr(func.feed_fold(column), term) > 0
+    # CHARINDEX treats %, _ and brackets as literal characters on SQL Server.
+    value = func.replace(func.replace(column, "Đ", "D"), "đ", "d")
+    return func.charindex(term, value.collate("Latin1_General_100_CI_AI")) > 0
+
+
+def _author_matches(db: Session, term: str):
+    if not term:
+        return false()
+    return Post.author.has(_contains(db, User.full_name, term)
+                           | _contains(db, func.coalesce(User.username, ""), term))
+
+
+def feed_ids(db: Session, viewer: str, search: str, tag: str, mode: str) -> Select:
     query = select(Post.id).where(visible_post())
     if search:
         term = f"%{search}%"
-        query = query.where(Post.title.ilike(term) | Post.content.ilike(term))
+        query = query.where(Post.title.ilike(term) | Post.content.ilike(term)
+                            | _author_matches(db, fold(search)))
     if tag:
         query = query.join(PostTag, PostTag.post_id == Post.id).join(Tag).where(Tag.slug == slugify(tag))
     if mode == "following":
@@ -948,20 +966,13 @@ def _literal_matches(db: Session, query: Select, text: str) -> Select:
     term = fold(text)
     if not term:
         return query.where(False)
-    if db.get_bind().dialect.name == "sqlite":
-        db.connection().connection.driver_connection.create_function("feed_fold", 1, fold)
-        return query.where((func.instr(func.feed_fold(Post.title), term) > 0)
-                           | (func.instr(func.feed_fold(Post.content), term) > 0))
-    # CHARINDEX treats %, _ and brackets as literal characters on SQL Server.
-    def matches(column):
-        value = func.replace(func.replace(column, "Đ", "D"), "đ", "d")
-        return func.charindex(term, value.collate("Latin1_General_100_CI_AI")) > 0
-
-    return query.where(matches(Post.title) | matches(Post.content))
+    return query.where(_contains(db, Post.title, term) | _contains(db, Post.content, term)
+                       | _author_matches(db, term))
 
 
 def documents(db: Session, query: Select) -> list[Document]:
-    rows = db.execute(query.with_only_columns(Post.id, Post.title, Post.content)
+    rows = db.execute(query.join(Post.author)
+                      .with_only_columns(Post.id, Post.title, Post.content, User.full_name, User.username)
                       .order_by(Post.created_at.desc(), Post.id.desc()))
     return [Document(*row) for row in rows]
 

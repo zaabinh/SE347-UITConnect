@@ -5,12 +5,14 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import PageLoading from '@/shared/ui/PageLoading';
 import Sidebar from '@/features/navigation/Sidebar';
 import Topbar from '@/features/navigation/Topbar';
+import FeedSort from '@/features/feed/components/FeedSort';
 import PostList from '@/features/feed/components/PostList';
 import { useI18n } from '@/shared/i18n';
 import LoadError from '@/shared/ui/LoadError';
 import { useAuthGuard } from '@/features/auth/useAuthGuard';
 import { feedUrl, resolveFeedSearch } from '@/features/feed/filters';
 import { tagForName, tagHref, useTagCatalog } from '@/features/tags/useTagCatalog';
+import type { SortOption } from '@/features/feed/types';
 import { useResponsiveSidebar } from '@/features/navigation/useResponsiveSidebar';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 
@@ -40,12 +42,12 @@ function FeedPageContent() {
   const blocked = !!error || (!!tag && (catalog.loading || catalog.failed));
   const panel = useRef<HTMLElement>(null);
   const [draft, setDraft] = useState<{ value: string; composing: boolean; origin: string } | null>(null);
+  const [sortBy, setSortBy] = useState<SortOption>('latest');
   const changeSearch = useCallback((value: string, composing = false) => {
     setDraft({ value, composing, origin: window.location.href });
   }, []);
 
   useEffect(() => {
-    panel.current?.scrollTo(0, 0);
     // A URL update can render after the next keystroke. Keep input started on that URL.
     const current = window.location.href;
     setDraft((pending) => pending?.origin === current ? pending : null);
@@ -72,6 +74,12 @@ function FeedPageContent() {
     }
   }, [draft, error, query, raw, requestedTag, search, tag, tagPage]);
 
+  // Opening or closing the post popup only changes ?post, so the feed keeps its place.
+  const filters = new URLSearchParams(query);
+  filters.delete('post');
+  const scrollKey = filters.toString();
+  useEffect(() => { panel.current?.scrollTo(0, 0); }, [scrollKey, slug]);
+
   const handleCloseMobileSidebar = useCallback(() => setIsMobileSidebarOpen(false), [setIsMobileSidebarOpen]);
   const handleToggleSidebarCollapse = useCallback(() => setIsSidebarCollapsed((prev) => !prev), [setIsSidebarCollapsed]);
   const handleOpenMobileSidebar = useCallback(() => setIsMobileSidebarOpen(true), [setIsMobileSidebarOpen]);
@@ -84,9 +92,14 @@ function FeedPageContent() {
   const sidebarOffsetClass = isSidebarCollapsed ? 'md:ml-16' : 'md:ml-60';
   const tab = tagPage ? null : searchParams.get('tab');
   const invalidSearch = error && /(?:^|\s)#/.test(raw);
+  const clearTag = () => router.push(feedUrl(query, { tag: null }), { scroll: false });
   const selectTag = (name: string) => {
     const selected = tagForName(catalog.tags, name);
     if (!selected) return;
+    if (!tagPage && selected.id === tag?.id) {
+      clearTag();
+      return;
+    }
     const target = tagPage ? tagHref(selected.slug) : feedUrl(query, {
       tag: selected.slug,
       ...(invalidSearch ? { q: '' } : {}),
@@ -108,6 +121,7 @@ function FeedPageContent() {
         userEmail={userEmail}
         searchQuery={draft?.value ?? raw}
         onSearchChange={changeSearch}
+        searchAction={<FeedSort value={sortBy} onChange={setSortBy} />}
       />
       <div className={`h-[calc(100dvh-5.25rem)] min-h-0 px-0 pt-0 pb-0 transition-[margin] duration-300 ease-in-out ${sidebarOffsetClass}`}>
         <section ref={panel} className="scroll-panel h-full w-full min-w-0 overflow-y-auto px-3 pt-6 pb-6">
@@ -142,10 +156,11 @@ function FeedPageContent() {
             blocked={blocked}
             activeTag={tag}
             searchQuery={search ?? ''}
+            sortBy={sortBy}
             feedMode={tab === 'following' || tab === 'trending' ? tab : 'for-you'}
             onSelectTag={selectTag}
-            onClearTag={() => router.push(feedUrl(query, { tag: null }), { scroll: false })}
-            onChangeMode={(mode) => router.push(feedUrl(query, { tab: mode }), { scroll: false })}
+            onClearTag={clearTag}
+            openPostId={Number(searchParams.get('post')) || null}
           />
         </section>
       </div>

@@ -108,7 +108,7 @@ def _search_snapshot(db: Session, query: Select, text: str, settings: Settings,
 
 def _search_feed(db: Session, viewer: str, text: str, tag: str, page: int, page_size: int,
                  orders: FeedOrders | None, settings: Settings, client: AIServiceClient | None) -> dict:
-    query = repository.feed_ids(viewer, "", tag, "for-you")
+    query = repository.feed_ids(db, viewer, "", tag, "for-you")
     key = (viewer, sha256(text.encode()).hexdigest(), tag, "semantic", REVISION, bool(client))
     snapshot = orders.lookup(key) if orders and page > 1 else None
     if snapshot is None:
@@ -139,7 +139,7 @@ def get_posts_feed(db: Session, current_user: User, page: int = 1, page_size: in
                             client if settings.ai_service_enabled else None)
     if mode == "trending":
         sort = "trending"
-    query = repository.feed_ids(viewer, search, tag, mode)
+    query = repository.feed_ids(db, viewer, search, tag, mode)
     key = (viewer, search, tag, mode, sort, hybrid)
     order = orders.get(key) if orders and page > 1 else None
     if order is None:

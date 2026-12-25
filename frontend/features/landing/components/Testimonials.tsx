@@ -41,7 +41,7 @@ export default function Testimonials() {
 
         <div className="grid md:grid-cols-3 gap-8">
           {testimonials.map((testimonial, index) => (
-            <div key={index} className="card-surface p-8 text-center group hover:shadow-xl hover:shadow-blue-100/50 transition-all">
+            <div key={index} className="card-surface p-8 text-center group transition-all">
               <div className="flex justify-center mb-6">
                 {[...Array(testimonial.rating)].map((_, i) => (
                   <FiStar key={i} className="h-5 w-5 text-yellow-400 fill-yellow-400" />

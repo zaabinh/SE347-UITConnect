@@ -20,7 +20,7 @@ export default function Features() {
       </h2>
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
         {features.map((feature, index) => (
-          <article key={feature.title} className="card-surface p-6 hover:shadow-lg transition-all group">
+          <article key={feature.title} className="card-surface p-6 transition-all group">
             <div className="mb-4 p-3 rounded-xl bg-gradient-to-br from-blue-50 to-indigo-50 w-fit">
               <feature.icon className="h-8 w-8 text-blue-600 group-hover:scale-110 transition-transform" />
             </div>

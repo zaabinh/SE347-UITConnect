@@ -395,7 +395,7 @@
           "symbol": "fetchCurrentUser"
         },
         {
-          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "file": "frontend/features/posts/components/PostDetailView.tsx",
           "symbol": "fetchCurrentUser"
         },
         {
@@ -658,7 +658,7 @@
       ],
       "consumers": [
         {
-          "file": "frontend/features/feed/components/PostList.tsx",
+          "file": "frontend/features/feed/components/QuickComposer.tsx",
           "symbol": "createPost"
         },
         {
@@ -708,7 +708,7 @@
       ],
       "consumers": [
         {
-          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "file": "frontend/features/posts/components/PostDetailView.tsx",
           "symbol": "getPost"
         },
         {
@@ -766,7 +766,7 @@
           "symbol": "unbookmarkPost"
         },
         {
-          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "file": "frontend/features/posts/components/PostDetailView.tsx",
           "symbol": "unbookmarkPost"
         }
       ],
@@ -793,7 +793,7 @@
           "symbol": "bookmarkPost"
         },
         {
-          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "file": "frontend/features/posts/components/PostDetailView.tsx",
           "symbol": "bookmarkPost"
         }
       ],
@@ -889,7 +889,7 @@
           "symbol": "unlikePost"
         },
         {
-          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "file": "frontend/features/posts/components/PostDetailView.tsx",
           "symbol": "unlikePost"
         }
       ],
@@ -916,7 +916,7 @@
           "symbol": "likePost"
         },
         {
-          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "file": "frontend/features/posts/components/PostDetailView.tsx",
           "symbol": "likePost"
         }
       ],
@@ -989,7 +989,7 @@
       ],
       "consumers": [
         {
-          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "file": "frontend/features/posts/components/PostDetailView.tsx",
           "symbol": "recordPostView"
         }
       ],
@@ -1030,7 +1030,7 @@
       ],
       "consumers": [
         {
-          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "file": "frontend/features/posts/components/PostDetailView.tsx",
           "symbol": "getSimilarPosts"
         }
       ],
@@ -1146,10 +1146,20 @@
       "operation_id": "recommendations_list_trending_tags",
       "method": "GET",
       "path": "/api/v1/tags/trending",
-      "status": "No Consumer",
-      "clients": [],
-      "consumers": [],
-      "notes": "Không tìm thấy luồng web gọi operation này.",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/feed/api.ts",
+          "symbol": "getTrendingTags"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/feed/components/TagsPanel.tsx",
+          "symbol": "getTrendingTags"
+        }
+      ],
+      "notes": "Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment.",
       "maintainer": "Chiều (hoaichieu-eng), Duy (DuyNgBa)",
       "maintainer_evidence": [
         "user-assignment: Feed, Search & Recommendation"
@@ -1232,7 +1242,7 @@
           "symbol": "getUserProfile"
         },
         {
-          "file": "frontend/features/posts/screens/PostDetailPage.tsx",
+          "file": "frontend/features/posts/components/PostDetailView.tsx",
           "symbol": "getUserProfile"
         }
       ],
@@ -1305,10 +1315,6 @@
       "consumers": [
         {
           "file": "frontend/features/users/screens/ProfilePage.tsx",
-          "symbol": "getMyProfile"
-        },
-        {
-          "file": "frontend/features/feed/components/PostList.tsx",
           "symbol": "getMyProfile"
         },
         {
