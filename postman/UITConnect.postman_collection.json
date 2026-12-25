@@ -3003,7 +3003,7 @@
               }
             ],
             "url": "{{base_url}}/api/v1/ai/drafts",
-            "description": "Operation: ai_generate_draft\nStatus: Implemented, off by default; runtime verification is reported separately\nPurpose: Generate an AI draft.\nContract: docs/API_CONTRACT.md (POST /api/v1/ai/drafts).\nAuthentication: active_user.\nExpected HTTP 200. \nPreconditions: AI_SERVICE_ENABLED and AI_DRAFT_ENABLED on CoreAPI, a running AI Service with a generation provider, APP_ENV=development. Otherwise the API returns 503 AI_UNAVAILABLE.\nQuery parameters: []\nFrontend: No Consumer.\nSide effects/retry: creates no post. Every request sent to the AI Service uses one daily quota, so do not retry blindly. Use synthetic data only.",
+            "description": "Operation: ai_generate_draft\nStatus: Implemented, off by default; runtime verification is reported separately\nPurpose: Generate an AI draft.\nContract: docs/API_CONTRACT.md (POST /api/v1/ai/drafts).\nAuthentication: active_user.\nExpected HTTP 200. \nPreconditions: AI_SERVICE_ENABLED and AI_DRAFT_ENABLED on CoreAPI, a running AI Service with a generation provider, APP_ENV=development. Otherwise the API returns 503 AI_UNAVAILABLE.\nQuery parameters: []\nFrontend: Integrated.\nSide effects/retry: creates no post. Every request sent to the AI Service uses one daily quota, so do not retry blindly. Use synthetic data only.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"topic\": \"Kinh nghiệm học môn Công nghệ Web\",\n  \"key_points\": [\n    \"Làm đồ án sớm\",\n    \"Học Git từ đầu\"\n  ],\n  \"tone\": \"friendly\",\n  \"language\": \"vi\"\n}",

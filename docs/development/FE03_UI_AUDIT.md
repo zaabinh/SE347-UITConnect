@@ -21,7 +21,8 @@
 | Sidebar, Topbar | Mở Settings | Không có API tuỳ chọn thông báo | Planned | Link cũ `/settings` | Hide mục trống, redirect về chỉnh sửa hồ sơ |
 | FeedPage, Topbar, FeedTabs, FeedSort, FeedFilter | Tìm bài, lọc thẻ, For You, Following, Trending và sắp xếp | GET `/feed`, GET `/users/me` | Có, TV | search, tag, mode, sort, page, page_size → PostListResponse. Profile → following_count | Keep. TG-01 dùng `/feed?tag={slug}&q={text}` cho một hashtag và phần từ khóa. Khi cuộn hết trang hiện tại, Feed tải trang tiếp theo nếu còn bài. Đổi bộ lọc sẽ quay về trang đầu |
 | PostList, PostEditor, hồ sơ | Chọn/bỏ thẻ, nhập thẻ mới | GET `/tags` | Có, TV | TagResponse[] và sở thích. Thẻ mới gửi cùng bài | Keep, ưu tiên sở thích rồi sắp xếp tên. Không gợi ý ngẫu nhiên |
-| Quick composer, PostEditor | AI Draft, gợi ý ngữ nghĩa | Không | Planned | Không có nguồn AI | Hide, chờ AI-01/TG-01 |
+| PostEditor (trang tạo bài) | Soạn nháp với AI | POST `/ai/drafts` | Có, TV, mặc định tắt | Chủ đề, ý chính, giọng văn, ngôn ngữ → bản nháp và thẻ có sẵn | Ẩn mặc định. Chỉ hiện khi build với `NEXT_PUBLIC_AI_DRAFT_ENABLED=true`. User xem trước, tự đưa vào form và tự đăng |
+| Quick composer, PostEditor | Gợi ý ngữ nghĩa | Không | Planned | Không có nguồn AI | Hide, chờ TG-01 |
 | Quick composer | Thêm media nhanh | Chỉ có upload ảnh | Không có xử lý đính kèm nhanh | Không có upload trong form nhanh | Hide nút trống, giữ mở trình soạn đầy đủ |
 | PostEditor, CompleteProfile, EditProfile | Tải ảnh bìa/avatar | POST `/media/images` | Có, active kể cả trước khi xong hồ sơ | Multipart JPEG/PNG → URL filesystem | Keep, gửi URL khi lưu. Không quảng bá R2 trực tiếp |
 | PostList, CreatePostPage | Gửi bài nhanh hoặc qua `/create`, `/post/create` | POST `/posts` | Có, TV | Tiêu đề, nội dung, thẻ, ảnh tùy chọn → PostResponse | Keep, phân biệt pending và active |
