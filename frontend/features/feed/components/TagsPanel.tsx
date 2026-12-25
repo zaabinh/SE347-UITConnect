@@ -28,7 +28,7 @@ export function suggestTags(postTags: string[], catalog: string[], listed: strin
   return [...counts].sort((a, b) => b[1] - a[1]).slice(0, SECTION_LIMIT).map(([tag]) => tag);
 }
 
-export default function TagsPanel({ catalog, favorites, postTags, showFilter, activeTag, onSelectTag, onClear }: TagsPanelProps) {
+export default function TagsPanel({ catalog, favorites, postTags, showFilter, activeTag, onSelectTag, onClear }: Readonly<TagsPanelProps>) {
   const { t } = useI18n();
   const [tags, setTags] = useState<TrendingTag[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -60,18 +60,19 @@ export default function TagsPanel({ catalog, favorites, postTags, showFilter, ac
       <div className="scroll-panel min-h-0 overflow-y-auto px-5 pb-5">
         <h3 className="mt-5 text-sm font-semibold text-ink-900">{t('feedTrendingTags')}</h3>
         <p className="text-xs text-ink-500">{t('feedTrendingPeriod')}</p>
-        {failed ? (
+        {failed && (
           <p role="alert" className="mt-4 text-sm text-rose-600">
             {t('tagsError')}{' '}
             <button type="button" className="underline" onClick={() => setRetry((n) => n + 1)}>{t('retry')}</button>
           </p>
-        ) : !trending ? (
+        )}
+        {!failed && !trending && (
           <div className="mt-4 space-y-3">
             {[1, 2, 3, 4].map((row) => <Skeleton key={row} className="h-8 w-full" />)}
           </div>
-        ) : !trending.length ? (
-          <p className="mt-4 text-sm text-ink-600">{t('feedTrendingEmpty')}</p>
-        ) : (
+        )}
+        {!failed && trending?.length === 0 && <p className="mt-4 text-sm text-ink-600">{t('feedTrendingEmpty')}</p>}
+        {!failed && trending && trending.length > 0 && (
           <ol className="-mx-2 mt-3 space-y-1">
             {trending.map(({ tag_name: name, post_count: count }) => (
               <li key={name}>

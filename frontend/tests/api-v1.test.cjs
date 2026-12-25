@@ -759,16 +759,16 @@ test('quick publish distinguishes pending moderation from active posts', async (
       react: { ...require('react'), useEffect() {}, useMemo: (fn) => fn(), useState: () => [locale, () => {}] },
     })('shared/i18n.tsx');
     const translations = LanguageProvider({ children: null }).props.value;
-    const harness = componentHarness('features/feed/components/PostList.tsx', [], {
+    const harness = componentHarness('features/feed/components/QuickComposer.tsx', [], {
       'next/navigation': { useRouter: () => ({ replace() {} }) },
       '@/shared/i18n': { useI18n: () => translations },
       '@/shared/ui/Toast': { useToast: () => ({ pushToast: (message) => messages.push(message) }) },
     });
     reply = () => ({ data: { ...postFixture, author: authorFixture, status } });
-    findProps(harness.render(), (props) => props.children === translations.t('feedQuickContentPlaceholder')).onClick();
-    const content = findProps(harness.render(), (props) => props.placeholder === translations.t('feedQuickContentPlaceholder'));
+    findProps(harness.render({ suggestedTags: [] }), (props) => props.children === translations.t('feedQuickContentPlaceholder')).onClick();
+    const content = findProps(harness.render({ suggestedTags: [] }), (props) => props.placeholder === translations.t('feedQuickContentPlaceholder'));
     content.onChange({ target: { value: 'Test post' } });
-    const publish = findProps(harness.render(), (props) => props.children?.includes?.(translations.t('feedPublish')));
+    const publish = findProps(harness.render({ suggestedTags: [] }), (props) => props.children?.includes?.(translations.t('feedPublish')));
     await publish.onClick();
     assert.deepEqual(messages, [expected]);
   }
@@ -891,7 +891,9 @@ test('tag page uses the existing feed client, ignores blocked slugs and resets t
   list.effects[0]();
   assert.equal(requests.length, 0);
   const result = list.render({ tagPage: true, activeTag: catalog[1], catalog });
-  assert.equal(findProps(result, (p) => p.placeholder === 'feedQuickContentPlaceholder'), undefined);
+  assert.equal(findProps(result, (p) => p.suggestedTags), undefined);
+  assert.ok(findProps(list.render({ catalog }), (p) => p.suggestedTags));
+  list.render({ tagPage: true, activeTag: catalog[1], catalog });
   reply = () => ({ data: { items: [] } });
   const cleanup = list.effects[0]();
   await new Promise(setImmediate);
@@ -1103,7 +1105,7 @@ test('landing, feed, cards and dashboard have no sample UI or unbacked actions',
   for (const [page, unsupported] of [
     ['features/landing/screens/LandingPage.tsx', /Testimonials|landing\/components\/(?:Features|FAQ|Footer)/],
     ['features/landing/components/LandingCollage.tsx', /landingCollageApply|Internship|contributors/i],
-    ['features/feed/components/PostList.tsx', /feedAiDraft|feedAddMedia|Math\.random/],
+    ['features/feed/components/QuickComposer.tsx', /feedAiDraft|feedAddMedia|Math\.random/],
     ['features/posts/PostCard.tsx', /Feed wireframe|Post card|AI relevance/i],
     ['features/posts/components/CommentItem.tsx', /Comment liked|setLikes?\(/],
     ['features/admin/screens/DashboardPage.tsx', /StatsCards|ModernTable|AI usage/],

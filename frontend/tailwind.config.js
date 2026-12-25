@@ -4,7 +4,7 @@ const themeColor = (name, fallback) => `rgb(var(--${name}, ${fallback}) / <alpha
 const adaptivePalette = (name, palette) => Object.fromEntries(
   Object.entries(palette).map(([shade, hex]) => [
     shade,
-    themeColor(`${name}-${shade}`, hex.match(/[a-f\d]{2}/gi).map((channel) => parseInt(channel, 16)).join(' ')),
+    themeColor(`${name}-${shade}`, hex.match(/[a-f\d]{2}/gi).map((channel) => Number.parseInt(channel, 16)).join(' ')),
   ])
 );
 

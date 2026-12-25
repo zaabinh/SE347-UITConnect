@@ -32,7 +32,7 @@ function mapCommentNode(comment: ApiComment): CommentNode {
   };
 }
 
-export default function CommentSection({ postId, currentUser, onCountChange }: CommentSectionProps) {
+export default function CommentSection({ postId, currentUser, onCountChange }: Readonly<CommentSectionProps>) {
   const { t } = useI18n();
   const { pushToast } = useToast();
   const [value, setValue] = useState('');

@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FiChevronDown, FiSearch } from 'react-icons/fi';
 import Tag from '@/shared/ui/Tag';
 import { useI18n } from '@/shared/i18n';
@@ -18,6 +18,8 @@ export default function FeedFilter({ tags, quickCount = 5, activeTag, onSelectTa
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const toggleRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const quick = tags.slice(0, quickCount);
   // A tag picked from the full list or a card stays visible once the list is closed.
@@ -25,14 +27,23 @@ export default function FeedFilter({ tags, quickCount = 5, activeTag, onSelectTa
   const search = query.trim().replace(/^#/, '').toLowerCase();
   const matches = tags.filter((tag) => tag.toLowerCase().includes(search)).sort((a, b) => a.localeCompare(b));
 
-  const close = () => {
+  const close = useCallback(() => {
     setOpen(false);
     setQuery('');
     toggleRef.current?.focus();
-  };
+  }, []);
+
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!open || !panel) return;
+    inputRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); };
+    panel.addEventListener('keydown', onKeyDown);
+    return () => panel.removeEventListener('keydown', onKeyDown);
+  }, [close, open]);
 
   return (
-    <div role="group" aria-label={t('feedFilterTitle')}>
+    <fieldset aria-label={t('feedFilterTitle')} className="min-w-0">
       <div className="flex flex-wrap items-center gap-2">
         {quick.map((tag) => (
           <Tag key={tag} label={tag} active={tag === activeTag} onClick={() => onSelectTag(tag)} />
@@ -56,15 +67,12 @@ export default function FeedFilter({ tags, quickCount = 5, activeTag, onSelectTa
         ) : null}
       </div>
       {open ? (
-        <div
-          className="mt-3 rounded-3xl bg-forum-surface p-4 shadow-card"
-          onKeyDown={(event) => { if (event.key === 'Escape') close(); }}
-        >
+        <div ref={panelRef} className="mt-3 rounded-3xl bg-forum-surface p-4 shadow-card">
           <label className="relative block">
             <FiSearch aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-500" />
             <input
               type="search"
-              autoFocus
+              ref={inputRef}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder={t('feedSearchTags')}
@@ -80,6 +88,6 @@ export default function FeedFilter({ tags, quickCount = 5, activeTag, onSelectTa
           {!matches.length ? <output className="block text-sm text-ink-600">{t('feedNoTagMatch')}</output> : null}
         </div>
       ) : null}
-    </div>
+    </fieldset>
   );
 }

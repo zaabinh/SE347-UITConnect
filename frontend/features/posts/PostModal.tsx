@@ -16,9 +16,9 @@ type PostModalProps = {
 
 const iconButton = 'flex h-10 w-10 items-center justify-center rounded-2xl bg-forum-surface text-ink-600 shadow-card transition-colors hover:bg-uit-100 hover:text-uit-700';
 
-export default function PostModal({ postId, onClose, onChange }: PostModalProps) {
+export default function PostModal({ postId, onClose, onChange }: Readonly<PostModalProps>) {
   const { t } = useI18n();
-  const overlayRef = useRef<HTMLDivElement>(null);
+  const overlayRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -45,15 +45,17 @@ export default function PostModal({ postId, onClose, onChange }: PostModalProps)
   }, [onClose]);
 
   return createPortal(
-    <div
+    // Not showModal(): its top layer would cover the report dialog and toasts opened from here.
+    <dialog
       ref={overlayRef}
-      role="dialog"
+      open
       aria-modal="true"
       aria-label={t('postDialog')}
-      className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain bg-slate-950/50 px-3 py-4 backdrop-blur-sm motion-safe:animate-fade-in sm:py-8"
-      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
+      className="fixed inset-0 z-[70] m-0 h-full max-h-none w-full max-w-none overflow-y-auto overscroll-contain bg-transparent px-3 py-4 text-inherit motion-safe:animate-fade-in sm:py-8"
     >
-      <div className="mx-auto max-w-[760px] motion-safe:animate-rise">
+      {/* Pointer shortcut only; keyboard users have Escape and the close button. */}
+      <button type="button" tabIndex={-1} aria-hidden onClick={onClose} className="fixed inset-0 cursor-default bg-slate-950/50 backdrop-blur-sm" />
+      <div className="relative mx-auto max-w-[760px] motion-safe:animate-rise">
         <div className="sticky top-0 z-10 mb-3 flex justify-end gap-2">
           <Link href={`/post/${postId}`} aria-label={t('postOpenFull')} title={t('postOpenFull')} className={iconButton}>
             <FiMaximize2 aria-hidden className="h-4 w-4" />
@@ -64,7 +66,7 @@ export default function PostModal({ postId, onClose, onChange }: PostModalProps)
         </div>
         <PostDetailView postId={postId} inModal onChange={onChange} />
       </div>
-    </div>,
+    </dialog>,
     document.body
   );
 }

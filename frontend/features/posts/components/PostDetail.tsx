@@ -24,7 +24,7 @@ type PostDetailProps = {
   onCommentCount: (count: number) => void;
 };
 
-export default function PostDetail({ post, author, currentUser, isOwner, liked, bookmarked, onLikeToggle, onBookmarkToggle, onCommentCount }: PostDetailProps) {
+export default function PostDetail({ post, author, currentUser, isOwner, liked, bookmarked, onLikeToggle, onBookmarkToggle, onCommentCount }: Readonly<PostDetailProps>) {
   const router = useRouter();
   const { t } = useI18n();
   const catalog = useTagCatalog(post.tags.length > 0);

@@ -49,7 +49,7 @@ type PostDetailViewProps = {
   onChange?: (post: Post, liked: boolean, bookmarked: boolean) => void;
 };
 
-export default function PostDetailView({ postId, inModal = false, onChange }: PostDetailViewProps) {
+export default function PostDetailView({ postId, inModal = false, onChange }: Readonly<PostDetailViewProps>) {
   const { t } = useI18n();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');

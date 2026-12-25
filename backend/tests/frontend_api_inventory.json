@@ -658,7 +658,7 @@
       ],
       "consumers": [
         {
-          "file": "frontend/features/feed/components/PostList.tsx",
+          "file": "frontend/features/feed/components/QuickComposer.tsx",
           "symbol": "createPost"
         },
         {

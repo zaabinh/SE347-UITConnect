@@ -58,7 +58,7 @@ function SearchHint() {
   return <span key={index} className="truncate motion-safe:animate-rise">{t(SEARCH_HINTS[index])}</span>;
 }
 
-function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChange, searchAction }: TopbarProps) {
+function Topbar({ onOpenMobileSidebar, userEmail, searchQuery = '', onSearchChange, searchAction }: Readonly<TopbarProps>) {
   const router = useRouter();
   const pathname = usePathname();
   const { locale, toggleLocale, t } = useI18n();
