@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CommentItem from '@/features/posts/components/CommentItem';
 import { useToast } from '@/shared/ui/Toast';
 import { createComment, getComments } from '@/features/posts/api';
@@ -8,6 +8,7 @@ import { mapAuthor } from '@/features/posts/mappers';
 import type { ApiComment, CommentNode } from '@/features/posts/types';
 import type { UserProfile } from '@/features/users/types';
 import { useI18n } from '@/shared/i18n';
+import { useRealtime } from '@/shared/realtime/useRealtime';
 
 type CommentSectionProps = {
   postId: number;
@@ -42,24 +43,43 @@ export default function CommentSection({ postId, currentUser, onCountChange }: R
   const [loadFailed, setLoadFailed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
+  const request = useRef(0);
+
   const loadComments = useCallback(async () => {
+    const current = ++request.current;
     setLoading(true);
     setLoadFailed(false);
     try {
       const data = await getComments(postId);
+      if (current !== request.current) return;
       const nodes = data.map(mapCommentNode);
       setComments(nodes);
       onCountChange(countNodes(nodes));
     } catch {
-      setLoadFailed(true);
+      if (current === request.current) setLoadFailed(true);
     } finally {
-      setLoading(false);
+      if (current === request.current) setLoading(false);
     }
   }, [postId, onCountChange]);
 
   useEffect(() => {
     void loadComments();
   }, [loadComments]);
+
+  useRealtime(`post:${postId}`, {
+    delay: 1000,
+    jitter: 1000,
+    onEvent: ({ type }) => !['comment.created', 'comment.removed', 'sync'].includes(type),
+    // No loading state here: unmounting the list would discard replies being written.
+    refresh: async () => {
+      const current = request.current;
+      const nodes = (await getComments(postId)).map(mapCommentNode);
+      if (current !== request.current) return;
+      setComments(nodes);
+      setLoadFailed(false);
+      onCountChange(countNodes(nodes));
+    },
+  });
 
   const totalComments = useMemo(() => countNodes(comments), [comments]);
 

@@ -16,11 +16,20 @@ export type NotificationItem = {
   created_at: string;
 };
 
-export async function getMyNotifications(unreadOnly = false) {
+export async function getMyNotifications(unreadOnly = false, page: { limit?: number; before_id?: number } = {}) {
   const response = await api.get<NotificationItem[]>('/notifications', {
-    params: { unread_only: unreadOnly },
+    params: { unread_only: unreadOnly, ...page },
   });
   return response.data;
+}
+
+export async function getUnreadCount() {
+  const response = await api.get<{ unread_count: number }>('/notifications/unread-count');
+  return response.data.unread_count;
+}
+
+export async function markAllNotificationsRead() {
+  await api.put<{ updated_count: number }>('/notifications/read-all');
 }
 
 export async function markNotificationRead(notificationId: number) {
