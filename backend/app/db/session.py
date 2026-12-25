@@ -2,7 +2,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.dialects.mssql import UNIQUEIDENTIFIER
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.compiler import compiles
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import settings
 from app.core.exceptions import ConfigurationError
