@@ -2,62 +2,85 @@
 
 ## 1. Phạm vi và bằng chứng
 
-Baseline `develop` tại `d4f433e` (25/12/2026). Tài liệu thiết kế, không thay đổi runtime hay migration. [PR #35](https://github.com/zaabinh/SE347-UITConnect/pull/35) giữ phạm vi NT-01; [PR #36](https://github.com/zaabinh/SE347-UITConnect/pull/36) là implementation cần review riêng. Các nhận xét về #36 dựa trên commit `baee50e`, viết trên develop cũ, trước API v1 và FE-01.
+Baseline `develop` tại `d4f433e` (25/12/2026). Tài liệu thiết kế, không thay đổi runtime hay migration. [PR #35](https://github.com/zaabinh/SE347-UITConnect/pull/35) giữ phạm vi NT-01; [PR #36](https://github.com/zaabinh/SE347-UITConnect/pull/36) là implementation cần review riêng, đối chiếu tại `436af1b` trên cùng baseline.
 
 - [Notifications](../backend/app/modules/notifications/) có record SQL, helper tạo record, REST và UI [NotificationMenu](../frontend/features/notifications/NotificationMenu.tsx). Record gồm user, actor, type, title, message, tham chiếu post/comment/report, is_read và created_at.
 - [Posts](../backend/app/modules/posts/application.py), [Comments](../backend/app/modules/comments/application.py), [Follow](../backend/app/modules/users/application.py), [Moderation/Admin](../backend/app/modules/moderation/application.py) tạo record trong use case. [Auth](../backend/app/modules/auth/application.py) enqueue email reset.
 - [Outbox](../backend/app/db/outbox.py) và [worker](../backend/scripts/outbox_worker.py) hiện xử lý `email.send`; sender Resend hiện có được tái sử dụng. Không có dispatcher notification hoặc WebSocket trên develop.
-- Các mục **implemented** chỉ xác nhận call site trên develop. **missing** là nhánh nghiệp vụ chưa có trigger; **proposed** là quyết định cần duyệt. Template, khóa dedup và deep link dưới đây là thiết kế đề xuất, trừ khi ghi rõ khác.
+- Tài liệu phân ba mức. **develop** là code đã merge, **PR #36** là code đang review, **planned** là phần chưa có code.
+- Trong matrix, **implemented** chỉ xác nhận call site trên develop, **missing** là nhánh nghiệp vụ chưa có trigger, **proposed** là quyết định cần duyệt. Thay đổi của #36 được ghi riêng. Template, khóa dedup và deep link dưới đây là thiết kế đề xuất, trừ khi ghi rõ khác.
+
+| Hạng mục | develop | PR #36 | Planned |
+|---|---|---|---|
+| In-app record, REST list/read/delete | Có | Giữ nguyên | |
+| Unread-count, read-all, phân trang | | Có | |
+| WebSocket, resync, Redis relay tùy chọn | | Có | |
+| Email reset password qua Outbox | Có | Không đổi | |
+| Email khác, HTML template | | | Có |
+| Preferences (ST-02) | | | Có |
+| Unique constraint chống trùng, `notification.dispatch` | | | Có |
 
 ## 2. Notification Matrix
 
-Quy ước kênh I là in-app, R là tín hiệu realtime từ record đã commit, E là email. Community mặc định I/R bật, E tắt. R chỉ có khi có kết nối; mất R vẫn đọc qua REST. Các khóa dedup là khóa logic đề xuất, chưa có unique constraint trên develop. Template là ID đề xuất để thống nhất với Thiện, không phải template đang gửi. Deep link dùng route frontend khi có thể, kiểm tra lại quyền tại thời điểm mở.
+Quy ước kênh I là in-app, R là tín hiệu realtime từ record đã commit, E là email. Community mặc định I/R bật, E tắt. R chỉ có khi có kết nối; mất R vẫn đọc qua REST. Các khóa dedup là khóa logic đề xuất, chưa có unique constraint trên develop. Template là ID đề xuất để thống nhất với Thiện, không phải template đang gửi. Deep link của thông báo in-app theo `NotificationMenu` trong #36, dấu — là không điều hướng. Trên develop, menu chỉ đánh dấu đã đọc. Backend kiểm tra lại quyền khi mở.
 
 | Event / type hiện tại | Trạng thái và điều kiện | Recipient | Kênh / ưu tiên | Template | Preference | Dedup đề xuất | Deep link |
 |---|---|---|---|---|---|---|---|
 | auth.email_verification | missing, helper có; đăng ký đang verified và verify/resend tắt | email đăng ký | E / critical | auth_verify_v1 | bắt buộc | token issuance ID | /verify-email |
 | auth.password_reset | implemented, forgot-password đủ điều kiện | chủ email | E / critical | auth_reset_v1 | bắt buộc | reset issuance ID | /reset-password |
-| auth.password_changed | missing, reset thành công | chủ tài khoản | E; I đề xuất / critical | auth_changed_v1 | E bắt buộc | change event ID | /settings |
-| auth.new_login | proposed, khi chính sách cảnh báo được duyệt | chủ tài khoản | E + I / high | auth_login_v1 | E thiết yếu theo policy được duyệt | alert event ID | /settings |
-| user.followed / follow | implemented, tạo follow mới | người được follow | I/R, E tùy chọn / low | follow_v1 | community | follow transition ID; collapse theo actor/recipient | /profile/{actor_username} |
+| auth.password_changed | missing, reset thành công | chủ tài khoản | E; I đề xuất / critical | auth_changed_v1 | E bắt buộc | change event ID | chưa có trang bảo mật tài khoản |
+| auth.new_login | proposed, khi chính sách cảnh báo được duyệt | chủ tài khoản | E + I / high | auth_login_v1 | E thiết yếu theo policy được duyệt | alert event ID | chưa có trang bảo mật tài khoản |
+| user.followed / follow | implemented, tạo follow mới | người được follow | I/R, E tùy chọn / low | follow_v1 | community | follow transition ID; collapse theo actor/recipient | —; đề xuất /profile/{username}, response hiện chỉ có actor_id |
 | post.liked / post_like | implemented, chuyển sang liked | tác giả khác actor | I/R, E tùy chọn / low | like_v1 | community | like transition ID; collapse theo post/actor/recipient | /post/{post_id} |
-| comment.created / comment | implemented, tạo comment trên bài | tác giả bài khác actor | I/R, E tùy chọn / normal | comment_v1 | community | comment ID + recipient | /post/{post_id} |
+| comment.created / comment | implemented, tạo comment trên bài; #36 bỏ qua khi tác giả bài đã nhận reply | tác giả bài khác actor | I/R, E tùy chọn / normal | comment_v1 | community | comment ID + recipient | /post/{post_id} |
 | comment.replied / reply | implemented, có parent khác actor | tác giả parent | I/R, E tùy chọn / normal | reply_v1 | community | reply ID + recipient | /post/{post_id} |
-| post.shared / post_share | implemented, share đang tạo cả khi pending | tác giả bài gốc khác actor | I/R, E tùy chọn / normal | share_v1 | community, chỉ khi share được công bố | shared post ID + recipient | /post/{shared_post_id} |
-| post.published / new_post | implemented, admin tạo active, share active hoặc approve | follower của tác giả | I/R, E tùy chọn / low | following_post_v1 | community | publication transition ID + recipient | /post/{post_id} |
-| post.submitted / post_pending | implemented khi tạo bài thường; missing khi sửa trở lại pending hoặc share pending | admin active trừ actor | I/R, E tắt / normal | pending_v1 | admin queue, I mặc định bật | submission ID + admin | /dashboard |
-| post.approved / post_approved | implemented, pending → active | tác giả khác admin | I/R, E tùy chọn / high | approved_v1 | I mặc định bật, E tắt | transition ID + recipient | /post/{post_id} |
+| post.shared / post_share | implemented, develop báo cả khi share pending; #36 chỉ báo khi share active hoặc được duyệt | tác giả bài gốc khác actor | I/R, E tùy chọn / normal | share_v1 | community, chỉ khi share được công bố | shared post ID + recipient | /post/{shared_post_id} trong #36; develop lưu ID bài gốc |
+| post.published / new_post | implemented, admin tạo active, share active hoặc approve; missing khi admin tự chuyển bài pending sang active; lặp khi duyệt lại | follower của tác giả; #36 chỉ lấy follower active và loại tác giả gốc của bài share | I/R, E tùy chọn / low | following_post_v1 | community | post ID + recipient, chỉ lần công bố đầu tiên | /post/{post_id} |
+| post.submitted / post_pending | implemented khi tạo bài thường; missing trên develop khi sửa trở lại pending hoặc share pending, #36 đã bổ sung | admin active trừ actor | I/R, E tắt / normal | pending_v1 | admin queue, I mặc định bật | submission ID + admin | /dashboard |
+| post.approved / post_approved | implemented, pending → active | tác giả khác admin | I/R, E tùy chọn / high | approved_v1 | I mặc định bật, E tắt | submission ID + recipient | /post/{post_id} |
 | post.rejected / post_rejected | implemented, pending → rejected | tác giả khác admin | I/R, E tùy chọn / high | rejected_v1 | I bắt buộc đề xuất, E tắt | transition ID + recipient | /post/{post_id} (tác giả vẫn xem được) |
-| post.hidden / post_moderation | implemented, admin delete hoặc hide_post qua report | tác giả khác admin | I/R, E tùy chọn / high | post_hidden_v1 | I bắt buộc đề xuất | moderation action ID + recipient | /settings |
-| comment.hidden / comment_moderation | implemented, hide_comment qua report | tác giả comment khác admin | I/R, E tùy chọn / high | comment_hidden_v1 | I bắt buộc đề xuất | moderation action ID + recipient | /settings |
+| post.hidden / post_moderation | implemented, admin delete hoặc hide_post qua report; lặp khi nhiều report cùng ẩn một bài | tác giả khác admin | I/R, E tùy chọn / high | post_hidden_v1 | I bắt buộc đề xuất | lần chuyển trạng thái sang ẩn + recipient | — |
+| comment.hidden / comment_moderation | implemented, hide_comment qua report; lặp khi nhiều report cùng ẩn một comment | tác giả comment khác admin | I/R, E tùy chọn / high | comment_hidden_v1 | I bắt buộc đề xuất | lần chuyển trạng thái sang ẩn + recipient | /post/{post_id} |
 | post.reported / post_report | implemented, report mới | admin active trừ reporter | I/R, E tắt / normal | post_report_v1 | admin queue | report ID + recipient | /dashboard |
 | comment.reported / comment_report | implemented, report comment mới | admin active trừ reporter | I/R, E tắt / normal | comment_report_v1 | admin queue | report ID + recipient | /dashboard |
 | post.reported_author / post_reported | implemented, báo tác giả ngay khi bị report | tác giả khác actor | I hiện tại; đề xuất bỏ / normal | legacy | không đề xuất | report ID + recipient | /post/{post_id} |
 | comment.reported_author / comment_reported | implemented, báo tác giả ngay khi bị report | tác giả khác actor | I hiện tại; đề xuất bỏ / normal | legacy | không đề xuất | report ID + recipient | /post/{post_id} |
-| report.reviewed / report_update | implemented, report chuyển khỏi pending | reporter | I/R, E tùy chọn / normal | report_update_v1 | moderation I bật, E tắt | report transition ID + recipient | /settings |
-| account.banned / account_status | implemented I khi ban trực tiếp hoặc qua report; missing E | user bị ban | I + E / critical | account_banned_v1 | E bắt buộc | audit action ID + recipient | trang hỗ trợ công khai (chưa có) |
-| account.restored / account_status | implemented I khi unban; missing E | user được mở khóa | I + E / high | account_restored_v1 | E bắt buộc | audit action ID + recipient | /feed |
+| report.reviewed / report_update | implemented, report chuyển khỏi pending | reporter | I/R, E tùy chọn / normal | report_update_v1 | moderation I bật, E tắt | report transition ID + recipient | — |
+| account.banned / account_status | implemented I khi ban trực tiếp hoặc qua report; missing E | user bị ban | I + E / critical | account_banned_v1 | E bắt buộc | audit action ID + recipient | — (user bị ban không dùng được app) |
+| account.restored / account_status | implemented I khi unban; missing E | user được mở khóa | I + E / high | account_restored_v1 | E bắt buộc | audit action ID + recipient | —; email đề xuất /feed |
 
 Không có notification cho bookmark, view, unlike, unfollow, thay đổi tag hoặc đăng nhập thông thường. Email verification và reset là email giao dịch riêng, không tạo record in-app chứa liên kết có token. Email community mặc định tắt cho like/follow/comment/reply và các tương tác khác. Email moderation cho nội dung là tùy chọn, còn thông báo thay đổi trạng thái tài khoản là thiết yếu theo chính sách đề xuất cần chốt.
 
 ## 3. Kết quả đối chiếu và giới hạn
 
-| Phát hiện | Bằng chứng và hướng xử lý |
+**Đã xử lý trên develop.** Posts và Comments dùng `require_visible`; các write liên quan khóa `post:{id}` trong UoW trên SQL Server. Visibility vẫn cho phép tác giả/admin xem bài chưa active, nên không đồng nghĩa mọi tương tác đều chỉ dành cho bài active. Moderation khóa post/report, kiểm tra pending và trả về khi cùng trạng thái; review report có xử lý lặp. Không còn kết luận approve/reject lặp vô điều kiện.
+
+| Phát hiện trên develop | Trong PR #36 |
 |---|---|
-| Đã xử lý trên develop | Posts và Comments dùng `require_visible`; các write liên quan khóa `post:{id}` trong UoW trên SQL Server. Visibility vẫn cho phép tác giả/admin xem bài chưa active, nên không đồng nghĩa mọi tương tác đều chỉ dành cho bài active. Moderation khóa post/report, kiểm tra pending và trả về khi cùng trạng thái; review report có xử lý lặp. Không còn kết luận approve/reject lặp vô điều kiện. |
-| Trùng comment/reply | `create_comment` tạo cả hai khi tác giả bài cũng là tác giả parent. Ưu tiên reply cho cùng recipient; comment dùng post_id, reply đang trỏ parent thay vì reply mới. Flush lấy ID trước khi tạo record. |
-| Share pending | `share_post` chỉ báo follower nếu active nhưng báo tác giả gốc ngay cả khi pending và không báo admin. Khi approve share, cần giải quyết thông báo tác giả gốc và loại trùng với follower. |
-| Sửa bài | `apply_update` có thể chuyển về pending; `update_post` chưa báo admin khi có chuyển trạng thái. Chỉ phát một lần mỗi submission. |
-| Recipient và trạng thái | Admin helper đã lọc active và bỏ actor; follower helper chưa lọc trạng thái user. Follow kiểm tra tồn tại và self nhưng chưa áp dụng điều kiện active cho target ở use case này. Các tương tác trên bài visible của owner/admin vẫn cần chính sách active riêng. |
-| Report trước review | `report_post` và `report_comment` báo ngay tác giả, kèm report_id. Đề xuất chỉ báo admin khi tạo report, tác giả nhận quyết định sau review. |
-| Toggle và transaction | Like/follow lặp cùng trạng thái đã có no-op và khóa; unlike rồi like lại vẫn tạo record mới. Helper tạo record không bắt buộc UoW; các call site nêu trên nằm trong UoW nghiệp vụ. Fan-out follower đồng bộ làm dài transaction. |
-| Account ban | Record tồn tại nhưng user banned không dùng được REST thông thường. Cần email thiết yếu để nhận kết quả. |
-| Email | Reset enqueue trong UoW; verification helper chưa được gọi từ luồng hoạt động. Reset token hết hạn sau 30 phút và token chưa dùng cũ bị xóa khi cấp mới. Worker chưa kiểm tra TTL token trước gửi. Không có email đổi mật khẩu hoặc cảnh báo đăng nhập. |
-| Deep link | `NotificationMenu` hiện chỉ đánh dấu đã đọc, chưa điều hướng. Trang hồ sơ tra theo username, trong khi NotificationResponse chỉ có `actor_id`; cần bổ sung username qua API review hoặc resolver. `/settings` hiện chuyển hướng về `/profile/edit`, nên các dòng moderation và report trỏ tới đó chưa có trang đích phù hợp, cần chốt với Na. `post_share` đang lưu ID bài gốc, còn link đề xuất trỏ bài share. |
+| Reply cho tác giả bài tạo cả `comment` và `reply` | Đã sửa, mỗi người nhận một thông báo cho mỗi comment, ưu tiên `reply` |
+| `comment` thiếu `comment_id`, `reply` trỏ comment cha | Đã sửa, cả hai trỏ comment mới |
+| Share pending báo tác giả gốc và không báo admin | Đã sửa, pending chỉ báo admin; tác giả gốc active được báo khi share được duyệt |
+| Tác giả gốc vừa nhận `post_share` vừa nhận `new_post` nếu follow người share | Đã sửa, chỉ nhận `post_share` |
+| Sửa bài về pending không báo admin | Đã sửa, báo khi trạng thái chuyển sang pending |
+| Follower bị ban hoặc đã xóa vẫn nhận record | Đã sửa, chỉ lấy follower active |
+| Menu không điều hướng, badge trống tới khi mở menu | Đã sửa, dùng unread-count và deep link |
+| Sửa bài đã duyệt rồi duyệt lại khiến follower nhận `new_post` lần nữa | Còn, `post_share` cũng lặp khi duyệt lại bài share. Chỉ nên gửi ở lần công bố đầu; `post_approved` vẫn gửi cho mỗi lần duyệt |
+| Nhiều report cùng ẩn một bài hoặc comment khiến tác giả nhận thông báo lặp | Còn. Chỉ nên báo khi trạng thái thực sự đổi |
+| Admin tự chuyển bài pending của mình sang active không báo follower | Còn. Nên xử lý như lần công bố đầu |
+| `report_post` và `report_comment` báo tác giả trước khi review | Còn, giữ như develop. Đề xuất chỉ báo sau khi có quyết định |
+| Unlike rồi like lại, hoặc unfollow rồi follow lại, tạo record mới | Còn. Lặp cùng trạng thái đã là no-op |
+| Fan-out follower đồng bộ làm dài transaction | Còn, thuộc phần mở rộng `notification.dispatch` |
+
+Các giới hạn khác
+
+- Follow kiểm tra tồn tại và self nhưng chưa yêu cầu target active.
+- Helper tạo record không bắt buộc UoW, nhưng mọi call site nêu trên đều nằm trong UoW nghiệp vụ.
+- User bị ban có record nhưng không dùng được REST, nên cần email thiết yếu để nhận kết quả.
+- Email reset enqueue trong UoW, token hết hạn sau 30 phút và token chưa dùng cũ bị xóa khi cấp mới. Verification helper chưa được gọi từ luồng hoạt động. Chưa có email đổi mật khẩu hoặc cảnh báo đăng nhập.
 
 ## 4. Kiến trúc
 
-SQL Server là nguồn dữ liệu bền vững. CoreAPI giữ Notifications và WebSocket Hub. #36 có mã hub, envelope v1, Redis relay tùy chọn và client realtime trên nhánh review; các đường REST legacy trong nhánh đó cần đối chiếu API v1 trước tích hợp. Preferences, durable dispatch và community email chưa được xác nhận hoàn tất.
+SQL Server là nguồn dữ liệu bền vững. CoreAPI giữ Notifications và WebSocket Hub. Hub, Redis relay và client realtime nằm trong #36. Preferences, durable dispatch và community email là planned.
 
 ```mermaid
 flowchart LR
@@ -75,7 +98,7 @@ flowchart LR
   A --> C
 ```
 
-Luồng community thông thường ghi business và record cùng transaction. Nếu rollback thì không có record hoặc tín hiệu. Nếu email được chọn, enqueue `email.send` cùng transaction theo contract hiện có; worker gọi provider ngoài transaction. Trường hợp email thiết yếu không cần record, enqueue cùng thay đổi nghiệp vụ. Sau commit mới phát tín hiệu realtime. Redis lỗi thì REST vẫn hoạt động, realtime có thể chỉ tới client cùng process.
+Luồng community thông thường ghi business và record cùng transaction. Nếu rollback thì không có record hoặc tín hiệu. Nếu email được chọn, enqueue `email.send` cùng transaction theo contract hiện có; worker gọi provider ngoài transaction. Trường hợp email thiết yếu không cần record, enqueue cùng thay đổi nghiệp vụ. Sau commit mới phát tín hiệu realtime. #36 làm việc này bằng `UnitOfWork.after_commit`; rollback thì không phát, callback lỗi chỉ được log và không đổi response. Redis lỗi thì REST vẫn hoạt động, realtime có thể chỉ tới client cùng process.
 
 ```mermaid
 sequenceDiagram
@@ -89,30 +112,90 @@ sequenceDiagram
   D->>DB: Begin, business write + notification + optional email.send
   D->>DB: Commit
   D-->>H: Best-effort notification ID
-  H-->>C: notification.created
+  H-->>C: notification.created (chỉ có ID)
+  C->>A: GET unread-count, GET list nếu menu mở
   W->>DB: Claim email.send
   W->>E: Send outside transaction
   W->>DB: Record outcome
   C->>H: Reconnect
-  C->>A: GET notifications on reconnect
+  C->>H: auth
+  H-->>C: ready
+  C->>A: GET unread-count, GET list nếu menu mở
   A->>DB: Read current records
   DB-->>A: Records
   A-->>C: REST response
 ```
 
-Với fan-out lớn, cần quyết định riêng với Bình và Thiện. `notification.dispatch` bền vững và fan-out bất đồng bộ là mở rộng đề xuất, cần handler mới và migration nếu cần. Worker hiện chỉ nhận `email.send`; không enqueue loại mới vào worker hiện tại. Với phương án async, transaction gốc lưu durable event, consumer ghi từng batch idempotent và checkpoint; record của từng recipient commit cùng email event tương ứng. Không giữ transaction khi gọi provider.
+`notification.dispatch` bền vững và fan-out bất đồng bộ là mở rộng đề xuất, cần handler mới và migration nếu cần. Worker hiện chỉ nhận `email.send`; không enqueue loại mới vào worker hiện tại. Với phương án async, transaction gốc lưu durable event, consumer ghi từng batch idempotent và checkpoint; record của từng recipient commit cùng email event tương ứng. Không giữ transaction khi gọi provider.
 
 ## 5. Event contract và policy
 
-Envelope nghiệp vụ đề xuất gồm `event_id` UUID ổn định, `event_type` (ví dụ `comment.replied`), `schema_version` số nguyên, `occurred_at` UTC, `actor_id` nullable, `subject` gồm kind/id, `correlation_id` và `data` tối thiểu gồm post/comment/report ID cần thiết. Không chứa token, nội dung riêng tư hoặc địa chỉ email. Thay đổi không tương thích tăng version; consumer từ chối version chưa hỗ trợ và đưa vào diện xử lý vận hành. Envelope realtime #36 riêng gồm schema_version, event_id, event, sent_at, data.
+### 5.1 Tín hiệu realtime (PR #36)
+
+| Field | Kiểu | Ý nghĩa |
+|---|---|---|
+| `v` | int | Version, hiện là 1. Client bỏ qua version khác. Thêm field không tăng version |
+| `id` | UUID | ID của tín hiệu, không phải ID nghiệp vụ hoặc khóa chống trùng |
+| `type` | string | Loại sự kiện |
+| `topic` | string hoặc null | Null với sự kiện theo user |
+| `sent_at` | datetime UTC | Thời điểm phát |
+| `data` | object | Chỉ có ID, trạng thái và bộ đếm |
+
+```json
+{
+  "v": 1,
+  "id": "7d0c2f5e-3b7a-4c1e-9a55-0f6f3f1f2a10",
+  "type": "notification.created",
+  "topic": null,
+  "sent_at": "2026-12-25T07:00:00Z",
+  "data": {"notification_id": 15, "notification_type": "reply"}
+}
+```
+
+| Type | `data` | Phát khi |
+|---|---|---|
+| `notification.created` | `notification_id`, `notification_type` | Record mới đã commit |
+| `notification.changed` | `change`: `read`, `read_all` hoặc `deleted` | Trạng thái record đã đổi, giúp các tab đồng bộ |
+
+### 5.2 Event nghiệp vụ (planned)
+
+Dùng cho chống trùng và `notification.dispatch`. Chưa có trong develop hoặc #36.
+
+| Field | Kiểu | Ý nghĩa |
+|---|---|---|
+| `event_id` | UUID | Ổn định qua các lần retry |
+| `event_type` | string | Ví dụ `comment.replied` |
+| `schema_version` | int | Tăng khi có thay đổi không tương thích |
+| `occurred_at` | datetime UTC | Thời điểm xảy ra |
+| `actor_id` | string hoặc null | Null với sự kiện hệ thống |
+| `subject` | object | `kind` và `id` |
+| `correlation_id` | string | Nối với request gốc |
+| `data` | object | Các ID cần thiết |
+
+```json
+{
+  "event_id": "0b6f4a52-8f0d-4a53-bb0e-5a1f6a7c9d31",
+  "event_type": "comment.replied",
+  "schema_version": 1,
+  "occurred_at": "2026-12-25T07:00:00Z",
+  "actor_id": "5b1e8c1a-6d2f-4f0e-8a3b-2c9d7e4f1a22",
+  "subject": {"kind": "comment", "id": 91},
+  "correlation_id": "2f1d7c3e-91b4-4f7a-a1d0-6c3b8e5f7a90",
+  "data": {"post_id": 42, "parent_comment_id": 77}
+}
+```
+
+Cả hai loại không chứa token, nội dung riêng tư hoặc địa chỉ email. Consumer của event nghiệp vụ từ chối version chưa hỗ trợ và đưa vào diện xử lý vận hành.
+
+### 5.3 Registry, quyền và chống trùng
 
 Registry đề xuất ánh xạ event sang type, template version, priority, recipient resolver, allowed channels, defaults, locked channels và deep-link builder. Không nhận recipient hoặc URL tùy ý từ client. Resolver lấy chủ thể từ dữ liệu nghiệp vụ, loại actor và user không hoạt động đối với community, kiểm tra visibility của bài gốc khi share, quyền admin cho queue, và gộp recipient theo một hành động. Email trạng thái tài khoản có ngoại lệ cho tài khoản bị ban. Khi đọc hoặc mở link, kiểm tra quyền hiện hành; không đưa nội dung bị hạn chế vào email hoặc tín hiệu.
 
-Đề xuất unique `(event_id, recipient_id, notification_type)` cho record và khóa riêng `(notification_id, channel)` cho delivery nếu cần theo dõi từng kênh. Retry giữ nguyên event_id. Like/follow cần phân biệt retry với chuyển trạng thái mới; collapse trong cửa sổ được chốt riêng để chống spam, không dùng timestamp theo phút làm ID giao dịch. Chưa có các constraint này trên develop.
+Đề xuất unique `(event_id, recipient_id, notification_type)` cho record và khóa riêng `(notification_id, channel)` cho delivery nếu cần theo dõi từng kênh. Retry giữ nguyên event_id. Like/follow cần phân biệt retry với chuyển trạng thái mới; collapse trong cửa sổ được chốt riêng để chống spam, không dùng timestamp theo phút làm ID giao dịch. Các constraint này chưa có trên develop hoặc #36.
 
 ## 6. Persistence và phục hồi
 
-Develop lưu is_read, chỉ owner được đọc/sửa; DELETE chỉ cho record đã đọc. PUT read lặp an toàn. Đề xuất bổ sung event ID/type version, unique constraint, chỉ mục user/created_at/id và phân trang cursor khi contract được duyệt. Read là trạng thái bền vững; xóa không cho retry tạo lại cùng event. Nếu xóa vật lý, giữ dấu dedup riêng trong thời hạn retry đã thống nhất. Retention và Unicode title/message cần xác nhận với owner DB trước migration.
+Develop lưu is_read, chỉ owner được đọc/sửa; DELETE chỉ cho record đã đọc. PUT read lặp an toàn. #36 bổ sung read-all, unread-count và phân trang theo ID giảm dần, không cần migration. Planned gồm event ID, type version và unique constraint. Read là trạng thái bền vững; xóa không cho retry tạo lại cùng event. Nếu xóa vật lý, giữ dấu dedup riêng trong thời hạn retry đã thống nhất. Retention và Unicode title/message cần xác nhận với owner DB trước migration.
 
 Outbox hiện claim có lease 5 phút, retry backoff tối đa 1 giờ, dùng event ID làm idempotency key gửi email. Event chuyển sang failed khi một lần gửi báo lỗi ở attempt thứ 8 trở đi. Nếu worker dừng đột ngột rồi event được claim lại sau lease, giới hạn này chưa được áp dụng. Lỗi gửi chỉ lưu tên exception trong DB, worker chưa log kết quả. Hai khoảng trống này thuộc INF-01, xem [PROJECT_STATUS](development/PROJECT_STATUS.md). Provider acceptance chưa chứng minh inbox delivery. Worker không xác thực TTL token trước gửi; kiểm tra TTL và xử lý failed/replay là đề xuất riêng. Không ghi payload nhạy cảm vào log. Nếu worker dừng, event vẫn nằm trong DB; failed cần quy trình vận hành có kiểm soát. Realtime mất không làm mất record.
 
@@ -124,33 +207,60 @@ Outbox hiện claim có lease 5 phút, retry backoff tối đa 1 giờ, dùng ev
 
 ## 8. Realtime và REST
 
-Develop dùng REST và UI tải danh sách khi mở menu. #36 có WebSocket Hub theo process, handshake gắn user đã xác thực, subprotocol `uitconnect.notifications.v1`, heartbeat và optional Redis Pub/Sub; đây là implementation đang review. Connection phải kết thúc khi phiên không còn hợp lệ. Chỉ thiết kế notification delivery, không mở rộng presence hoặc direct messaging.
+Develop chỉ có REST, UI tải danh sách khi mở menu. Phần dưới mô tả #36. Mã đóng, giới hạn kết nối và các live topic của bài viết, moderation nằm trong `docs/NOTIFICATION_REALTIME_SPEC.md` của PR đó. Không mở rộng presence hoặc direct messaging.
 
-Client reconnect theo thiết kế có backoff và jitter, làm mới qua cơ chế phiên hiện có, rồi GET danh sách để đối chiếu theo notification ID. Khi reconnect, tab focus hoặc nghi mất event, tải lại REST; không dựa vào Pub/Sub để replay. Develop chưa có cursor hoặc unread-count riêng, nên resync hiện tải danh sách và đếm unread phía client. Khi mở rộng dữ liệu, thêm pagination và cursor theo API review. Duplicate signal được bỏ qua bằng ID. Redis Pub/Sub không lưu lịch sử; nhiều process cần relay để giảm mất tín hiệu giữa instance. Redis down không được làm CoreAPI hoặc REST dừng. Theo dõi lỗi relay và dùng polling có giới hạn khi cần.
+### 8.1 Kết nối
 
-Yêu cầu với Redis theo [kế hoạch hạ tầng](development/INFRA_DOCKER_REDIS_PLAN.md)
+| Bước | Hành vi trong #36 |
+|---|---|
+| Mở kết nối | `/api/v1/ws`, kiểm tra `Origin` theo `CORS_ALLOWED_ORIGINS` trước khi accept |
+| Xác thực | Message đầu tiên là `{"type":"auth","token":"..."}`, trong 5 giây. Token không nằm trong URL hoặc log |
+| Điều kiện | Access token hợp lệ, tài khoản active và đã hoàn thành hồ sơ, giống REST |
+| Duy trì | Server gửi heartbeat sau 25 giây không có tín hiệu; client coi 60 giây im lặng là mất kết nối |
+| Gia hạn | Server báo `auth.expiring` trước 60 giây; client gửi token mới của cùng user trên kết nối đang mở |
+| Mất quyền | Đóng khi token hết hạn. Ban được kiểm tra lại ngay sau commit, ngoài ra mọi kết nối được kiểm tra mỗi 60 giây |
+| Logout | Client tự đóng. Server chưa thu hồi riêng được access token đã phát, giống REST |
 
-- Redis không chặn CoreAPI khởi động hoặc `/health`. Compose của `baee50e` để backend chờ Redis healthy, cần bỏ ràng buộc này và đưa Redis vào profile tùy chọn.
-- Dùng shared client và cấu hình do Bình cung cấp, có timeout và đóng pool ở lifespan. `baee50e` tự tạo client và không thử kết nối lại nếu Redis lỗi lúc khởi động.
-- Tên channel có tiền tố môi trường. `baee50e` dùng cố định `uitconnect:realtime:v1`. Logical DB không tách được Pub/Sub, nên mỗi consumer cần ACL user riêng khi dùng chung instance với quota và rate limit.
-- CoreAPI ngoài VPS chỉ kết nối Redis qua TLS và ACL, không mở cổng plaintext ra Internet.
+`REALTIME_ENABLED` mặc định là `false` trong cấu hình ứng dụng, Compose local đặt `true`. Khi tắt, UI vẫn dùng REST.
 
-Trên nhánh review #36, [service](../backend/app/modules/notifications/service.py) của develop chưa có callback. Bản review dùng callback sau commit cho created và các thay đổi read/delete, đồng thời thêm read-all, unread-count và live topic. Đây là mã đang review, chưa phải API được duyệt. Phạm vi NT-01 chỉ đề xuất notification delivery; live post subscriptions của nhánh review cần đánh giá riêng. Khi kiểm thử tích hợp cần phân biệt tín hiệu bị mất và record đã commit, đồng thời kiểm tra reconnect giữa hai instance.
+### 8.2 Reconnect và resync
+
+- Client chờ ngẫu nhiên trong giới hạn tăng từ 1 tới 30 giây, chỉ đặt lại sau khi kết nối ổn định 30 giây.
+- Token bị từ chối thì refresh một lần qua cơ chế phiên hiện có. Tài khoản không còn quyền hoặc realtime tắt thì dừng thử lại.
+- Client đọc lại REST sau `ready`, khi nhận `resync` và khi quay lại tab. Menu đóng chỉ tải unread-count, menu mở tải thêm danh sách.
+- Tín hiệu trong 500 ms được gộp thành một lần tải. Tín hiệu trùng chỉ gây thêm một lần đọc REST, không tạo thông báo trùng.
+- Khi đổi tài khoản, client xóa dữ liệu cũ và bỏ các response của tài khoản trước.
+- Badge được tải khi mở trang và danh sách được tải khi mở menu, nên thông báo vẫn đọc được khi không có WebSocket. #36 không có polling dự phòng.
+
+### 8.3 Nhiều instance và Redis
+
+- Mỗi process có một hub riêng. Tín hiệu luôn được phát local trước, sau đó mới chuyển qua Redis nếu có `REDIS_URL`.
+- Publish chạy trong task nền với hàng đợi có giới hạn, không chặn request. Redis Pub/Sub không lưu lịch sử; khi relay phục hồi, client nhận `resync` để đọc lại REST.
+- Redis kết nối lazy nên không ảnh hưởng startup, `/health` hoặc REST. Trong Compose, Redis nằm ở profile `realtime` và backend không chờ Redis.
+- Channel là `uitconnect:{app_env}:realtime:v1`. Staging và production bắt buộc `rediss://`.
 
 ## 9. API mapping
 
-Nguồn chính thức là [API_CONTRACT.md](API_CONTRACT.md), mục Notifications. Mapping trên develop
+Nguồn chính thức là [API_CONTRACT.md](API_CONTRACT.md), mục Notifications.
 
-| Method và path | Thành công | Hành vi |
-|---|---|---|
-| GET /api/v1/notifications?unread_only=false | 200 | Danh sách của user |
-| PUT /api/v1/notifications/{notification_id}/read | 200 | NotificationResponse |
-| DELETE /api/v1/notifications/{notification_id} | 204 | Chỉ xóa record đã đọc |
+| Method và path | Thành công | Hành vi | Nguồn |
+|---|---|---|---|
+| GET /api/v1/notifications?unread_only=false | 200 | Danh sách của user | develop |
+| GET /api/v1/notifications?limit=20&before_id=100 | 200 | Trang theo ID giảm dần, `limit` từ 1 tới 100 | PR #36 |
+| GET /api/v1/notifications/unread-count | 200 | `unread_count` | PR #36 |
+| PUT /api/v1/notifications/read-all | 200 | `updated_count`, gọi lặp an toàn | PR #36 |
+| PUT /api/v1/notifications/{notification_id}/read | 200 | NotificationResponse | develop |
+| DELETE /api/v1/notifications/{notification_id} | 204 | Chỉ xóa record đã đọc | develop |
 
-Không tìm thấy hoặc không thuộc user trả 404; xóa chưa đọc trả 400. Read-all, unread-count, preferences và WebSocket không nằm trong REST contract develop hiện tại. #36 cần map lại các route legacy sang v1, xác nhận status và cập nhật contract sinh từ OpenAPI nếu bổ sung REST. Không khôi phục API_ENDPOINTS.md.
+Không tìm thấy hoặc không thuộc user trả 404; xóa chưa đọc trả 400. Các dòng của #36 chỉ có trong contract chính thức sau khi PR đó được merge. Giao thức WebSocket không nằm trong OpenAPI. Chưa có API preferences.
 
-## 10. Deployment và bước review
+## 10. Deployment và phạm vi
 
-Bình phụ trách Worker VPS và AI Service VPS. Theo audit ngày 24/12/2026, VPS chưa chạy container nào và cấu hình Redis ở đó mới là placeholder, nên chưa có worker gửi email hoặc relay realtime trên môi trường này. Notification/Hub nằm trong CoreAPI, không có notification microservice. Redis tùy chọn khi nhiều process/instance; outage chỉ giảm realtime. Outbox DB cần được giữ và worker tiếp tục sau phục hồi. Không thay sender hoặc worker trong PR tài liệu này.
+Notification và Hub nằm trong CoreAPI, không có notification microservice. Redis là tùy chọn khi chạy nhiều process/instance, outage chỉ giảm realtime. Bình phụ trách Worker VPS và AI Service VPS. Worker dừng thì event vẫn nằm trong Outbox DB và được xử lý sau khi phục hồi. Theo [audit ngày 24/12/2026](development/INFRA_DOCKER_REDIS_PLAN.md), VPS chưa chạy worker hoặc Redis.
 
-Trước tích hợp, Bình review thiết kế và boundary async; Thiện chốt message/template contract, email thiết yếu, retry và TTL. #36 cần kiểm tra API v1, visibility, commit/rollback, reconnect và multi-instance. Migration preferences/dedup và notification.dispatch thuộc công việc triển khai riêng.
+Các phần sau cần thống nhất riêng và không được triển khai trong tài liệu này
+
+- Nội dung và contract của email template, email thiết yếu, kiểm tra TTL.
+- `notification.dispatch`, fan-out bất đồng bộ và thay đổi worker.
+- Lưu trữ preferences, unique constraint chống trùng và migration tương ứng.
+- Shared Redis client và ACL khi dùng chung hạ tầng.
