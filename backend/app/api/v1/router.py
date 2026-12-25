@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.core.schemas import ProblemDetails
+from app.modules.ai import router as ai
 from app.modules.auth import router as auth
 from app.modules.comments import router as comments
 from app.modules.feed import router as feed
@@ -29,6 +30,7 @@ router.include_router(users.router)
 router.include_router(follows.router)
 router.include_router(auth.public_user_router)
 router.include_router(feed.router)
+router.include_router(ai.router)
 router.include_router(posts.tag_router)
 router.include_router(posts.router)
 router.include_router(comments.router)

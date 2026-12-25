@@ -3,15 +3,20 @@ import asyncio
 import json
 import logging
 import math
+from contextlib import contextmanager
 from time import monotonic
 
 import httpx
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import Settings
 
 MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 REVISION = "e8f8c211226b894fcb81acc59f3b34ba3efd5f42"
 DIMENSION = 384
+MAX_RESPONSE_BYTES = 128 * 1024
+GENERATION_CONCURRENCY = 8
+GENERATION_FAILURE_LIMIT = 5
 logger = logging.getLogger(__name__)
 
 
@@ -21,6 +26,57 @@ class AIUnavailable(Exception):
 
 class PassageTooLong(AIUnavailable):
     pass
+
+
+class AIContentBlocked(Exception):
+    """The provider refused this input; the service itself is healthy."""
+
+
+class DraftUsage(BaseModel):
+    input_tokens: int = Field(ge=0)
+    output_tokens: int = Field(ge=0)
+
+
+class DraftResult(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    title: str = Field(min_length=5, max_length=255)
+    content: str = Field(min_length=1, max_length=3000)
+    tags: list[str] = Field(max_length=5)
+    prompt_version: str = Field(pattern=r"^[\w.-]{1,50}$")
+    model: str = Field(pattern=r"^[\w.-]{1,100}$")
+    usage: DraftUsage
+
+
+class GenerationGate:
+    """Slots and cooldown for generation only, so provider faults never pause embeddings."""
+
+    def __init__(self, cooldown: float):
+        self.cooldown = cooldown
+        self.active = 0
+        self.failures = 0
+        self.retry_at = 0.0
+
+    @contextmanager
+    def admit(self):
+        # After a cooldown a single call probes the service before full traffic returns.
+        slots = 1 if self.failures >= GENERATION_FAILURE_LIMIT else GENERATION_CONCURRENCY
+        if self.active >= slots or monotonic() < self.retry_at:
+            raise AIUnavailable
+        self.active += 1
+        try:
+            yield
+        finally:
+            self.active -= 1
+
+    def succeeded(self):
+        self.failures = 0
+        self.retry_at = 0.0
+
+    def failed(self):
+        self.failures += 1
+        if self.failures >= GENERATION_FAILURE_LIMIT:
+            self.retry_at = monotonic() + self.cooldown
 
 
 def validate_vector(vector) -> None:
@@ -68,9 +124,19 @@ class AIServiceClient:
             limits=httpx.Limits(max_connections=4, max_keepalive_connections=2),
             trust_env=False, follow_redirects=False, transport=transport,
         )
+        self.generation = GenerationGate(settings.ai_cooldown_seconds)
+        self.generation_timeout = settings.ai_generation_timeout_ms / 1000
+        # A separate pool: slow drafts must not hold the connections embeddings need.
+        self.generation_http = httpx.AsyncClient(
+            base_url=url, headers={"Authorization": f"Bearer {token}"},
+            timeout=httpx.Timeout(self.generation_timeout, connect=settings.ai_connect_timeout_ms / 1000),
+            limits=httpx.Limits(max_connections=GENERATION_CONCURRENCY, max_keepalive_connections=2),
+            trust_env=False, follow_redirects=False, transport=transport,
+        )
 
     async def close(self):
         await self.http.aclose()
+        await self.generation_http.aclose()
 
     async def _request(self, texts: list[str]):
         items = [{"id": str(i), "text": text} for i, text in enumerate(texts)]
@@ -112,6 +178,39 @@ class AIServiceClient:
         self.failures = 0
         self.retry_at = 0.0
         return vectors
+
+    async def _request_draft(self, payload: dict) -> DraftResult:
+        async with self.generation_http.stream("POST", "/internal/v1/draft", json=payload) as response:
+            if response.status_code not in (200, 422):
+                raise AIUnavailable(f"HTTP {response.status_code}")
+            body = bytearray()
+            async for block in response.aiter_bytes():
+                if len(body) + len(block) > MAX_RESPONSE_BYTES:
+                    raise AIUnavailable("response too large")
+                body.extend(block)
+        if response.status_code == 422:
+            data = json.loads(body)
+            if isinstance(data, dict) and data.get("detail") == "content_blocked":
+                raise AIContentBlocked
+            raise AIUnavailable("HTTP 422")
+        return DraftResult.model_validate_json(bytes(body))
+
+    async def draft(self, payload: dict) -> DraftResult:
+        """Call once, without retries, while holding a slot from `generation.admit()`."""
+        try:
+            async with asyncio.timeout(self.generation_timeout):
+                result = await self._request_draft(payload)
+        except AIContentBlocked:
+            self.generation.succeeded()
+            raise
+        except (AIUnavailable, httpx.HTTPError, TimeoutError, ValueError, RecursionError) as error:
+            self.generation.failed()
+            # Validation errors can quote the generated text, so only their type is logged.
+            reason = str(error) if isinstance(error, AIUnavailable) else type(error).__name__
+            logger.warning("Draft generation unavailable: %s", reason)
+            raise AIUnavailable from None
+        self.generation.succeeded()
+        return result
 
 
 def create_client(settings: Settings) -> AIServiceClient | None:
