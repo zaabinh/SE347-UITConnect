@@ -139,3 +139,4 @@ graphify-out/.*
 # TypeScript incremental build cache
 *.tsbuildinfo
 secret.txt
+/secret/

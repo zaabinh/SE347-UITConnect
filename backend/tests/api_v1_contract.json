@@ -766,6 +766,46 @@
       "status": 200,
       "request": null,
       "security": "active_user"
+    },
+    {
+      "legacy": [],
+      "method": "PATCH",
+      "path": "/api/v1/posts/{post_id}/comments/{comment_id}",
+      "operation_id": "comments_update",
+      "response": "CommentResponse",
+      "status": 200,
+      "request": "UpdateCommentRequest",
+      "security": "active_user"
+    },
+    {
+      "legacy": [],
+      "method": "DELETE",
+      "path": "/api/v1/posts/{post_id}/comments/{comment_id}",
+      "operation_id": "comments_delete",
+      "response": null,
+      "status": 204,
+      "request": null,
+      "security": "active_user"
+    },
+    {
+      "legacy": [],
+      "method": "PUT",
+      "path": "/api/v1/posts/{post_id}/comments/{comment_id}/likes/me",
+      "operation_id": "comments_like",
+      "response": "CommentResponse",
+      "status": 200,
+      "request": null,
+      "security": "active_user"
+    },
+    {
+      "legacy": [],
+      "method": "DELETE",
+      "path": "/api/v1/posts/{post_id}/comments/{comment_id}/likes/me",
+      "operation_id": "comments_unlike",
+      "response": "CommentResponse",
+      "status": 200,
+      "request": null,
+      "security": "active_user"
     }
   ]
 }

@@ -1419,6 +1419,98 @@
         "https://github.com/zaabinh/SE347-UITConnect/issues/1",
         "https://github.com/zaabinh/SE347-UITConnect/issues/2"
       ]
+    },
+    {
+      "operation_id": "comments_update",
+      "method": "PATCH",
+      "path": "/api/v1/posts/{post_id}/comments/{comment_id}",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/posts/api.ts",
+          "symbol": "updateComment"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/posts/components/CommentItem.tsx",
+          "symbol": "updateComment"
+        }
+      ],
+      "notes": "Comment CRUD and like use the live API.",
+      "maintainer": "Dong (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction"
+      ]
+    },
+    {
+      "operation_id": "comments_delete",
+      "method": "DELETE",
+      "path": "/api/v1/posts/{post_id}/comments/{comment_id}",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/posts/api.ts",
+          "symbol": "deleteComment"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/posts/components/CommentItem.tsx",
+          "symbol": "deleteComment"
+        }
+      ],
+      "notes": "Comment CRUD and like use the live API.",
+      "maintainer": "Dong (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction"
+      ]
+    },
+    {
+      "operation_id": "comments_like",
+      "method": "PUT",
+      "path": "/api/v1/posts/{post_id}/comments/{comment_id}/likes/me",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/posts/api.ts",
+          "symbol": "likeComment"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/posts/components/CommentItem.tsx",
+          "symbol": "likeComment"
+        }
+      ],
+      "notes": "Comment CRUD and like use the live API.",
+      "maintainer": "Dong (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction"
+      ]
+    },
+    {
+      "operation_id": "comments_unlike",
+      "method": "DELETE",
+      "path": "/api/v1/posts/{post_id}/comments/{comment_id}/likes/me",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/posts/api.ts",
+          "symbol": "unlikeComment"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/posts/components/CommentItem.tsx",
+          "symbol": "unlikeComment"
+        }
+      ],
+      "notes": "Comment CRUD and like use the live API.",
+      "maintainer": "Dong (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: Posts & Community Interaction"
+      ]
     }
   ]
 }

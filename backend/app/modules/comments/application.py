@@ -3,6 +3,7 @@ from app.modules.comments.domain import require_found, require_unreported
 from app.db.uow import UnitOfWork
 from app.modules.comments.repository import CommentRepository
 from app.modules.comments.models import Comment
+from app.core.exceptions import ApplicationError
 from app.modules.moderation.models import Report
 from app.modules.notifications.service import create_notification, notify_admins
 from app.modules.moderation.service import normalize_report_reason
@@ -49,7 +50,63 @@ def get_comments(post_id, db, current_user):
     post = require_found(repo.post(post_id), 'Post')
     require_visible(post, current_user)
     comments = repo.active_comments(post_id)
-    return build_comment_tree(comments)
+    roots = build_comment_tree(comments)
+    def annotate(items):
+        for item in items:
+            item.likes_count = repo.likes_count(item.id)
+            item.is_liked = repo.like(item.id, current_user.id) is not None
+            annotate(item.replies)
+    annotate(roots)
+    return roots
+
+
+def _comment_for_owner(post_id, comment_id, db, current_user):
+    repo = CommentRepository(db)
+    post = require_found(repo.post(post_id), 'Post')
+    require_visible(post, current_user)
+    comment = require_found(repo.comment(post_id, comment_id), 'Comment')
+    if comment.status != 'active':
+        require_found(None, 'Comment')
+    return repo, post, comment
+
+
+def update_comment(post_id, comment_id, payload, db, current_user):
+    with UnitOfWork(db) as uow:
+        uow.lock(f'post:{post_id}')
+        repo, _, comment = _comment_for_owner(post_id, comment_id, db, current_user)
+        if comment.user_id != current_user.id:
+            raise ApplicationError(403, 'Not allowed to edit this comment.')
+        comment.content = payload.content.strip()
+        repo.flush()
+        return comment
+
+
+def delete_comment(post_id, comment_id, db, current_user):
+    with UnitOfWork(db) as uow:
+        uow.lock(f'post:{post_id}')
+        repo, _, comment = _comment_for_owner(post_id, comment_id, db, current_user)
+        if comment.user_id != current_user.id and current_user.role.lower() != 'admin':
+            raise ApplicationError(403, 'Not allowed to delete this comment.')
+        # Keep replies and the discussion tree intact. Hidden comments are omitted from reads.
+        comment.status = 'deleted'
+        repo.flush()
+
+
+def toggle_like(post_id, comment_id, liked, db, current_user):
+    with UnitOfWork(db) as uow:
+        uow.lock(f'post:{post_id}')
+        repo, _, comment = _comment_for_owner(post_id, comment_id, db, current_user)
+        existing = repo.like(comment.id, current_user.id)
+        if liked and existing is None:
+            from app.modules.comments.models import CommentLike
+            repo.add(CommentLike(comment_id=comment.id, user_id=current_user.id))
+        elif not liked and existing is not None:
+            db.delete(existing)
+        repo.flush()
+        comment.likes_count = repo.likes_count(comment.id)
+        comment.is_liked = liked
+        set_committed_value(comment, 'replies', [])
+        return comment
 
 
 def report_comment(post_id, comment_id, payload, db, current_user):
