@@ -1,5 +1,5 @@
 {
-  "name": "se104-forum-app",
+  "name": "uitconnect",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -9,8 +9,8 @@
     "lint": "next lint"
   },
   "dependencies": {
-    "axios": "1.16.0",
-    "next": "15.5.19",
+    "axios": "^1.22.0",
+    "next": "^15.5.31",
     "react": "19.0.4",
     "react-dom": "19.0.4",
     "react-icons": "^5.6.0"
@@ -21,13 +21,13 @@
     "@types/react-dom": "19.0.4",
     "autoprefixer": "10.4.20",
     "eslint": "9.39.4",
-    "eslint-config-next": "15.5.19",
-    "postcss": "8.5.10",
+    "eslint-config-next": "^15.5.31",
+    "postcss": "8.5.23",
     "tailwindcss": "3.4.17",
     "typescript": "5.8.2"
   },
   "overrides": {
     "brace-expansion": "5.0.6",
-    "postcss": "8.5.10"
+    "postcss": "8.5.23"
   }
 }

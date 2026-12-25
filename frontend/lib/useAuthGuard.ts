@@ -1,19 +1,38 @@
+
 'use client';
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { clearAuthSession, fetchCurrentUser, getStoredUser } from '@/lib/axios';
+import {
+  clearAuthSession,
+  fetchCurrentUser,
+  getStoredUser,
+} from '@/lib/axios';
 
-function resolveProtectedDestination(currentPath: string, user: { status: string; is_verified: boolean; profile_completed: boolean; email: string }) {
+function resolveProtectedDestination(
+  currentPath: string,
+  user: {
+    status: string;
+    is_verified: boolean;
+    profile_completed: boolean;
+    email: string;
+  },
+) {
   if (user.status === 'deleted') {
     return '/login';
   }
+
   if (user.status === 'banned') {
     return `/login?status=banned&email=${encodeURIComponent(user.email)}`;
   }
-  if (!user.profile_completed && !currentPath.startsWith('/complete-profile')) {
+
+  if (
+    !user.profile_completed &&
+    !currentPath.startsWith('/complete-profile')
+  ) {
     return '/complete-profile';
   }
+
   return null;
 }
 
@@ -26,27 +45,36 @@ export function useAuthGuard() {
     let isMounted = true;
 
     const verifySession = async () => {
-      const savedUser = getStoredUser();
-
-      if (savedUser?.email && isMounted) {
-        setUserEmail(savedUser.email);
-        setIsCheckingAuth(false);
-      }
-
       try {
+        const savedUser = getStoredUser();
+
+        if (savedUser?.email && isMounted) {
+          setUserEmail(savedUser.email);
+          setIsCheckingAuth(false);
+        }
+
         const currentUser = await fetchCurrentUser();
+
         if (!isMounted) {
           return;
         }
+
         setUserEmail(currentUser.email);
-        const redirectTo = resolveProtectedDestination(window.location.pathname, currentUser);
+
+        const redirectTo = resolveProtectedDestination(
+          window.location.pathname,
+          currentUser,
+        );
+
         if (redirectTo) {
           router.replace(redirectTo);
           return;
         }
+
         setIsCheckingAuth(false);
       } catch {
         clearAuthSession();
+
         if (isMounted) {
           setIsCheckingAuth(false);
           router.replace('/login');
@@ -54,7 +82,14 @@ export function useAuthGuard() {
       }
     };
 
-    verifySession();
+    void verifySession().catch(() => {
+      clearAuthSession();
+
+      if (isMounted) {
+        setIsCheckingAuth(false);
+        router.replace('/login');
+      }
+    });
 
     return () => {
       isMounted = false;

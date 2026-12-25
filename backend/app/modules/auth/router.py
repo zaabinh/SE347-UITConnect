@@ -3,12 +3,18 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.core.rate_limit import auth_rate_limit
 from app.modules.auth.application import AuthApplicationService
-from app.modules.auth.dependencies import get_current_user
+from app.modules.auth.dependencies import (
+    get_current_session_id, get_current_user, require_active_verified_user,
+)
 from app.modules.auth.schemas import (
-    CompleteProfileRequest, CurrentUserResponse, ForgotPasswordRequest, LoginRequest,
-    LogoutRequest, MessageResponse, RefreshTokenRequest, RegisterRequest,
-    ResendVerificationRequest, ResetPasswordRequest, TokenResponse, UserResponse,
+    AuthSessionResponse, ChangePasswordRequest, CompleteProfileRequest, CurrentUserResponse,
+    ForgotPasswordRequest, LoginRequest,
+    LogoutRequest, MessageResponse, OAuthExchangeRequest, OAuthExchangeResponse,
+    RefreshTokenRequest, RegisterRequest,
+    PreferencesResponse, ResendVerificationRequest, ResetPasswordRequest, TokenResponse,
+    UpdatePreferencesRequest, UserResponse,
     VerificationResponse, VerifyEmailRequest,
 )
 from app.modules.auth.service import is_profile_completed
@@ -47,13 +53,22 @@ def create_session_tokens(user: User, request: Request, db: Session) -> TokenRes
 
 
 @router.post("/register", response_model=VerificationResponse, status_code=status.HTTP_201_CREATED)
-def register(payload: RegisterRequest, db: Session = Depends(get_db)):
+def register(
+    payload: RegisterRequest,
+    db: Session = Depends(get_db),
+    _rate_limit=Depends(auth_rate_limit("register")),
+):
     AuthApplicationService(db).register(payload)
-    return VerificationResponse(message="Registration successful. You can now log in.")
+    return VerificationResponse(message="Registration successful. Check your email to verify your account.")
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)):
+def login(
+    payload: LoginRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    _rate_limit=Depends(auth_rate_limit("login")),
+):
     return AuthApplicationService(db).login(payload, **request_metadata(request))
 
 
@@ -63,39 +78,123 @@ def google_login():
 
 
 @router.get("/google/callback")
-def google_callback(code: str, request: Request, db: Session = Depends(get_db)):
+def google_callback(
+    code: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    _rate_limit=Depends(auth_rate_limit("google-callback")),
+):
     return RedirectResponse(AuthApplicationService(db).google_callback(code, **request_metadata(request)))
 
 
+@router.post("/google/exchange", response_model=OAuthExchangeResponse)
+def exchange_google_callback(
+    payload: OAuthExchangeRequest,
+    db: Session = Depends(get_db),
+    _rate_limit=Depends(auth_rate_limit("google-exchange")),
+):
+    return AuthApplicationService(db).exchange_google_callback(payload.code)
+
+
 @router.post("/refresh", response_model=TokenResponse)
-def refresh_token(payload: RefreshTokenRequest, db: Session = Depends(get_db)):
+def refresh_token(
+    payload: RefreshTokenRequest,
+    db: Session = Depends(get_db),
+    _rate_limit=Depends(auth_rate_limit("refresh")),
+):
     return AuthApplicationService(db).refresh(payload.refresh_token)
 
 
 @router.post("/logout", response_model=MessageResponse)
-def logout(payload: LogoutRequest, db: Session = Depends(get_db)):
+def logout(
+    payload: LogoutRequest,
+    db: Session = Depends(get_db),
+    _rate_limit=Depends(auth_rate_limit("logout")),
+):
     AuthApplicationService(db).logout(payload.refresh_token)
     return MessageResponse(message="Logged out successfully.")
 
 
+@router.post("/change-password", response_model=MessageResponse)
+def change_password(
+    payload: ChangePasswordRequest,
+    current_user: User = Depends(require_active_verified_user),
+    current_session_id: str | None = Depends(get_current_session_id),
+    db: Session = Depends(get_db),
+):
+    AuthApplicationService(db).change_password(current_user, payload, current_session_id)
+    return MessageResponse(message="Password changed successfully.")
+
+
+@router.get("/sessions", response_model=list[AuthSessionResponse])
+def list_sessions(
+    current_user: User = Depends(require_active_verified_user),
+    current_session_id: str | None = Depends(get_current_session_id),
+    db: Session = Depends(get_db),
+):
+    return AuthApplicationService(db).list_sessions(current_user.id, current_session_id)
+
+
+@router.delete("/sessions/{session_id}", response_model=MessageResponse)
+def revoke_session(
+    session_id: str,
+    current_user: User = Depends(require_active_verified_user),
+    db: Session = Depends(get_db),
+):
+    AuthApplicationService(db).revoke_session(current_user.id, session_id)
+    return MessageResponse(message="Session revoked successfully.")
+
+
+@router.get("/preferences", response_model=PreferencesResponse)
+def get_preferences(current_user: User = Depends(require_active_verified_user)):
+    return AuthApplicationService.get_preferences(current_user)
+
+
+@router.put("/preferences", response_model=PreferencesResponse)
+def update_preferences(
+    payload: UpdatePreferencesRequest,
+    current_user: User = Depends(require_active_verified_user),
+    db: Session = Depends(get_db),
+):
+    return AuthApplicationService(db).update_preferences(current_user, payload)
+
+
 @router.post("/verify-email", response_model=MessageResponse)
-def verify_email(payload: VerifyEmailRequest, db: Session = Depends(get_db)):
-    return MessageResponse(message="Email verification is temporarily disabled.")
+def verify_email(
+    payload: VerifyEmailRequest,
+    db: Session = Depends(get_db),
+    _rate_limit=Depends(auth_rate_limit("verify-email")),
+):
+    AuthApplicationService(db).verify_email(payload.token)
+    return MessageResponse(message="Email verified successfully.")
 
 
 @router.post("/resend-verification", response_model=VerificationResponse)
-def resend_verification(payload: ResendVerificationRequest, db: Session = Depends(get_db)):
-    return VerificationResponse(message="Email verification is temporarily disabled.")
+def resend_verification(
+    payload: ResendVerificationRequest,
+    db: Session = Depends(get_db),
+    _rate_limit=Depends(auth_rate_limit("resend-verification")),
+):
+    AuthApplicationService(db).resend_verification(payload.email)
+    return VerificationResponse(message="If the account requires verification, a new email has been sent.")
 
 
 @router.post("/forgot-password", response_model=MessageResponse)
-def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)):
+def forgot_password(
+    payload: ForgotPasswordRequest,
+    db: Session = Depends(get_db),
+    _rate_limit=Depends(auth_rate_limit("forgot-password")),
+):
     AuthApplicationService(db).forgot_password(payload.email)
     return MessageResponse(message="If the email exists, a reset link has been sent.")
 
 
 @router.post("/reset-password", response_model=MessageResponse)
-def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db)):
+def reset_password(
+    payload: ResetPasswordRequest,
+    db: Session = Depends(get_db),
+    _rate_limit=Depends(auth_rate_limit("reset-password")),
+):
     AuthApplicationService(db).reset_password(payload)
     return MessageResponse(message="Password has been reset successfully.")
 

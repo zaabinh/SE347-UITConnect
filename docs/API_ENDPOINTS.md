@@ -7,6 +7,7 @@
 - `POST /auth/login` - User login
 - `POST /auth/register` - User registration
 - `POST /auth/refresh` - Token refresh
+- `POST /auth/google/exchange` - Exchange one-time Google OAuth callback code
 - `GET /auth/me` - Current user info
 - `POST /auth/logout` - Logout
 

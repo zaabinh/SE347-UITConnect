@@ -1,54 +1,47 @@
 'use client';
 export const dynamic = 'force-dynamic';
 
-import { Suspense, useEffect } from 'react';
+import { Suspense, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { saveAuthSession, saveStoredUser } from '@/lib/axios';
+import {
+  api,
+  clearAuthSession,
+  fetchCurrentUser,
+  saveAuthSession,
+} from '@/lib/axios';
+import type { TokenResponse } from '@/lib/axios';
+
+type OAuthExchangeResponse = TokenResponse & {
+  next_path: string;
+};
 
 function AuthCallbackContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const started = useRef(false);
 
   useEffect(() => {
-    const accessToken = searchParams.get('access_token');
-    const refreshToken = searchParams.get('refresh_token');
-    const nextPath = searchParams.get('next') || '/feed';
-    const email = searchParams.get('email') || '';
-    const verified = searchParams.get('verified') === 'true';
-    const profileCompleted = searchParams.get('profile_completed') === 'true';
+    if (started.current) {
+      return;
+    }
+    started.current = true;
 
-    if (!accessToken || !refreshToken) {
+    const code = searchParams.get('code');
+    if (!code) {
       router.replace('/login');
       return;
     }
 
-    saveAuthSession({
-      access_token: accessToken,
-      refresh_token: refreshToken,
-      token_type: 'bearer',
-      expires_in: 3600,
-    });
-
-    // Store minimal state immediately. App can refresh full user profile via /auth/me later.
-    saveStoredUser({
-      id: '',
-      username: null,
-      email,
-      full_name: email || 'User',
-      avatar_url: null,
-      bio: null,
-      major: null,
-      academic_year: null,
-      career_goal: null,
-      interest_tags: [],
-      role: 'Student',
-      status: 'active',
-      provider: 'google',
-      is_verified: verified,
-      profile_completed: profileCompleted,
-    });
-
-    router.replace(nextPath);
+    void api.post<OAuthExchangeResponse>('/auth/google/exchange', { code })
+      .then(async (response) => {
+        saveAuthSession(response.data);
+        await fetchCurrentUser();
+        router.replace(response.data.next_path);
+      })
+      .catch(() => {
+        clearAuthSession();
+        router.replace('/login');
+      });
   }, [router, searchParams]);
 
   return (

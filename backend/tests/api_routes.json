@@ -9,6 +9,10 @@
   ],
   [
     "DELETE",
+    "/auth/sessions/{session_id}"
+  ],
+  [
+    "DELETE",
     "/follow/{user_id}"
   ],
   [
@@ -93,6 +97,14 @@
   ],
   [
     "GET",
+    "/auth/preferences"
+  ],
+  [
+    "GET",
+    "/auth/sessions"
+  ],
+  [
+    "GET",
     "/auth/users/{user_id}"
   ],
   [
@@ -173,11 +185,19 @@
   ],
   [
     "POST",
+    "/auth/change-password"
+  ],
+  [
+    "POST",
     "/auth/complete-profile"
   ],
   [
     "POST",
     "/auth/forgot-password"
+  ],
+  [
+    "POST",
+    "/auth/google/exchange"
   ],
   [
     "POST",
@@ -226,6 +246,10 @@
   [
     "PUT",
     "/api/posts/{post_id}"
+  ],
+  [
+    "PUT",
+    "/auth/preferences"
   ],
   [
     "PUT",

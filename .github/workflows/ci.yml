@@ -26,14 +26,18 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Install dependencies
         run: pip install -e ".[dev]"
-      - name: Run tests
-        run: python -m pytest -q
+      - name: Run tests with branch coverage
+        run: |
+          python -m coverage run -m pytest -q
+          python -m coverage xml -o coverage.xml
+          sed -i 's|<source>app</source>|<source>backend/app</source>|' coverage.xml
+          grep -q '<source>backend/app</source>' coverage.xml
       - name: Build backend image
         run: docker build --tag uitconnect-backend:ci .
       - name: Verify versioned SQL Server migrations
@@ -78,8 +82,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: "20"
           cache: "npm"

@@ -24,6 +24,22 @@ Riêng luồng từ chối refresh token, session không hợp lệ được xó
 một Unit of Work **trước khi** trả lỗi từ chối. Các lỗi khác vẫn rollback theo
 quy tắc thông thường.
 
+Refresh token được xoay bằng một cập nhật compare-and-set nguyên tử: token cũ
+chỉ được thay bằng token mới một lần. Request refresh đồng thời dùng cùng token
+cũ chỉ có một request thành công; request còn lại bị từ chối và không xóa session
+đã được xoay. Các endpoint auth công khai được giới hạn theo IP và endpoint,
+trả `429` kèm `Retry-After`.
+
+Google OAuth callback chỉ đưa một authorization code một lần, có thời hạn năm
+phút, vào URL frontend. Frontend trao đổi code tại `POST /auth/google/exchange`;
+code được consume bằng cập nhật nguyên tử nên chỉ một request có thể nhận
+session. Callback code được lưu dưới dạng SHA-256 hash, không lưu token trong URL.
+
+Rate limiter dùng bộ đếm trong tiến trình khi `REDIS_URL` không được cấu hình.
+Khi chạy nhiều worker/instance, cấu hình `REDIS_URL` để dùng Lua script trên Redis
+và chia sẻ bộ đếm giữa các instance. Redis outage không bị âm thầm fallback về
+in-memory; request sẽ trả lỗi hệ thống thay vì vượt giới hạn.
+
 ## Triển khai migration bổ sung schema trước
 
 Baseline cố định vẫn là `20261119_01`. Revision `20261119_02` là migration thuộc

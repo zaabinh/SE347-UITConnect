@@ -1,6 +1,17 @@
 """User-facing profile and follow rules, independent of HTTP and persistence."""
 
+import json
+
 from app.core.exceptions import ApplicationError
+
+
+DEFAULT_PREFERENCES = {
+    "email_notifications": True,
+    "post_notifications": True,
+    "recommendation_notifications": True,
+}
+
+STORED_PREFERENCES_INVALID = "Stored preferences are invalid."
 
 
 def parse_interest_tags(raw_tags: str | None) -> list[str]:
@@ -16,6 +27,28 @@ def normalize_optional(value: str | None) -> str | None:
 def normalize_interest_tags(tags: list[str]) -> str | None:
     normalized = dict.fromkeys(tag.strip().lower() for tag in tags if tag.strip())
     return ",".join(normalized) or None
+
+
+def parse_preferences(raw_preferences: str | None) -> dict[str, bool]:
+    if not raw_preferences:
+        return DEFAULT_PREFERENCES.copy()
+    try:
+        value = json.loads(raw_preferences)
+    except json.JSONDecodeError as exc:
+        raise ApplicationError(500, STORED_PREFERENCES_INVALID) from exc
+    if not isinstance(value, dict):
+        raise ApplicationError(500, STORED_PREFERENCES_INVALID)
+    preferences = DEFAULT_PREFERENCES.copy()
+    for key in preferences:
+        if key in value:
+            if not isinstance(value[key], bool):
+                raise ApplicationError(500, STORED_PREFERENCES_INVALID)
+            preferences[key] = value[key]
+    return preferences
+
+
+def serialize_preferences(preferences: dict[str, bool]) -> str:
+    return json.dumps(preferences, separators=(",", ":"), sort_keys=True)
 
 
 def can_view_non_active_posts(current_user, profile_user) -> bool:

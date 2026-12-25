@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: se104-forum-backend
+    name: uitconnect-backend
     runtime: docker
     plan: free
     dockerfilePath: backend/Dockerfile
@@ -22,6 +22,8 @@ services:
         value: "60"
       - key: REFRESH_TOKEN_EXPIRE_DAYS
         value: "7"
+      - key: REDIS_URL
+        sync: false
       - key: FRONTEND_URL
         sync: false
       - key: CORS_ALLOWED_ORIGINS
