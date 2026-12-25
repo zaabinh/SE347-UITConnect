@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
@@ -26,6 +28,10 @@ class RefreshTokenRequest(AuthRequest):
     refresh_token: str = Field(..., min_length=10)
 
 
+class OAuthExchangeRequest(AuthRequest):
+    code: str = Field(..., min_length=20, max_length=100)
+
+
 class LogoutRequest(AuthRequest):
     refresh_token: str = Field(..., min_length=10)
 
@@ -37,6 +43,11 @@ class ForgotPasswordRequest(AuthRequest):
 class ResetPasswordRequest(AuthRequest):
     token: str = Field(..., min_length=12)
     password: str = Field(..., min_length=6, max_length=128)
+
+
+class ChangePasswordRequest(AuthRequest):
+    current_password: str = Field(..., min_length=6, max_length=128)
+    new_password: str = Field(..., min_length=6, max_length=128)
 
 
 class CompleteProfileRequest(AuthRequest):
@@ -65,6 +76,10 @@ class TokenResponse(BaseModel):
     expires_in: int
 
 
+class OAuthExchangeResponse(TokenResponse):
+    next_path: str
+
+
 class MessageResponse(BaseModel):
     message: str
 
@@ -75,6 +90,25 @@ class ForgotPasswordResponse(MessageResponse):
 
 class VerificationResponse(MessageResponse):
     verification_token: str | None = None
+
+
+class AuthSessionResponse(BaseModel):
+    id: str
+    ip_address: str | None
+    user_agent: str | None
+    created_at: datetime
+    expires_at: datetime
+    is_current: bool
+
+
+class PreferencesResponse(BaseModel):
+    email_notifications: bool = True
+    post_notifications: bool = True
+    recommendation_notifications: bool = True
+
+
+class UpdatePreferencesRequest(PreferencesResponse):
+    pass
 
 
 class UserResponse(BaseModel):

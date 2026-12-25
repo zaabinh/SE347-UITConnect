@@ -292,7 +292,31 @@
       "status": "Planned",
       "clients": [],
       "consumers": [],
-      "notes": "Deferred — Future Phase. Backend callback cũ còn đăng ký, provider là caller nếu bật lại OAuth. features/auth/screens/AuthCallbackPage.tsx chỉ nhận redirect/token, không gọi callback backend. Không là blocker release.",
+      "notes": "Google provider calls this backend callback directly; provider sign-in remains opt-in and has not had browser or deployment smoke tests.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication APIs",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
+    },
+    {
+      "operation_id": "auth_google_exchange",
+      "method": "POST",
+      "path": "/api/v1/auth/google/exchange",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/auth/api.ts",
+          "symbol": "exchangeGoogleCallback"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/auth/screens/AuthCallbackPage.tsx",
+          "symbol": "exchangeGoogleCallback"
+        }
+      ],
+      "notes": "The frontend callback page exchanges the short-lived one-time code. Google provider sign-in remains opt-in and has not had browser or deployment smoke tests.",
       "maintainer": "Thiện (Thien-create)",
       "maintainer_evidence": [
         "user-assignment: Authentication APIs",

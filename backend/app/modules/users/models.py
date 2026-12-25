@@ -29,6 +29,9 @@ class User(Base):
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="active", server_default="active")
     provider: Mapped[str] = mapped_column(String(50), nullable=False, default="local", server_default="local")
     is_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
+    preferences: Mapped[str] = mapped_column(
+        UnicodeText, nullable=False, default="{}", server_default=text("'{}'"),
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
 
     auth_sessions = relationship("AuthSession", back_populates="user", cascade="all, delete-orphan", passive_deletes=True)
