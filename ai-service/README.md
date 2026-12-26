@@ -1,6 +1,6 @@
 # AI Service dùng chung của UITConnect
 
-[PR #29](https://github.com/zaabinh/SE347-UITConnect/pull/29) triển khai embeddings theo [kiến trúc dùng chung](../docs/development/ARCHITECTURE.md) và phạm vi [#7](https://github.com/zaabinh/SE347-UITConnect/issues/7), [#9](https://github.com/zaabinh/SE347-UITConnect/issues/9), [#11](https://github.com/zaabinh/SE347-UITConnect/pull/11). PR 2.1 tách runtime của Embedding và Generation trong cùng ứng dụng FastAPI. `POST /internal/v1/draft` đã chạy với provider giả để kiểm thử local. Gemini và Discussion do Duy triển khai sau. API key của provider chỉ thuộc AI Service.
+[PR #29](https://github.com/zaabinh/SE347-UITConnect/pull/29) triển khai embeddings theo [kiến trúc dùng chung](../docs/development/ARCHITECTURE.md) và phạm vi [#7](https://github.com/zaabinh/SE347-UITConnect/issues/7), [#9](https://github.com/zaabinh/SE347-UITConnect/issues/9), [#11](https://github.com/zaabinh/SE347-UITConnect/pull/11). PR 2.1 tách runtime của Embedding và Generation trong cùng ứng dụng FastAPI. `POST /internal/v1/draft` chạy với provider giả hoặc Gemini. Discussion do Duy triển khai sau. API key của provider chỉ thuộc AI Service.
 
 CoreAPI giữ quyền truy cập DB, xác thực người dùng, chọn dữ liệu được phép gửi, ranking, RRF, phân trang và kiểm tra lại quyền xem. AI Service chỉ xử lý các đoạn văn bản do CoreAPI gửi. Không cấp quyền truy cập DB, JWT người dùng hoặc quyền gọi trực tiếp từ frontend. API nội bộ độc lập với API v1.
 
@@ -113,7 +113,42 @@ Kết quả 200 gồm `title` (5–255 ký tự), `content` (tối đa 3000 ký 
 | 503 | `not_ready` | Generation đang tắt hoặc chưa có provider |
 | 504 | `deadline_exceeded` | Quá deadline |
 
+Output của Gemini bị cắt vì hết token cũng trả `invalid_output`, không trả bản dở dang. Service không tự thử lại khi provider lỗi.
+
 Thử local với provider giả: đặt `AI_GENERATION_ENABLED=true` và `AI_GENERATION_PROVIDER=fake` trong `ai-service/.env`, sau đó chạy lại service. Kết quả có `model` bằng `fake` và chỉ là nội dung mẫu. Không dùng provider này ở staging hoặc production.
+
+### Dùng Gemini
+
+Tạo key tại [Google AI Studio](https://aistudio.google.com/apikey), sau đó đặt trong `ai-service/.env`:
+
+```dotenv
+AI_GENERATION_ENABLED=true
+AI_GENERATION_PROVIDER=gemini
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-3.5-flash-lite
+```
+
+- `GEMINI_MODEL` là tên model, không có tiền tố `models/`. Thiếu hoặc sai định dạng key hay model thì `generation` không sẵn sàng, embedding vẫn hoạt động.
+- Cần thêm overlay `docker-compose.ai-egress.yml` khi chạy bằng Compose.
+- **Gói miễn phí chỉ dùng dữ liệu giả.** Google dùng nội dung gửi qua gói này để cải thiện sản phẩm. Chưa bật cho người dùng thật.
+- Key gửi qua header, không nằm trong URL. Log chỉ có mã HTTP và mã lý do của Gemini, không có key, prompt, output hoặc nguyên văn thông báo lỗi.
+- Request đặt `store: false` để không ghi log nội dung ở project Google.
+
+Thử với key thật. Script tự chạy service trong container, gửi 3 request mẫu và **tiêu tốn quota**. CI không chạy script này.
+
+```powershell
+docker build -t uitconnect-ai:gemini ai-service
+$dir = (Resolve-Path ai-service).Path
+docker run --rm --env-file ai-service/.env -v "${dir}/check_generation.py:/srv/check_generation.py:ro" uitconnect-ai:gemini python check_generation.py
+```
+
+| Log | Nguyên nhân thường gặp |
+| --- | --- |
+| `status=400 reason=API_KEY_INVALID` | Key sai hoặc đã xóa |
+| `status=403` | Key hoặc project bị chặn |
+| `status=404` | Sai `GEMINI_MODEL` hoặc tài khoản không dùng được model đó |
+| `status=429` | Hết quota của gói |
+| `Gemini connection failed` | Container không có mạng ra ngoài |
 
 ## Readiness và giới hạn tài nguyên dùng chung
 
@@ -128,11 +163,11 @@ Compose dùng mã HTTP của `/ready`. CoreAPI cần kiểm tra thêm cờ `embe
 | Cấu hình | Embedding | Generation |
 | --- | --- | --- |
 | Bật chức năng | `AI_EMBEDDING_ENABLED=true` | `AI_GENERATION_ENABLED=false` |
-| Deadline (ms) | `AI_EMBEDDING_TIMEOUT_MS=1000` | `AI_GENERATION_TIMEOUT_MS=30000` |
+| Deadline (ms) | `AI_EMBEDDING_TIMEOUT_MS=1000` | `AI_GENERATION_TIMEOUT_MS=15000` |
 | Slot đồng thời | `AI_EMBEDDING_CONCURRENCY=1` | `AI_GENERATION_CONCURRENCY=3` |
 | Request mỗi phút | `AI_EMBEDDING_REQUESTS_PER_MINUTE=120` | `AI_GENERATION_REQUESTS_PER_MINUTE=20` |
 
-Generation có thêm `AI_GENERATION_PROVIDER` (trống hoặc `fake`) và `AI_GENERATION_MAX_OUTPUT_TOKENS=2048` (256–8192). `.env.example` đặt deadline Generation là 15000 ms để kết thúc trước giới hạn 20 giây dự kiến của CoreAPI.
+Generation có thêm `AI_GENERATION_PROVIDER` (trống, `fake` hoặc `gemini`) và `AI_GENERATION_MAX_OUTPUT_TOKENS=2048` (256–8192, tính cả token suy luận). Deadline mặc định của Generation là 15000 ms để kết thúc trước giới hạn 20 giây dự kiến của CoreAPI.
 
 Generation dùng giá trị ban đầu để thử nghiệm, cần điều chỉnh theo quota và latency thực tế. Mỗi capability có bộ đếm riêng trên từng tiến trình. Deadline cho phép 1–120000 ms, concurrency 1–4 và rate limit 1–10000 trong cửa sổ trượt 60 giây. Ba biến cũ `AI_TIMEOUT_MS`, `AI_CONCURRENCY`, `AI_REQUESTS_PER_MINUTE` vẫn áp dụng cho Embedding khi chưa đặt biến mới tương ứng.
 

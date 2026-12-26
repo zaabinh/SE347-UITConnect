@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from providers import ContentBlocked, ModelRequest, ProviderBusy
+from providers import ContentBlocked, InvalidOutput, ModelRequest, ProviderBusy
 from runtime import read_json
 
 log = logging.getLogger("uvicorn.error")
@@ -118,6 +118,9 @@ async def draft(request: Request) -> DraftResponse:
     except ProviderBusy:
         log.warning("Draft failed reason=provider_busy")
         raise HTTPException(429, "busy") from None
+    except InvalidOutput:
+        log.warning("Draft failed reason=invalid_output")
+        raise HTTPException(502, "invalid_output") from None
     except Exception:
         log.error("Draft failed reason=provider_error")
         raise HTTPException(502, "provider_error") from None

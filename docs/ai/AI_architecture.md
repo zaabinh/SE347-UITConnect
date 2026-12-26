@@ -1,7 +1,7 @@
 # AI Draft & Discussion: Architecture and API Proposal
 
 > **Issue:** [#7 AI-01](https://github.com/zaabinh/SE347-UITConnect/issues/7) · **PR:** [#11](https://github.com/zaabinh/SE347-UITConnect/pull/11)
-> **Trạng thái:** `/internal/v1/draft` đã có ở AI Service với `FakeProvider`. Public API, Gemini và Discussion vẫn là Proposed. Cập nhật 23/12/2026 theo review PR #11 và runtime đã merge ở PR #30, #32.
+> **Trạng thái:** `/internal/v1/draft` đã có ở AI Service với `FakeProvider` và `GeminiProvider`. Public API và Discussion vẫn là Proposed. Cập nhật 25/12/2026 sau PR #38.
 > **Phạm vi:** AI Draft (P0) và Discussion Assistant (P1). Embedding, semantic search và tag suggestion do Chiều phụ trách (#9, #25, PR #29, #30, #32).
 > **Nguồn chuẩn:** Ranh giới hệ thống theo [ARCHITECTURE.md](../development/ARCHITECTURE.md). Public API theo [API_CONTRACT.md](../API_CONTRACT.md). DTO trong file này là **đề xuất để review**, không phải contract chính thức.
 
@@ -223,7 +223,7 @@ Cả hai endpoint dùng dependency `require_active_verified_user` (nhãn `active
 | 429 | `AI_QUOTA_EXCEEDED` | Hết lượt của user, kèm `Retry-After` |
 | 503 | `AI_UNAVAILABLE` | AI tắt, timeout, quá tải, hết ngân sách chung, Redis lỗi hoặc response không hợp lệ |
 
-Bình đã duyệt đề xuất và HTTP 503 trong review PR #11. `AI_CONTEXT_CHANGED` được thêm sau review, cần Bình xác nhận. Khi triển khai cần cập nhật API Contract và OpenAPI cùng PR. Lưu ý:
+Bình đã duyệt đề xuất và HTTP 503 trong review PR #11. `AI_CONTEXT_CHANGED` được duyệt ở review PR #38. Khi triển khai cần cập nhật API Contract và OpenAPI cùng PR. Lưu ý:
 - Contract hiện chưa khai báo status 503.
 - `problem()` trong `core/exceptions.py` đổi `detail` của **mọi** lỗi từ 500 trở lên thành `Internal server error.` Frontend vì vậy phải dựa vào `code`, không dựa vào `detail`, để hiện thông báo AI tạm không khả dụng.
 
@@ -307,9 +307,9 @@ Prompt lưu thành file có version. Khi đổi prompt, tạo version mới và 
 | AI Service | `AI_GENERATION_ENABLED` (đã có) | `false` |
 | AI Service | `AI_GENERATION_TIMEOUT_MS` (đã có) | `15000` |
 | AI Service | `AI_GENERATION_CONCURRENCY`, `AI_GENERATION_REQUESTS_PER_MINUTE` (đã có) | `3`, `20` |
-| AI Service | `AI_GENERATION_PROVIDER` (mới) | Trống (hoặc `fake`, `gemini`) |
-| AI Service | `AI_GENERATION_MAX_OUTPUT_TOKENS` (mới) | `2048` |
-| AI Service | `GEMINI_API_KEY`, `GEMINI_MODEL` (mới) | Trống |
+| AI Service | `AI_GENERATION_PROVIDER` (đã có) | Trống (hoặc `fake`, `gemini`) |
+| AI Service | `AI_GENERATION_MAX_OUTPUT_TOKENS` (đã có) | `2048` |
+| AI Service | `GEMINI_API_KEY`, `GEMINI_MODEL` (đã có) | Trống. `.env.example` dùng `gemini-3.5-flash-lite` |
 
 Timeout của AI Service phải nhỏ hơn 20 giây mà CoreAPI chờ, để request không tiếp tục chạy khi CoreAPI đã bỏ.
 
@@ -420,7 +420,7 @@ Mỗi lời gọi ghi `request_id`, `feature`, `status`, `prompt_version`, `mode
 
 | # | Nội dung | Trạng thái |
 |---|---|---|
-| 1 | Path, DTO, HTTP 503 | Bình đã duyệt. Còn `AI_CONTEXT_CHANGED` cần xác nhận |
+| 1 | Path, DTO, HTTP 503 | Bình đã duyệt. Đã duyệt thêm `AI_CONTEXT_CHANGED` ở PR #38 |
 | 2 | `AIServiceClient` | Chiều đã merge ở PR #32. Duy thêm method generation |
 | 3 | Bốn thay đổi trên AI Service | Chiều đã merge ở PR #30 |
 | 4 | Gói Gemini | Free với dữ liệu giả trong giai đoạn thử nghiệm |
