@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Avatar from '@/shared/ui/Avatar';
 import ReportDialog from '@/features/posts/components/ReportDialog';
 import { formatRelativeTime } from '@/shared/dateTime';
-import { reportComment } from '@/features/posts/api';
+import { deleteComment, likeComment, reportComment, unlikeComment, updateComment } from '@/features/posts/api';
 import type { CommentNode } from '@/features/posts/types';
 import type { UserProfile } from '@/features/users/types';
 import { useToast } from '@/shared/ui/Toast';
@@ -27,6 +27,11 @@ export default function CommentItem({ comment, depth = 0, postId, currentUser, o
   const [isReporting, setIsReporting] = useState(false);
   const [reportError, setReportError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editValue, setEditValue] = useState(comment.content);
+  const [content, setContent] = useState(comment.content);
+  const [liked, setLiked] = useState(comment.isLiked);
+  const [likesCount, setLikesCount] = useState(comment.likesCount);
 
   return (
     <div className={`${depth > 0 ? 'ml-5 pl-5' : ''}`}>
@@ -39,8 +44,13 @@ export default function CommentItem({ comment, depth = 0, postId, currentUser, o
             <span className="text-xs text-slate-400">/</span>
             <p className="text-xs text-slate-500">{formatRelativeTime(comment.createdAt)}</p>
           </div>
-          <p className="mt-2 text-sm leading-6 text-slate-700">{comment.content}</p>
+          {editing ? <textarea className="mt-2 min-h-20 w-full rounded-xl field px-3 py-2 text-sm" value={editValue} onChange={(event) => setEditValue(event.target.value)} /> : <p className="mt-2 text-sm leading-6 text-slate-700">{content}</p>}
           <div className="mt-3 flex items-center gap-2">
+            <button type="button" onClick={async () => { const next = !liked; const result = next ? await likeComment(postId, comment.id) : await unlikeComment(postId, comment.id); setLiked(next); setLikesCount(result.likes_count); }} className="rounded-xl bg-uit-100/70 px-3 py-1.5 text-xs font-medium text-slate-600">{liked ? 'Unlike' : 'Like'} ({likesCount})</button>
+            {currentUser?.id === comment.authorId ? <>
+              <button type="button" onClick={async () => { if (editing) { const result = await updateComment(postId, comment.id, editValue.trim()); setContent(result.content); } setEditing((value) => !value); }} className="rounded-xl bg-uit-100/70 px-3 py-1.5 text-xs font-medium text-slate-600">{editing ? 'Save' : 'Edit'}</button>
+              <button type="button" onClick={async () => { await deleteComment(postId, comment.id); setContent('[deleted]'); }} className="rounded-xl bg-uit-100/70 px-3 py-1.5 text-xs font-medium text-rose-600">Delete</button>
+            </> : null}
             <button
               type="button"
               onClick={() => setIsReplying((prev) => !prev)}

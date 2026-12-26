@@ -105,6 +105,69 @@ def test_deployed_smoke_requires_authentication_without_sending_requests():
         run_smoke('https://api.example.test', '', lambda *_: pytest.fail('must not send requests'))
 
 
+@pytest.mark.parametrize('transition', ['edit', 'hide', 'delete'])
+def test_post_visibility_across_feed_search_profile_and_bookmarks(http_api, transition):
+    """Exercise one post through real routers using isolated local test data."""
+    client, _, owner, viewer, admin, *_ = http_api
+    author, reader, moderator = auth(owner), auth(viewer), auth(admin)
+    marker = 'visibility-' + uuid4().hex
+    created = client.post('/api/v1/posts', headers=author, json={
+        'title': marker, 'content': 'Local visibility smoke test', 'tags': [],
+    })
+    assert created.status_code == 201, created.text
+    post_id = created.json()['id']
+    path = f'/api/v1/posts/{post_id}'
+    profile = f'/api/v1/users/by-username/{owner.username}'
+
+    def visible_in_lists(expected, bookmarked=False):
+        for params in ({'sort': 'latest'}, {'search': marker}, {'sort': 'most-liked'},
+                       {'mode': 'trending'}):
+            response = client.get('/api/v1/feed', headers=reader, params=params)
+            assert response.status_code == 200, response.text
+            assert (post_id in {row['id'] for row in response.json()['items']}) is expected
+        response = client.get(profile + '/posts', headers=reader)
+        assert response.status_code == 200, response.text
+        assert (post_id in {row['id'] for row in response.json()}) is expected
+        response = client.get('/api/v1/users/me/bookmarks', headers=reader)
+        assert response.status_code == 200, response.text
+        assert (post_id in {row['id'] for row in response.json()}) is bookmarked
+
+    assert created.json()['status'] == 'pending'
+    visible_in_lists(False)
+    assert client.get(path, headers=reader).status_code == 403
+    own_posts = client.get(profile + '/posts', headers=author).json()
+    assert any(row['id'] == post_id and row['status'] == 'pending' for row in own_posts)
+    assert client.put(f'/api/v1/admin/posts/{post_id}/moderation', headers=moderator,
+                      json={'status': 'active'}).status_code == 200
+    assert client.put(path + '/bookmarks/me', headers=reader).status_code == 200
+    visible_in_lists(True, bookmarked=True)
+
+    if transition == 'edit':
+        response = client.patch(path, headers=author, json={'content': 'Edited for review'})
+        assert response.status_code == 200, response.text
+        assert response.json()['status'] == 'pending'
+    elif transition == 'hide':
+        report = client.post(path + '/reports', headers=reader, json={'reason': 'other'})
+        assert report.status_code == 201, report.text
+        response = client.put(f"/api/v1/admin/reports/{report.json()['id']}/moderation",
+                              headers=moderator, json={'status': 'resolved', 'action': 'hide_post'})
+        assert response.status_code == 200, response.text
+    else:
+        assert client.delete(path, headers=author).status_code == 204
+
+    visible_in_lists(False)
+    assert client.get(path, headers=reader).status_code == (404 if transition == 'delete' else 403)
+    own_posts = client.get(profile + '/posts', headers=author).json()
+    assert (post_id in {row['id'] for row in own_posts}) is (transition != 'delete')
+
+    if transition == 'edit':
+        rejected = client.put(f'/api/v1/admin/posts/{post_id}/moderation', headers=moderator,
+                              json={'status': 'rejected'})
+        assert rejected.status_code == 200, rejected.text
+        visible_in_lists(False)
+        assert client.get(path, headers=reader).status_code == 403
+
+
 def test_deployed_smoke_fails_on_database_backed_read_without_leaking_token(capsys):
     def failed_read(url, headers):
         return (200, {'status': 'healthy'}) if url.endswith('/health') else (500, {'detail': 'secret'})

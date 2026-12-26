@@ -29,6 +29,8 @@ function mapCommentNode(comment: ApiComment): CommentNode {
     createdAt: comment.created_at,
     author: mapAuthor(comment.author),
     replies: (comment.replies || []).map(mapCommentNode),
+    likesCount: comment.likes_count || 0,
+    isLiked: comment.is_liked || false,
   };
 }
 

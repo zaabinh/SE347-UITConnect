@@ -52,6 +52,7 @@ export default function CreatePostPage() {
           </div>
           <PostEditor
             mode="create"
+            draftKey="create"
             onSubmit={async (draft) => {
               try {
                 const newPost = await createPost({

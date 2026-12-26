@@ -1,6 +1,6 @@
 # UITConnect V2 — REST API Contract v1
 
-<!-- OPENAPI_CONTRACT_SHA256: 921f1c067ad554c0025c3f162d0acd6f09ffd9810c47aa6f31e41c3fe985f117 -->
+<!-- OPENAPI_CONTRACT_SHA256: 1e5fc66cf9bb48bdc56ed8a37d6d12f380352b7d1fd3e0d67fc927c7f4e38a54 -->
 
 > Tài liệu REST API có thẩm quyền duy nhất, viết theo router đã đăng ký, DTO và application/domain service. OpenAPI 3.1 được sinh từ ứng dụng tại `/openapi.json`; không có bản OpenAPI viết tay cạnh tranh. Giá trị ID/token trong ví dụ chỉ minh họa, không phải credential dùng được.
 
@@ -125,6 +125,10 @@ Success: 200 đọc/cập nhật có representation, 201 tạo, 202 đã tiếp 
 | `PUT` | `/api/v1/posts/{post_id}/bookmarks/me` | Thiết lập đã bookmark | active_user | `Không có` | `BookmarkResponse` | 200 |
 | `GET` | `/api/v1/posts/{post_id}/comments` | Đọc cây bình luận | active_user | `Không có` | `CommentResponse[]` | 200 |
 | `POST` | `/api/v1/posts/{post_id}/comments` | Tạo bình luận hoặc reply | active_user | `CreateCommentRequest` | `CommentResponse` | 201 |
+| `DELETE` | `/api/v1/posts/{post_id}/comments/{comment_id}` | Xóa bình luận | active_user | `Không có` | `Không body` | 204 |
+| `PATCH` | `/api/v1/posts/{post_id}/comments/{comment_id}` | Sửa bình luận | active_user | `UpdateCommentRequest` | `CommentResponse` | 200 |
+| `DELETE` | `/api/v1/posts/{post_id}/comments/{comment_id}/likes/me` | Unlike bình luận | active_user | `Không có` | `CommentResponse` | 200 |
+| `PUT` | `/api/v1/posts/{post_id}/comments/{comment_id}/likes/me` | Like bình luận | active_user | `Không có` | `CommentResponse` | 200 |
 | `POST` | `/api/v1/posts/{post_id}/comments/{comment_id}/reports` | Báo cáo bình luận | active_user | `CreateReportRequest` | `ReportResponse` | 201 |
 | `DELETE` | `/api/v1/posts/{post_id}/likes/me` | Thiết lập chưa like | active_user | `Không có` | `Không body` | 204 |
 | `PUT` | `/api/v1/posts/{post_id}/likes/me` | Thiết lập đã like | active_user | `Không có` | `LikeResponse` | 200 |
@@ -1330,7 +1334,9 @@ Ví dụ JSON request:
     "bio": "Sinh viên công nghệ thông tin",
     "role": "Student"
   },
-  "replies": []
+  "replies": [],
+  "likes_count": 0,
+  "is_liked": false
 }
 ```
 
@@ -1382,6 +1388,167 @@ Ví dụ JSON request:
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 409 CONFLICT: user đã report comment; 404 NOT_FOUND: post/comment thiếu, comment ẩn/khác post; 403 FORBIDDEN: không có quyền xem post. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Post phải thỏa quyền hiển thị V, comment phải active và thuộc đúng post. Tạo Report có cả post_id/comment_id; thông báo admin và tác giả comment nếu khác người gọi trong cùng transaction. Không dùng một report của post khác.
+
+### `PATCH /api/v1/posts/{post_id}/comments/{comment_id}` — Sửa bình luận
+
+**Định danh:** operation_id `comments_update`; module `comments`. Sửa bình luận.
+
+**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+
+**Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. `Content-Type: application/json` nếu có body JSON.
+
+| Vị trí | Trường | Kiểu | Bắt buộc | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| path | `post_id` | `integer` | Có | — | ID post, phải tồn tại và thỏa quyền hiển thị nếu endpoint yêu cầu. |
+| path | `comment_id` | `integer` | Có | — | ID comment phải thuộc post_id trên path. |
+
+Body bắt buộc: `UpdateCommentRequest`; toàn bộ field/type/nullability/validation ở mục 12.
+
+Ví dụ JSON request:
+
+```json
+{
+  "content": "Nội dung minh họa cho cộng đồng UIT."
+}
+```
+
+**Response:** `200`, `application/json`, `CommentResponse`; mỗi field được định nghĩa ở mục 12. Mọi response có `X-Request-ID` do server tạo.
+
+```json
+{
+  "content": "Nội dung minh họa cho cộng đồng UIT.",
+  "id": 42,
+  "post_id": 42,
+  "user_id": "11111111-1111-4111-8111-111111111111",
+  "parent_id": null,
+  "status": "active",
+  "created_at": "2026-11-19T12:00:00Z",
+  "author": {
+    "id": "11111111-1111-4111-8111-111111111111",
+    "username": "uit_student",
+    "full_name": "Nguyễn Minh An",
+    "avatar_url": null,
+    "bio": "Sinh viên công nghệ thông tin",
+    "role": "Student"
+  },
+  "replies": [],
+  "likes_count": 0,
+  "is_liked": false
+}
+```
+
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 403 FORBIDDEN: không phải tác giả; 404 NOT_FOUND: comment không tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+
+**Hành vi, side effect và retry:** Chỉ tác giả được sửa comment active, nội dung được trim và validate.
+
+### `DELETE /api/v1/posts/{post_id}/comments/{comment_id}` — Xóa bình luận
+
+**Định danh:** operation_id `comments_delete`; module `comments`. Xóa bình luận.
+
+**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+
+**Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
+
+| Vị trí | Trường | Kiểu | Bắt buộc | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| path | `post_id` | `integer` | Có | — | ID post, phải tồn tại và thỏa quyền hiển thị nếu endpoint yêu cầu. |
+| path | `comment_id` | `integer` | Có | — | ID comment phải thuộc post_id trên path. |
+
+Ví dụ request: `DELETE /api/v1/posts/42/comments/42`; body không gửi.
+
+**Response:** `204 No Content`, body rỗng, không gửi JSON `null`/`{}`; `X-Request-ID` có trên response.
+
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 403 FORBIDDEN: không có quyền; 404 NOT_FOUND: comment không tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+
+**Hành vi, side effect và retry:** Xóa mềm comment, giữ replies và ẩn khỏi cây bình luận.
+
+### `PUT /api/v1/posts/{post_id}/comments/{comment_id}/likes/me` — Like bình luận
+
+**Định danh:** operation_id `comments_like`; module `comments`. Like bình luận.
+
+**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+
+**Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
+
+| Vị trí | Trường | Kiểu | Bắt buộc | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| path | `post_id` | `integer` | Có | — | ID post, phải tồn tại và thỏa quyền hiển thị nếu endpoint yêu cầu. |
+| path | `comment_id` | `integer` | Có | — | ID comment phải thuộc post_id trên path. |
+
+Ví dụ request: `PUT /api/v1/posts/42/comments/42/likes/me`; body không gửi.
+
+**Response:** `200`, `application/json`, `CommentResponse`; mỗi field được định nghĩa ở mục 12. Mọi response có `X-Request-ID` do server tạo.
+
+```json
+{
+  "content": "Nội dung minh họa cho cộng đồng UIT.",
+  "id": 42,
+  "post_id": 42,
+  "user_id": "11111111-1111-4111-8111-111111111111",
+  "parent_id": null,
+  "status": "active",
+  "created_at": "2026-11-19T12:00:00Z",
+  "author": {
+    "id": "11111111-1111-4111-8111-111111111111",
+    "username": "uit_student",
+    "full_name": "Nguyễn Minh An",
+    "avatar_url": null,
+    "bio": "Sinh viên công nghệ thông tin",
+    "role": "Student"
+  },
+  "replies": [],
+  "likes_count": 0,
+  "is_liked": false
+}
+```
+
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: comment không tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+
+**Hành vi, side effect và retry:** Tạo membership like theo khóa user/comment, thao tác lặp idempotent.
+
+### `DELETE /api/v1/posts/{post_id}/comments/{comment_id}/likes/me` — Unlike bình luận
+
+**Định danh:** operation_id `comments_unlike`; module `comments`. Unlike bình luận.
+
+**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+
+**Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
+
+| Vị trí | Trường | Kiểu | Bắt buộc | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| path | `post_id` | `integer` | Có | — | ID post, phải tồn tại và thỏa quyền hiển thị nếu endpoint yêu cầu. |
+| path | `comment_id` | `integer` | Có | — | ID comment phải thuộc post_id trên path. |
+
+Ví dụ request: `DELETE /api/v1/posts/42/comments/42/likes/me`; body không gửi.
+
+**Response:** `200`, `application/json`, `CommentResponse`; mỗi field được định nghĩa ở mục 12. Mọi response có `X-Request-ID` do server tạo.
+
+```json
+{
+  "content": "Nội dung minh họa cho cộng đồng UIT.",
+  "id": 42,
+  "post_id": 42,
+  "user_id": "11111111-1111-4111-8111-111111111111",
+  "parent_id": null,
+  "status": "active",
+  "created_at": "2026-11-19T12:00:00Z",
+  "author": {
+    "id": "11111111-1111-4111-8111-111111111111",
+    "username": "uit_student",
+    "full_name": "Nguyễn Minh An",
+    "avatar_url": null,
+    "bio": "Sinh viên công nghệ thông tin",
+    "role": "Student"
+  },
+  "replies": [],
+  "likes_count": 0,
+  "is_liked": false
+}
+```
+
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: comment không tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+
+**Hành vi, side effect và retry:** Xóa membership like, thao tác lặp idempotent.
 
 ## 8. Hợp đồng API feed, tìm kiếm và gợi ý (Feed, Search & Recommendations API Contracts)
 
@@ -2562,6 +2729,8 @@ Quy ước status: user active/banned/deleted; post pending/active/rejected/dele
 | `created_at` | `string (date-time)` | Có | Không | format="date-time" | Thời điểm tạo theo UTC ISO 8601 có hậu tố Z. |
 | `author` | `PublicUserSummary` | Có | Không | — | PublicUserSummary; không chứa email/provider/status/is_verified/password_hash. |
 | `replies` | `CommentResponse[]` | Không | Không | — | Danh sách CommentResponse con, đệ quy. |
+| `likes_count` | `integer` | Không | Không | mặc định=0 | Số lượt like hiện tại. |
+| `is_liked` | `boolean` | Không | Không | mặc định=false | Membership like của người gọi. |
 
 ### `CompleteProfileRequest`
 
@@ -2978,6 +3147,12 @@ title được strip trước minLength=5/maxLength=255; title quá ngắn sau t
 | `post_count` | `integer` | Có | Không | — | Số post active đủ điều kiện chứa tag. |
 | `trend_score` | `number` | Có | Không | — | Tổng điểm xu hướng của tag. |
 
+### `UpdateCommentRequest`
+
+| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `content` | `string` | Có | Không | minLength=1 | Nội dung bài/bình luận; service trim khi ghi. |
+
 ### `UpdatePostRequest`
 
 Ràng buộc ngoài JSON Schema: ít nhất một key. Chỉ cover_image nullable; title/content/tags/status omittable nhưng không nhận explicit null. Extra field bị từ chối. title được strip trước minLength=5/maxLength=255.
@@ -3158,7 +3333,7 @@ Ví dụ thiếu Bearer token:
 |---|---|---|
 | public | `auth_forgot_password`, `auth_google_callback`, `auth_google_login`, `auth_login`, `auth_logout`, `auth_refresh`, `auth_register`, `auth_resend_verification`, `auth_reset_password`, `auth_verify_email`, `system_root`, `system_health` | Public: không yêu cầu Authorization. |
 | authenticated | `auth_me`, `media_upload_image`, `users_complete_profile`, `users_get_by_id` | Bearer access JWT hợp lệ; user tồn tại, không deleted/banned. Cho phép profile chưa hoàn thành; không yêu cầu role cụ thể. |
-| active_user | `feed_list`, `notifications_list`, `notifications_delete`, `notifications_mark_read`, `posts_create`, `posts_delete`, `posts_get_by_id`, `posts_update`, `posts_unbookmark`, `posts_bookmark`, `comments_list`, `comments_create`, `comments_create_report`, `posts_unlike`, `posts_like`, `posts_create_report`, `posts_share`, `posts_record_view`, `recommendations_list_collaborative`, `recommendations_list_similar`, `recommendations_list_profile`, `recommendations_get_profile_analysis`, `recommendations_get_profile_summary`, `recommendations_list_trending`, `tags_list`, `recommendations_list_trending_tags`, `users_get_profile`, `users_list_comments`, `users_list_posts`, `users_get_current`, `users_update_current`, `users_list_bookmarks`, `users_unfollow`, `users_follow` | Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. |
+| active_user | `feed_list`, `notifications_list`, `notifications_delete`, `notifications_mark_read`, `posts_create`, `posts_delete`, `posts_get_by_id`, `posts_update`, `posts_unbookmark`, `posts_bookmark`, `comments_list`, `comments_create`, `comments_create_report`, `posts_unlike`, `posts_like`, `posts_create_report`, `posts_share`, `posts_record_view`, `recommendations_list_collaborative`, `recommendations_list_similar`, `recommendations_list_profile`, `recommendations_get_profile_analysis`, `recommendations_get_profile_summary`, `recommendations_list_trending`, `tags_list`, `recommendations_list_trending_tags`, `users_get_profile`, `users_list_comments`, `users_list_posts`, `users_get_current`, `users_update_current`, `users_list_bookmarks`, `users_unfollow`, `users_follow`, `comments_update`, `comments_delete`, `comments_like`, `comments_unlike` | Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. |
 | admin | `admin_get_analytics`, `admin_list_pending_posts`, `admin_moderate_post`, `admin_list_reports`, `admin_moderate_report`, `admin_list_tags`, `admin_create_tag`, `admin_delete_tag`, `admin_update_tag`, `admin_list_users`, `admin_unban_user`, `admin_ban_user` | Bearer access JWT; user active, profile đã hoàn thành và role=admin (không phân biệt hoa thường). |
 
 Ownership bổ sung: users/me và bookmarks chỉ chính mình; notification chỉ recipient; post update chỉ tác giả; post delete tác giả/admin; membership me chỉ người gọi; post visibility V áp dụng interaction/comment; similar chỉ dùng nguồn active và trả rỗng nếu không đủ điều kiện. Profile công khai/author DTO không có email; auth/me/current profile chỉ chính mình; AdminUserResponse có email dành riêng admin. Role kiểm tra server-side, client ẩn nút không thay quyền.
@@ -3177,7 +3352,7 @@ Code helper/DTO alias nội bộ không phải HTTP compatibility route. File ta
 
 ## 16. Kiểm chứng hợp đồng API (API Contract Verification)
 
-Nguồn sự thật: `app.factory.create_app().openapi()` và route đăng ký thực tế; `/openapi.json` dùng cùng schema. Không mở DB để export OpenAPI. Frozen migration inventory: `backend/tests/api_v1_contract.json` (58 legacy business → 60 v1 business); hạ tầng thêm 2, tổng 62. FastAPI/Pydantic dùng dependencies đã pin của backend; tránh export bằng môi trường Python khác version.
+Nguồn sự thật: `app.factory.create_app().openapi()` và route đăng ký thực tế; `/openapi.json` dùng cùng schema. Không mở DB để export OpenAPI. Frozen migration inventory: `backend/tests/api_v1_contract.json` (58 legacy business → 64 v1 business); hạ tầng thêm 2, tổng 62. FastAPI/Pydantic dùng dependencies đã pin của backend; tránh export bằng môi trường Python khác version.
 
 Từ thư mục backend, dùng interpreter `.venv/Scripts/python.exe` trên Windows (hoặc `.venv/bin/python` trên POSIX) tương ứng cài requirements:
 
@@ -3272,7 +3447,7 @@ Operation mới `POST /api/v1/posts/{post_id}/views` thay side effect cũ của 
 
 ## 18. Inventory frontend sử dụng API (Frontend API Consumption Inventory)
 
-Bao phủ **62 operations**: **46 Integrated**, **0 Mocked**, **4 Planned**, **12 No Consumer**.
+Bao phủ **66 operations**: **50 Integrated**, **0 Mocked**, **4 Planned**, **12 No Consumer**.
 
 Integrated xác nhận call site trong luồng ứng dụng đang được mount/import từ page; không đồng nghĩa đã chạy browser hoặc production smoke. Chỉ có helper chưa được gọi là No Consumer. Planned cần ý định rõ ràng; Google Deferred thuộc nhóm này. Mocked nghĩa là luồng thay response API bằng mock; các card mẫu độc lập không biến analytics API thật thành Mocked.
 
@@ -3342,6 +3517,10 @@ Bảng ghi call site và các page tới được qua local import/re-export/dyn
 | `GET /api/v1/users/me/bookmarks` | `users_list_bookmarks` | [features/users/api.ts :: getUserBookmarks](../frontend/features/users/api.ts) | [features/users/screens/ProfilePage.tsx :: getUserBookmarks](../frontend/features/users/screens/ProfilePage.tsx)<br>Pages: [app/profile/[id]/page.tsx](../frontend/app/profile/[id]/page.tsx) | Integrated | Thiện (Thien-create) | Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment. |
 | `PUT /api/v1/users/me/profile-completion` | `users_complete_profile` | [features/users/api.ts :: completeProfile](../frontend/features/users/api.ts) | [features/users/screens/CompleteProfilePage.tsx :: completeProfile](../frontend/features/users/screens/CompleteProfilePage.tsx)<br>Pages: [app/complete-profile/page.tsx](../frontend/app/complete-profile/page.tsx) | Integrated | Thiện (Thien-create) | Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment. |
 | `GET /health` | `system_health` | — | — | No Consumer | Bình (zaabinh) | Hạ tầng: Docker Compose và Render healthCheckPath gọi /health; không có web frontend consumer. Health chỉ liveness, không chứng minh database readiness. |
+| `PATCH /api/v1/posts/{post_id}/comments/{comment_id}` | `comments_update` | [features/posts/api.ts :: updateComment](../frontend/features/posts/api.ts) | [features/posts/components/CommentItem.tsx :: updateComment](../frontend/features/posts/components/CommentItem.tsx)<br>Pages: [app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Dong (QuangDong-2006) | Comment CRUD and like use the live API. |
+| `DELETE /api/v1/posts/{post_id}/comments/{comment_id}` | `comments_delete` | [features/posts/api.ts :: deleteComment](../frontend/features/posts/api.ts) | [features/posts/components/CommentItem.tsx :: deleteComment](../frontend/features/posts/components/CommentItem.tsx)<br>Pages: [app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Dong (QuangDong-2006) | Comment CRUD and like use the live API. |
+| `PUT /api/v1/posts/{post_id}/comments/{comment_id}/likes/me` | `comments_like` | [features/posts/api.ts :: likeComment](../frontend/features/posts/api.ts) | [features/posts/components/CommentItem.tsx :: likeComment](../frontend/features/posts/components/CommentItem.tsx)<br>Pages: [app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Dong (QuangDong-2006) | Comment CRUD and like use the live API. |
+| `DELETE /api/v1/posts/{post_id}/comments/{comment_id}/likes/me` | `comments_unlike` | [features/posts/api.ts :: unlikeComment](../frontend/features/posts/api.ts) | [features/posts/components/CommentItem.tsx :: unlikeComment](../frontend/features/posts/components/CommentItem.tsx)<br>Pages: [app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Dong (QuangDong-2006) | Comment CRUD and like use the live API. |
 
 ## 19. Phân công bảo trì API (API Maintainers)
 

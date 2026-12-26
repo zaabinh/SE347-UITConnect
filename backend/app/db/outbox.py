@@ -42,6 +42,18 @@ def enqueue_email(db, recipient: str, subject: str, body: str) -> OutboxEvent:
     ))
 
 
+def enqueue_domain_event(db, event_type: str, payload: dict) -> OutboxEvent:
+    """Persist a domain event atomically with the application change."""
+    if not db.info.get('unit_of_work'):
+        raise RuntimeError('Domain events must be enqueued inside an application unit of work.')
+    if not event_type.startswith('domain.'):
+        raise ValueError('Domain event types must use the domain. namespace.')
+    return Repository(db).add(OutboxEvent(
+        event_type=event_type,
+        payload=json.dumps(payload, ensure_ascii=False, sort_keys=True),
+    ))
+
+
 class OutboxRepository(Repository):
     def eligible(self, now):
         return or_(
@@ -91,9 +103,14 @@ def dispatch_one(session_factory, send_email=None) -> bool:
     event_id, token, event_type, payload, attempts = claimed
     error = None
     try:
-        if event_type != 'email.send':
+        if event_type == 'email.send':
+            send_email(**json.loads(payload), idempotency_key=event_id)
+        elif event_type.startswith('domain.'):
+            # Domain events are durable records for registered consumers. The
+            # current worker acknowledges the record until a consumer is enabled.
+            pass
+        else:
             raise ValueError('Unsupported outbox event type.')
-        send_email(**json.loads(payload), idempotency_key=event_id)
     except Exception as exc:
         error = exc
     with session_factory() as db:

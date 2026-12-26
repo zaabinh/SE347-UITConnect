@@ -4,6 +4,7 @@ import json
 
 from app.core.exceptions import ApplicationError
 from app.db.uow import UnitOfWork
+from app.db.outbox import enqueue_domain_event
 from app.modules.auth.schemas import MessageResponse
 from app.modules.moderation.models import Report
 from app.modules.moderation.schemas import ReportResponse
@@ -67,6 +68,9 @@ def create_post(db, current_user, payload):
                 title="New post from someone you follow",
                 message=f'{current_user.username} published "{post.title}".', post_id=post.id,
             )
+        enqueue_domain_event(db, 'domain.post.created', {
+            'post_id': post.id, 'user_id': current_user.id, 'status': post.status,
+        })
         return _response(repo, post, current_user)
 
 
@@ -102,6 +106,9 @@ def update_post(db, current_user, post_id, payload):
         domain.apply_update(post, current_user, data)
         if "tags" in data:
             _sync_tags(repo, post, current_user, data["tags"])
+        enqueue_domain_event(db, 'domain.post.updated', {
+            'post_id': post.id, 'user_id': current_user.id, 'status': post.status,
+        })
         return _response(repo, post, current_user)
 
 
@@ -119,6 +126,9 @@ def delete_post(db, current_user, post_id):
                 message=f'Your post "{post.title}" was removed by an administrator.', post_id=post.id,
             )
         post.status = "deleted"
+        enqueue_domain_event(db, 'domain.post.deleted', {
+            'post_id': post.id, 'user_id': current_user.id,
+        })
         return MessageResponse(message="Post deleted successfully.")
 
 
@@ -197,6 +207,10 @@ def report_post(db, current_user, post_id, payload):
         )
         repo.add(report)
         repo.flush()
+        enqueue_domain_event(db, 'domain.report.created', {
+            'report_id': report.id, 'post_id': post.id, 'comment_id': None,
+            'reporter_id': current_user.id,
+        })
         notify_admins(
             db, actor_id=current_user.id, notification_type="post_report", title="New post report",
             message=f"{current_user.username} reported post #{post.id}.", post_id=post.id, report_id=report.id,

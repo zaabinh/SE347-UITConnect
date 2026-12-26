@@ -1,8 +1,10 @@
 from sqlalchemy.orm.attributes import set_committed_value
 from app.modules.comments.domain import require_found, require_unreported
 from app.db.uow import UnitOfWork
+from app.db.outbox import enqueue_domain_event
 from app.modules.comments.repository import CommentRepository
 from app.modules.comments.models import Comment
+from app.core.exceptions import ApplicationError
 from app.modules.moderation.models import Report
 from app.modules.notifications.service import create_notification, notify_admins
 from app.modules.moderation.service import normalize_report_reason
@@ -41,6 +43,10 @@ def create_comment(post_id, payload, db, current_user):
         repo.refresh(comment)
         comment = repo.comment(post_id, comment.id)
         set_committed_value(comment, 'replies', [])
+        enqueue_domain_event(db, 'domain.comment.created', {
+            'comment_id': comment.id, 'post_id': post_id, 'user_id': current_user.id,
+            'parent_id': comment.parent_id,
+        })
         return comment
 
 
@@ -49,7 +55,65 @@ def get_comments(post_id, db, current_user):
     post = require_found(repo.post(post_id), 'Post')
     require_visible(post, current_user)
     comments = repo.active_comments(post_id)
-    return build_comment_tree(comments)
+    roots = build_comment_tree(comments)
+    def annotate(items):
+        for item in items:
+            item.likes_count = repo.likes_count(item.id)
+            item.is_liked = repo.like(item.id, current_user.id) is not None
+            annotate(item.replies)
+    annotate(roots)
+    return roots
+
+
+def _comment_for_owner(post_id, comment_id, db, current_user):
+    repo = CommentRepository(db)
+    post = require_found(repo.post(post_id), 'Post')
+    require_visible(post, current_user)
+    comment = require_found(repo.comment(post_id, comment_id), 'Comment')
+    if comment.status != 'active':
+        require_found(None, 'Comment')
+    return repo, post, comment
+
+
+def update_comment(post_id, comment_id, payload, db, current_user):
+    with UnitOfWork(db) as uow:
+        uow.lock(f'post:{post_id}')
+        repo, _, comment = _comment_for_owner(post_id, comment_id, db, current_user)
+        if comment.user_id != current_user.id:
+            raise ApplicationError(403, 'Not allowed to edit this comment.')
+        comment.content = payload.content.strip()
+        enqueue_domain_event(db, 'domain.comment.updated', {'comment_id': comment.id, 'post_id': post_id, 'user_id': current_user.id})
+        repo.flush()
+        return comment
+
+
+def delete_comment(post_id, comment_id, db, current_user):
+    with UnitOfWork(db) as uow:
+        uow.lock(f'post:{post_id}')
+        repo, _, comment = _comment_for_owner(post_id, comment_id, db, current_user)
+        if comment.user_id != current_user.id and current_user.role.lower() != 'admin':
+            raise ApplicationError(403, 'Not allowed to delete this comment.')
+        # Keep replies and the discussion tree intact. Hidden comments are omitted from reads.
+        comment.status = 'deleted'
+        enqueue_domain_event(db, 'domain.comment.deleted', {'comment_id': comment.id, 'post_id': post_id, 'user_id': current_user.id})
+        repo.flush()
+
+
+def toggle_like(post_id, comment_id, liked, db, current_user):
+    with UnitOfWork(db) as uow:
+        uow.lock(f'post:{post_id}')
+        repo, _, comment = _comment_for_owner(post_id, comment_id, db, current_user)
+        existing = repo.like(comment.id, current_user.id)
+        if liked and existing is None:
+            from app.modules.comments.models import CommentLike
+            repo.add(CommentLike(comment_id=comment.id, user_id=current_user.id))
+        elif not liked and existing is not None:
+            db.delete(existing)
+        repo.flush()
+        comment.likes_count = repo.likes_count(comment.id)
+        comment.is_liked = liked
+        set_committed_value(comment, 'replies', [])
+        return comment
 
 
 def report_comment(post_id, comment_id, payload, db, current_user):
@@ -65,6 +129,10 @@ def report_comment(post_id, comment_id, payload, db, current_user):
         report = Report(reporter_id=current_user.id, post_id=post_id, comment_id=comment_id, reason=normalize_report_reason(payload.reason), details=payload.details.strip() if payload.details else None)
         repo.add(report)
         repo.flush()
+        enqueue_domain_event(db, 'domain.report.created', {
+            'report_id': report.id, 'post_id': post_id, 'comment_id': comment.id,
+            'reporter_id': current_user.id,
+        })
         notify_admins(db, actor_id=current_user.id, notification_type='comment_report', title='New comment report', message=f'{current_user.username} reported comment #{comment.id}.', post_id=post_id, comment_id=comment.id, report_id=report.id)
         if comment.user_id != current_user.id:
             create_notification(db, user_id=comment.user_id, actor_id=None, notification_type='comment_reported', title='Your comment was reported', message='Your comment has been reported and is awaiting review.', post_id=post_id, comment_id=comment.id, report_id=report.id)

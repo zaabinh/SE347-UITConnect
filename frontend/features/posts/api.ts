@@ -82,6 +82,25 @@ export async function createComment(postId: number, payload: { content: string; 
   return response.data;
 }
 
+export async function updateComment(postId: number, commentId: number, content: string) {
+  const response = await api.patch<ApiComment>(`/posts/${postId}/comments/${commentId}`, { content });
+  return response.data;
+}
+
+export async function deleteComment(postId: number, commentId: number) {
+  await api.delete<void>(`/posts/${postId}/comments/${commentId}`);
+}
+
+export async function likeComment(postId: number, commentId: number) {
+  const response = await api.put<ApiComment>(`/posts/${postId}/comments/${commentId}/likes/me`);
+  return response.data;
+}
+
+export async function unlikeComment(postId: number, commentId: number) {
+  const response = await api.delete<ApiComment>(`/posts/${postId}/comments/${commentId}/likes/me`);
+  return response.data;
+}
+
 export type ReportReason = 'spam' | 'harassment' | 'hate_speech' | 'violence' | 'misinformation' | 'other';
 
 export type ReportResponse = {

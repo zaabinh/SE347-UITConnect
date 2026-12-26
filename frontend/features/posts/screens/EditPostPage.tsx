@@ -104,6 +104,7 @@ export default function EditPostPage() {
           </div>
           <PostEditor
             mode="edit"
+            draftKey={`edit-${postId}`}
             initialValue={post}
             onSubmit={async (draft) => {
               try {
