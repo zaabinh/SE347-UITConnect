@@ -319,7 +319,10 @@ Các con số là điểm khởi đầu, cần chỉnh theo số đo thực tế
 
 - `UsageLimiter.consume(user_id, feature)` trừ lượt của user và lượt chung trong **một** thao tác atomic trên Redis.
 - Cửa sổ tính theo ngày UTC, key có TTL.
-- Không hoàn lượt khi AI Service đã nhận request, vì có thể đã phát sinh token.
+- `UsageLimiter.refund(charge)` hoàn cả hai lượt, cũng trong một thao tác atomic. `consume` trả về `charge` có ngày đã trừ, để lượt trừ trước 00:00 UTC không bị cộng sang ngày mới. Mỗi `charge` chỉ hoàn tối đa một lần.
+- **Hoàn lượt** khi chắc chắn chưa tốn token: không kết nối được AI Service, AI Service trả 429 `busy`, 503 `not_ready`, hoặc từ chối request trước khi sinh nội dung (401, 413, 415, 422 `invalid_request`).
+- **Không hoàn lượt** khi AI Service có thể đã phát sinh token: timeout hoặc mất kết nối sau khi đã gửi, 500, 502, 504, output không hợp lệ, `content_blocked`.
+- Nếu hoàn lượt thất bại vì Redis lỗi, endpoint vẫn trả 503 và lượt đó coi như đã dùng.
 - Redis lỗi thì endpoint AI trả 503. Chức năng khác không bị ảnh hưởng.
 - `FakeUsageLimiter` dùng cho test và phát triển khi chưa có Redis. Không dùng ở staging hoặc production.
 

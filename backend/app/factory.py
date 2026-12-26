@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
+from app.modules.ai.limits import create_limiter
 from app.modules.feed.snapshots import FeedOrders
 from app.core.exceptions import register_exception_handlers
 from app.core.lifespan import lifespan
@@ -35,7 +36,7 @@ def register_middleware(app: FastAPI) -> None:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
-        expose_headers=['X-Request-ID', 'Location'],
+        expose_headers=['X-Request-ID', 'Location', 'Retry-After'],
     )
 
 
@@ -55,6 +56,7 @@ def create_app() -> FastAPI:
     )
     app.state.settings = settings
     app.state.feed_orders = FeedOrders()
+    app.state.ai_limiter = create_limiter(settings)
     register_middleware(app)
     register_exception_handlers(app)
     register_routers(app)

@@ -262,6 +262,19 @@
       ]
     },
     {
+      "operation_id": "ai_generate_draft",
+      "method": "POST",
+      "path": "/api/v1/ai/drafts",
+      "status": "No Consumer",
+      "clients": [],
+      "consumers": [],
+      "notes": "Backend sẵn sàng, mặc định tắt. Chưa có nút AI Draft trên web.",
+      "maintainer": "Duy (DuyNgBa)",
+      "maintainer_evidence": [
+        "https://github.com/zaabinh/SE347-UITConnect/issues/7"
+      ]
+    },
+    {
       "operation_id": "auth_forgot_password",
       "method": "POST",
       "path": "/api/v1/auth/forgot-password",

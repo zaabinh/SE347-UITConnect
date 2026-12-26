@@ -194,6 +194,16 @@
       "security": "admin"
     },
     {
+      "legacy": [],
+      "method": "POST",
+      "path": "/api/v1/ai/drafts",
+      "operation_id": "ai_generate_draft",
+      "response": "AIDraftResponse",
+      "status": 200,
+      "request": "AIDraftRequest",
+      "security": "active_user"
+    },
+    {
       "legacy": [
         "POST /auth/forgot-password"
       ],
