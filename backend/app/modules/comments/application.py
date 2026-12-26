@@ -1,10 +1,12 @@
 from sqlalchemy.orm.attributes import set_committed_value
 from app.modules.comments.domain import require_found, require_unreported
+from app.core.realtime import MODERATION_TOPIC, post_topic, signal
 from app.db.uow import UnitOfWork
 from app.modules.comments.repository import CommentRepository
 from app.modules.comments.models import Comment
 from app.modules.moderation.models import Report
 from app.modules.notifications.service import create_notification, notify_admins
+from app.modules.posts.service import signal_engagement
 from app.modules.moderation.service import normalize_report_reason
 from app.modules.posts.domain import require_visible
 
@@ -33,10 +35,15 @@ def create_comment(post_id, payload, db, current_user):
                 require_found(None, 'Parent comment')
         comment = Comment(post_id=post_id, user_id=current_user.id, content=payload.content.strip(), parent_id=payload.parent_id)
         repo.add(comment)
-        if post.user_id != current_user.id:
-            create_notification(db, user_id=post.user_id, actor_id=current_user.id, notification_type='comment', title='New comment on your post', message=f'{current_user.username} commented on your post.', post_id=post_id)
+        repo.flush()
+        replied_to = parent_comment.user_id if parent_comment else None
+        # One notification per recipient and comment; a reply is the more specific one.
+        if post.user_id not in (current_user.id, replied_to):
+            create_notification(db, user_id=post.user_id, actor_id=current_user.id, notification_type='comment', title='New comment on your post', message=f'{current_user.username} commented on your post.', post_id=post_id, comment_id=comment.id)
         if parent_comment and parent_comment.user_id != current_user.id:
-            create_notification(db, user_id=parent_comment.user_id, actor_id=current_user.id, notification_type='reply', title='New reply to your comment', message=f'{current_user.username} replied to your comment.', post_id=post_id, comment_id=parent_comment.id)
+            create_notification(db, user_id=parent_comment.user_id, actor_id=current_user.id, notification_type='reply', title='New reply to your comment', message=f'{current_user.username} replied to your comment.', post_id=post_id, comment_id=comment.id)
+        signal(db, 'comment.created', {'post_id': post.id, 'comment_id': comment.id}, topic=post_topic(post.id))
+        signal_engagement(db, post.id)
         repo.flush()
         repo.refresh(comment)
         comment = repo.comment(post_id, comment.id)
@@ -68,6 +75,7 @@ def report_comment(post_id, comment_id, payload, db, current_user):
         notify_admins(db, actor_id=current_user.id, notification_type='comment_report', title='New comment report', message=f'{current_user.username} reported comment #{comment.id}.', post_id=post_id, comment_id=comment.id, report_id=report.id)
         if comment.user_id != current_user.id:
             create_notification(db, user_id=comment.user_id, actor_id=None, notification_type='comment_reported', title='Your comment was reported', message='Your comment has been reported and is awaiting review.', post_id=post_id, comment_id=comment.id, report_id=report.id)
+        signal(db, 'moderation.queue_changed', {'kind': 'report', 'id': report.id}, topic=MODERATION_TOPIC)
         repo.flush()
         repo.refresh(report)
         return report

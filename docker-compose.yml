@@ -43,6 +43,10 @@ services:
       CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:-http://localhost:3000}"
       FRONTEND_URL: "${FRONTEND_URL:-http://localhost:3000}"
       PORT: "8000"
+      REALTIME_ENABLED: "${REALTIME_ENABLED:-true}"
+      # Optional relay between backend instances: docker compose --profile realtime up,
+      # with REDIS_URL=redis://redis:6379/0. The backend never waits for Redis.
+      REDIS_URL: "${REDIS_URL:-}"
     ports:
       - "8000:8000"
     depends_on:
@@ -86,6 +90,18 @@ services:
     depends_on:
       db-init:
         condition: service_completed_successfully
+
+  redis:
+    # Pub/Sub only: nothing is stored, so no volume. Not published to the host.
+    profiles: ["realtime"]
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
 
 volumes:
   mssql_data:

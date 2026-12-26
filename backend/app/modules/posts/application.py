@@ -3,6 +3,7 @@
 import json
 
 from app.core.exceptions import ApplicationError
+from app.core.realtime import MODERATION_TOPIC, post_topic, signal
 from app.db.uow import UnitOfWork
 from app.modules.auth.schemas import MessageResponse
 from app.modules.moderation.models import Report
@@ -13,7 +14,7 @@ from app.modules.posts import domain
 from app.modules.posts.models import Bookmark, Post, PostLike, PostShare, PostView
 from app.modules.posts.repository import PostRepository
 from app.modules.posts.schemas import PostResponse, SharePostResponse, LikeResponse, BookmarkResponse
-from app.modules.posts.service import serialize_post
+from app.modules.posts.service import serialize_post, signal_engagement, signal_post_status
 
 
 def get_post_or_404(repo, post_id):
@@ -31,6 +32,15 @@ def _response(repo, post, current_user, *, persist=True):
     else:
         result = serialize_post(post, repo.stats(post.id, current_user.id), current_user.id)
     return PostResponse.model_validate(result)
+
+
+def _notify_submission(db, post, current_user):
+    notify_admins(
+        db, actor_id=current_user.id, notification_type="post_pending",
+        title="New post awaiting approval",
+        message=f'{current_user.username} submitted "{post.title}" for moderation.', post_id=post.id,
+    )
+    signal(db, "moderation.queue_changed", {"kind": "post", "id": post.id}, topic=MODERATION_TOPIC)
 
 
 def _sync_tags(repo, post, user, tags):
@@ -56,11 +66,7 @@ def create_post(db, current_user, payload):
         repo.flush()
         _sync_tags(repo, post, current_user, payload.tags)
         if not domain.is_admin(current_user):
-            notify_admins(
-                db, actor_id=current_user.id, notification_type="post_pending",
-                title="New post awaiting approval",
-                message=f'{current_user.username} submitted "{post.title}" for moderation.', post_id=post.id,
-            )
+            _notify_submission(db, post, current_user)
         if post.status == "active":
             notify_followers(
                 db, author_id=current_user.id, notification_type="new_post",
@@ -99,9 +105,16 @@ def update_post(db, current_user, post_id, payload):
         post = get_post_or_404(repo, post_id)
         domain.require_visible(post, current_user)
         data = payload.model_dump(exclude_unset=True)
+        previous_status = post.status
         domain.apply_update(post, current_user, data)
         if "tags" in data:
             _sync_tags(repo, post, current_user, data["tags"])
+        if post.status != previous_status:
+            if post.status == "pending":
+                _notify_submission(db, post, current_user)
+            signal_post_status(db, post.id)
+        else:
+            signal(db, "post.updated", {"post_id": post.id}, topic=post_topic(post.id))
         return _response(repo, post, current_user)
 
 
@@ -119,6 +132,7 @@ def delete_post(db, current_user, post_id):
                 message=f'Your post "{post.title}" was removed by an administrator.', post_id=post.id,
             )
         post.status = "deleted"
+        signal_post_status(db, post.id)
         return MessageResponse(message="Post deleted successfully.")
 
 
@@ -131,6 +145,7 @@ def set_like(db, current_user, post_id, liked=True):
         existing = repo.like(post.id, current_user.id)
         if existing and not liked:
             repo.delete(existing)
+            signal_engagement(db, post.id)
         if existing or not liked:
             return LikeResponse(liked=liked)
         repo.add(PostLike(post_id=post.id, user_id=current_user.id))
@@ -139,6 +154,7 @@ def set_like(db, current_user, post_id, liked=True):
                 db, user_id=post.user_id, actor_id=current_user.id, notification_type="post_like",
                 title="Your post was liked", message=f"{current_user.username} liked your post.", post_id=post.id,
             )
+        signal_engagement(db, post.id)
         return LikeResponse(liked=True)
 
 
@@ -174,12 +190,17 @@ def share_post(db, current_user, post_id, payload=None):
                 db, author_id=current_user.id, notification_type="new_post",
                 title="New post from someone you follow",
                 message=f'{current_user.username} shared "{post.title}".', post_id=shared_post.id,
+                exclude_user_id=post.user_id,
             )
-        if post.user_id != current_user.id:
+        else:
+            _notify_submission(db, shared_post, current_user)
+        # A pending share is announced to the original author when it is approved.
+        if shared_post.status == "active" and post.user_id != current_user.id:
             create_notification(
                 db, user_id=post.user_id, actor_id=current_user.id, notification_type="post_share",
-                title="Your post was shared", message=f"{current_user.username} shared your post.", post_id=post.id,
+                title="Your post was shared", message=f"{current_user.username} shared your post.", post_id=shared_post.id,
             )
+        signal_engagement(db, post.id)
         return SharePostResponse(post_id=shared_post.id, original_post_id=post.id)
 
 
@@ -208,5 +229,6 @@ def report_post(db, current_user, post_id, payload):
                 message=f'Your post "{post.title}" has been reported and is awaiting review.',
                 post_id=post.id, report_id=report.id,
             )
+        signal(db, "moderation.queue_changed", {"kind": "report", "id": report.id}, topic=MODERATION_TOPIC)
         repo.refresh(report)
         return ReportResponse.model_validate(report)

@@ -10,5 +10,5 @@ def test_launcher_uses_validated_host_and_port_without_reload(monkeypatch):
     monkeypatch.setattr(launcher.uvicorn, "run", run)
     launcher.main()
     run.assert_called_once_with(
-        "app.main:app", host="127.0.0.1", port=8123, reload=False, log_level="info"
+        "app.main:app", host="127.0.0.1", port=8123, reload=False, log_level="info", ws_max_size=8192
     )

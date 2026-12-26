@@ -590,7 +590,55 @@
           "symbol": "getMyNotifications"
         }
       ],
-      "notes": "Topbar polling/list, đọc và xóa notification đã đọc; không có websocket consumer.",
+      "notes": "NotificationMenu tải trang đầu khi mở, tải thêm bằng before_id; tín hiệu WebSocket chỉ kích hoạt đọc lại REST.",
+      "maintainer": "Đăng (hmhdang)",
+      "maintainer_evidence": [
+        "user-assignment: Notifications & Event Flows",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/8"
+      ]
+    },
+    {
+      "operation_id": "notifications_mark_all_read",
+      "method": "PUT",
+      "path": "/api/v1/notifications/read-all",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/notifications/api.ts",
+          "symbol": "markAllNotificationsRead"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/notifications/NotificationMenu.tsx",
+          "symbol": "markAllNotificationsRead"
+        }
+      ],
+      "notes": "Nút đánh dấu tất cả đã đọc trong NotificationMenu.",
+      "maintainer": "Đăng (hmhdang)",
+      "maintainer_evidence": [
+        "user-assignment: Notifications & Event Flows",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/8"
+      ]
+    },
+    {
+      "operation_id": "notifications_unread_count",
+      "method": "GET",
+      "path": "/api/v1/notifications/unread-count",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/notifications/api.ts",
+          "symbol": "getUnreadCount"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/notifications/NotificationMenu.tsx",
+          "symbol": "getUnreadCount"
+        }
+      ],
+      "notes": "Badge của NotificationMenu, tải khi mount và khi có tín hiệu realtime.",
       "maintainer": "Đăng (hmhdang)",
       "maintainer_evidence": [
         "user-assignment: Notifications & Event Flows",

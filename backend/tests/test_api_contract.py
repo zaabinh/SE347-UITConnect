@@ -14,7 +14,7 @@ def test_frozen_v1_inventory_dtos_security_and_openapi():
     contract = frozen_contract()
     legacy = {old for endpoint in contract['endpoints'] for old in endpoint['legacy']}
     assert len(legacy) == contract['legacy_endpoint_count'] == 58
-    assert len(contract['endpoints']) == 60
+    assert len(contract['endpoints']) == 62
 
 
 def test_openapi_export_restricts_destinations(tmp_path):

@@ -12,6 +12,7 @@ def main() -> None:
         port=settings.port,
         reload=False,
         log_level="info",
+        ws_max_size=8192,
     )
 
 
