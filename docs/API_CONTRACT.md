@@ -3464,6 +3464,13 @@ Trạng thái deployment checklist: **1 Passed**, **0 Failed**, **23 Pending**, 
 
 Chỉ có AI Draft. Discussion Assistant chưa triển khai. CoreAPI là nơi duy nhất gọi AI Service; frontend không gọi AI Service hoặc Gemini. Quota mặc định: 5 lượt mỗi user và 50 lượt toàn hệ thống mỗi ngày UTC, cấu hình bằng `AI_DRAFT_DAILY_LIMIT` và `AI_GLOBAL_DAILY_LIMIT`.
 
+| Kết quả gọi AI | Tính lượt |
+|---|---|
+| Có bản nháp | Có |
+| Timeout hoặc mất kết nối sau khi đã gửi, AI Service trả 5xx khác 503, kết quả không hợp lệ, `AI_CONTENT_BLOCKED` | Có, vì có thể đã tốn token |
+| Không kết nối được AI Service, AI Service trả 429 (bận), 503 (chưa sẵn sàng) hoặc từ chối request trước khi sinh nội dung | Không, hoàn lại cả lượt của user và lượt chung |
+| CoreAPI chưa gửi request: input sai, tính năng tắt, hết slot, đang cooldown | Không |
+
 Bộ đếm hiện nằm trong bộ nhớ của một process và chỉ dùng ở development/test. Ở staging/production endpoint trả 503 cho tới khi có bộ đếm Redis dùng chung, kể cả khi `AI_DRAFT_ENABLED=true`. Giai đoạn thử nghiệm chỉ dùng dữ liệu giả, không bật cho người dùng thật.
 
 ### `POST /api/v1/ai/drafts` — Tạo bản nháp bài viết bằng AI
@@ -3511,4 +3518,4 @@ Ví dụ JSON request:
 
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 422 AI_CONTENT_BLOCKED: nhà cung cấp AI từ chối nội dung; 429 AI_QUOTA_EXCEEDED: user hết lượt trong ngày, kèm Retry-After tính bằng giây tới 00:00 UTC; 503 AI_UNAVAILABLE: tính năng tắt, quá tải, timeout, hết ngân sách chung, không đếm được quota hoặc AI Service trả kết quả không hợp lệ. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Trả bản nháp để người dùng tự sửa rồi đăng qua POST /api/v1/posts; không tạo bài, không ghi DB và không lưu nội dung. Mặc định tắt bằng AI_DRAFT_ENABLED. CoreAPI chỉ gửi topic, key_points, tone, language và tối đa 100 tên tag công khai; không gửi thông tin user. suggested_tags chỉ gồm tag đang tồn tại, tối đa 5, có thể rỗng. Chờ tối đa 20 giây theo cấu hình mặc định và không tự retry. Mỗi lần gửi tới AI Service tính một lượt trong ngày UTC, kể cả khi kết quả lỗi; POST lặp tạo bản nháp khác và tính lượt mới. Frontend hiển thị title/content như văn bản thường, không render HTML.
+**Hành vi, side effect và retry:** Trả bản nháp để người dùng tự sửa rồi đăng qua POST /api/v1/posts; không tạo bài, không ghi DB và không lưu nội dung. Mặc định tắt bằng AI_DRAFT_ENABLED. CoreAPI chỉ gửi topic, key_points, tone, language và tối đa 100 tên tag công khai; không gửi thông tin user. suggested_tags chỉ gồm tag đang tồn tại, tối đa 5, có thể rỗng. Chờ tối đa 20 giây theo cấu hình mặc định và không tự retry. Mỗi bản nháp tính một lượt trong ngày UTC. Lỗi có thể đã tốn token vẫn tính lượt, lỗi khi AI Service chưa xử lý thì không (mục 22). POST lặp tạo bản nháp khác và tính lượt mới. Frontend hiển thị title/content như văn bản thường, không render HTML.

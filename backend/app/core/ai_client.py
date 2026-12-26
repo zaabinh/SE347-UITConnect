@@ -28,6 +28,10 @@ class PassageTooLong(AIUnavailable):
     pass
 
 
+class AINotProcessed(AIUnavailable):
+    """The AI Service was unreachable or refused before generating, so no tokens were spent."""
+
+
 class AIContentBlocked(Exception):
     """The provider refused this input; the service itself is healthy."""
 
@@ -181,22 +185,28 @@ class AIServiceClient:
 
     async def _request_draft(self, payload: dict) -> DraftResult:
         async with self.generation_http.stream("POST", "/internal/v1/draft", json=payload) as response:
-            if response.status_code not in (200, 422):
-                raise AIUnavailable(f"HTTP {response.status_code}")
+            status = response.status_code
+            if status == 503 or (400 <= status < 500 and status != 422):
+                raise AINotProcessed(f"HTTP {status}")
+            if status not in (200, 422):
+                raise AIUnavailable(f"HTTP {status}")
             body = bytearray()
             async for block in response.aiter_bytes():
                 if len(body) + len(block) > MAX_RESPONSE_BYTES:
                     raise AIUnavailable("response too large")
                 body.extend(block)
-        if response.status_code == 422:
+        if status == 422:
             data = json.loads(body)
             if isinstance(data, dict) and data.get("detail") == "content_blocked":
                 raise AIContentBlocked
-            raise AIUnavailable("HTTP 422")
+            raise AINotProcessed("HTTP 422")
         return DraftResult.model_validate_json(bytes(body))
 
     async def draft(self, payload: dict) -> DraftResult:
-        """Call once, without retries, while holding a slot from `generation.admit()`."""
+        """Call once, without retries, while holding a slot from `generation.admit()`.
+
+        AINotProcessed means the request cost nothing. Any other failure may have spent tokens.
+        """
         try:
             async with asyncio.timeout(self.generation_timeout):
                 result = await self._request_draft(payload)
@@ -208,6 +218,8 @@ class AIServiceClient:
             # Validation errors can quote the generated text, so only their type is logged.
             reason = str(error) if isinstance(error, AIUnavailable) else type(error).__name__
             logger.warning("Draft generation unavailable: %s", reason)
+            if isinstance(error, (AINotProcessed, httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)):
+                raise AINotProcessed from None
             raise AIUnavailable from None
         self.generation.succeeded()
         return result

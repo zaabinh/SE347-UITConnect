@@ -9,13 +9,14 @@ from pathlib import Path
 
 import httpx
 import pytest
+from fastapi import Request
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
 from app.core import config
 from app.core.ai_client import (
     DIMENSION, GENERATION_CONCURRENCY, GENERATION_FAILURE_LIMIT, MODEL, REVISION,
-    AIServiceClient, AIUnavailable, create_client,
+    AINotProcessed, AIServiceClient, AIUnavailable, create_client,
 )
 from app.core.config import Settings
 from app.db.session import get_db
@@ -282,6 +283,126 @@ def test_concurrent_requests_cannot_exceed_quota(posts_db):
 
     asyncio.run(check())
     assert len(calls) == 2
+
+
+def reply(outcome):
+    async def handler(request):
+        if isinstance(outcome, type):
+            raise outcome("PRIVATE network detail")
+        if outcome == "deadline":
+            await asyncio.sleep(5)
+        return outcome if isinstance(outcome, httpx.Response) else httpx.Response(outcome)
+    return handler
+
+
+@pytest.mark.parametrize("outcome", [
+    httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, 401, 413, 415, 429, 503,
+    httpx.Response(422, json={"detail": "invalid_request"}),
+])
+def test_use_is_returned_when_the_ai_service_never_processed_it(api, outcome):
+    client, _, _ = api
+    limiter = FakeUsageLimiter({"draft": 1}, 1)
+    attach(client.app, reply(outcome), limiter=limiter)
+    assert assert_problem(client.post(URL, json=BODY), 503)["code"] == "AI_UNAVAILABLE"
+    assert limiter.used.total() == 0
+    attach(client.app, reply(httpx.Response(200, json=draft())), limiter=limiter)
+    assert client.post(URL, json=BODY).status_code == 200
+    assert assert_problem(client.post(URL, json=BODY), 429)["code"] == "AI_QUOTA_EXCEEDED"
+
+
+@pytest.mark.parametrize("outcome", [
+    httpx.ReadTimeout, httpx.WriteTimeout, httpx.ReadError, httpx.WriteError, httpx.RemoteProtocolError,
+    "deadline", 500, 502, 504,
+    httpx.Response(200, content=b"<html>"), httpx.Response(200, json=draft(title="abc")),
+    httpx.Response(422, json={"detail": "content_blocked"}),
+])
+def test_use_is_kept_when_tokens_may_have_been_spent(api, outcome):
+    client, _, _ = api
+    limiter = FakeUsageLimiter({"draft": 1}, 50)
+    attach(client.app, reply(outcome), limiter=limiter, ai_generation_timeout_ms=200)
+    assert client.post(URL, json=BODY).status_code in {422, 503}
+    assert limiter.used.total() == 1
+    assert assert_problem(client.post(URL, json=BODY), 429)["code"] == "AI_QUOTA_EXCEEDED"
+
+
+def test_users_refused_by_a_busy_ai_service_keep_their_use(posts_db):
+    db, *_ = posts_db
+    bind = db.get_bind()
+    db.close()
+    running = 0
+
+    async def handler(request):
+        nonlocal running
+        if running >= 3:
+            return httpx.Response(429, json={"detail": "busy"})
+        running += 1
+        await asyncio.sleep(0.05)
+        running -= 1
+        return httpx.Response(200, json=draft())
+
+    def session():
+        with sessionmaker(bind)() as separate:
+            yield separate
+
+    def current_user(request: Request):
+        return type("U", (), {"id": request.headers["x-user"]})()
+
+    async def check():
+        app = create_app()
+        app.dependency_overrides[get_db] = session
+        app.dependency_overrides[require_active_verified_user] = current_user
+        limiter = FakeUsageLimiter({"draft": 5}, 50)
+        attach(app, handler, limiter=limiter)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://test") as client:
+            responses = await asyncio.gather(*(
+                client.post(URL, json=BODY, headers={"X-User": str(user)}) for user in range(8)))
+        for user, response in enumerate(responses):
+            assert limiter.used["draft", str(user)] == (1 if response.status_code == 200 else 0)
+        assert sorted(response.status_code for response in responses) == [200] * 3 + [503] * 5
+        assert limiter.used.total() == 3
+
+    asyncio.run(check())
+
+
+def test_refused_connection_on_a_real_socket_costs_nothing():
+    async def check():
+        server = await asyncio.start_server(lambda *_: None, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        server.close()
+        await server.wait_closed()
+        client = AIServiceClient(settings(ai_service_url=f"http://127.0.0.1:{port}"))
+        with pytest.raises(AINotProcessed):
+            await call(client)
+        await client.close()
+
+    asyncio.run(check())
+
+
+def test_failed_refund_is_still_503(api):
+    class BrokenRefund(FakeUsageLimiter):
+        async def refund(self, charge):
+            raise LimiterUnavailable
+
+    client, _, _ = api
+    attach(client.app, reply(429), limiter=BrokenRefund({"draft": 5}, 50))
+    assert assert_problem(client.post(URL, json=BODY), 503)["code"] == "AI_UNAVAILABLE"
+
+
+def test_refund_returns_both_counters_but_never_credits_a_new_day():
+    clock = [datetime(2026, 12, 31, 23, 59, 59, tzinfo=UTC)]
+    limiter = FakeUsageLimiter({"draft": 1}, 1, now=lambda: clock[0])
+
+    async def check():
+        await limiter.refund(await limiter.consume("a", "draft"))
+        charge = await limiter.consume("b", "draft")
+        clock[0] = datetime(2027, 1, 1, tzinfo=UTC)
+        await limiter.consume("b", "draft")
+        await limiter.refund(charge)
+        assert limiter.used.total() == 1
+        with pytest.raises(QuotaExceeded):
+            await limiter.consume("b", "draft")
+
+    asyncio.run(check())
 
 
 def test_limiter_counts_per_user_and_resets_at_utc_midnight():

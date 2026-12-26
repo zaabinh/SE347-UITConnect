@@ -4,7 +4,7 @@ from time import monotonic
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
-from app.core.ai_client import AIContentBlocked, AIServiceClient, AIUnavailable
+from app.core.ai_client import AIContentBlocked, AINotProcessed, AIServiceClient, AIUnavailable
 from app.core.config import Settings
 from app.core.exceptions import ApplicationError
 from app.db.session import release_read_session
@@ -50,8 +50,12 @@ async def generate_draft(
     try:
         # Reserve the slot first: a request that cannot be sent must not cost quota.
         with client.generation.admit():
-            await limiter.consume(user_id, "draft")
-            result = await client.draft({**request.model_dump(), "allowed_tags": list(tags)})
+            charge = await limiter.consume(user_id, "draft")
+            try:
+                result = await client.draft({**request.model_dump(), "allowed_tags": list(tags)})
+            except AINotProcessed:
+                await limiter.refund(charge)
+                raise
     except QuotaExceeded as error:
         raise ApplicationError(429, "Daily AI draft quota exceeded.", "AI_QUOTA_EXCEEDED",
                                {"Retry-After": str(error.retry_after)}) from None
