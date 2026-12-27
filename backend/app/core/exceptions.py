@@ -20,11 +20,13 @@ class ConfigurationError(RuntimeError):
 class ApplicationError(Exception):
     """A transport-independent use case rejection."""
 
-    def __init__(self, status_code: int, detail: str, code: str | None = None):
+    def __init__(self, status_code: int, detail: str, code: str | None = None,
+                 headers: dict[str, str] | None = None):
         super().__init__(detail)
         self.status_code = status_code
         self.detail = detail
         self.code = code
+        self.headers = headers
 
 
 def problem(request, status, detail, code=None, errors=None, headers=None):
@@ -54,7 +56,7 @@ def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse
 
 
 def application_exception_handler(request: Request, exc: ApplicationError) -> JSONResponse:
-    return problem(request, exc.status_code, exc.detail, exc.code)
+    return problem(request, exc.status_code, exc.detail, exc.code, headers=exc.headers)
 
 
 def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -70,7 +72,7 @@ def apply_error_cors(request, response):
     if origin in request.app.state.settings.cors_allowed_origins:
         response.headers["Access-Control-Allow-Origin"] = origin
         response.headers["Access-Control-Allow-Credentials"] = "true"
-        response.headers["Access-Control-Expose-Headers"] = "X-Request-ID, Location"
+        response.headers["Access-Control-Expose-Headers"] = "X-Request-ID, Location, Retry-After"
         response.headers.add_vary_header("Origin")
     return response
 

@@ -149,6 +149,10 @@
   ],
   [
     "POST",
+    "/api/v1/ai/drafts"
+  ],
+  [
+    "POST",
     "/api/v1/auth/forgot-password"
   ],
   [

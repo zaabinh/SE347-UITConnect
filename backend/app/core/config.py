@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     ai_timeout_ms: int = Field(default=1000, ge=1, le=30000)
     ai_failure_limit: int = Field(default=3, ge=1, le=20)
     ai_cooldown_seconds: int = Field(default=30, ge=1, le=600)
+    ai_draft_enabled: bool = False
+    ai_generation_timeout_ms: int = Field(default=20000, ge=1, le=30000)
+    ai_draft_daily_limit: int = Field(default=5, ge=1, le=1000)
+    ai_global_daily_limit: int = Field(default=50, ge=1, le=100000)
     semantic_search_enabled: bool = False
     embedding_precompute_enabled: bool = False
     semantic_threshold: float = Field(default=0.474, ge=0, le=1)
