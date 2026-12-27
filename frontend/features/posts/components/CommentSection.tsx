@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CommentItem from '@/features/posts/components/CommentItem';
 import { useToast } from '@/shared/ui/Toast';
 import { createComment, getComments } from '@/features/posts/api';
@@ -16,12 +16,13 @@ type CommentSectionProps = {
 };
 
 function countNodes(nodes: CommentNode[]): number {
-  return nodes.reduce((count, node) => count + 1 + countNodes(node.replies), 0);
+  return nodes.reduce((count, node) => count + Number(node.status === 'active') + countNodes(node.replies), 0);
 }
 
 function mapCommentNode(comment: ApiComment): CommentNode {
   return {
     id: comment.id,
+    status: comment.status,
     postId: comment.post_id,
     parentId: comment.parent_id,
     authorId: comment.user_id,
@@ -29,6 +30,8 @@ function mapCommentNode(comment: ApiComment): CommentNode {
     createdAt: comment.created_at,
     author: mapAuthor(comment.author),
     replies: (comment.replies || []).map(mapCommentNode),
+    likesCount: comment.likes_count || 0,
+    isLiked: comment.is_liked || false,
   };
 }
 
@@ -41,24 +44,29 @@ export default function CommentSection({ postId, currentUser, onCountChange }: R
 
   const [loadFailed, setLoadFailed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const requestId = useRef<symbol | null>(null);
 
   const loadComments = useCallback(async () => {
+    const id = Symbol();
+    requestId.current = id;
     setLoading(true);
     setLoadFailed(false);
     try {
       const data = await getComments(postId);
+      if (id !== requestId.current) return;
       const nodes = data.map(mapCommentNode);
       setComments(nodes);
       onCountChange(countNodes(nodes));
     } catch {
-      setLoadFailed(true);
+      if (id === requestId.current) setLoadFailed(true);
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
   }, [postId, onCountChange]);
 
   useEffect(() => {
     void loadComments();
+    return () => { requestId.current = null; };
   }, [loadComments]);
 
   const totalComments = useMemo(() => countNodes(comments), [comments]);
@@ -75,7 +83,7 @@ export default function CommentSection({ postId, currentUser, onCountChange }: R
     <section className="card-surface rounded-3xl p-6">
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-xl font-semibold text-slate-900">{t('postComments')}</h3>
-        {!loading && !loadFailed && <span className="rounded-full bg-uit-100/70 px-3 py-1 text-xs font-medium text-slate-500">{totalComments} total</span>}
+        {!loading && !loadFailed && <span className="rounded-full bg-uit-100/70 px-3 py-1 text-xs font-medium text-slate-500">{totalComments} {t('postComments')}</span>}
       </div>
 
       <div className="mt-5 rounded-3xl bg-uit-50 p-4">
@@ -118,7 +126,7 @@ export default function CommentSection({ postId, currentUser, onCountChange }: R
           <p className="text-sm text-slate-500">{t('commentsEmpty')}</p>
         )}
         {!loading && !loadFailed && comments.map((comment) => (
-          <CommentItem key={comment.id} comment={comment} postId={postId} currentUser={currentUser} onReply={handleReply} />
+          <CommentItem key={comment.id} comment={comment} postId={postId} currentUser={currentUser} onReply={handleReply} onDeleted={loadComments} />
         ))}
       </div>
     </section>
