@@ -6,7 +6,12 @@ from passlib.context import CryptContext
 
 from app.core.config import settings
 
-pwd_context = CryptContext(schemes=["argon2"], deprecated="auto")
+# OWASP's minimum Argon2id cost. The library default needs about 7 times more CPU, which took
+# 1.5 seconds per login on the small production instance.
+pwd_context = CryptContext(
+    schemes=["argon2"], deprecated="auto",
+    argon2__memory_cost=19456, argon2__time_cost=2, argon2__parallelism=1,
+)
 
 
 def hash_password(password: str) -> str:
@@ -17,6 +22,11 @@ def hash_password(password: str) -> str:
 def verify_password(password: str, hashed: str) -> bool:
     """Verify password against argon2 hash."""
     return pwd_context.verify(password, hashed)
+
+
+def password_needs_rehash(hashed: str) -> bool:
+    """True for a hash made with other cost settings than the current ones."""
+    return pwd_context.needs_update(hashed)
 
 
 def _create_token(data: dict[str, Any], expires_delta: timedelta) -> str:

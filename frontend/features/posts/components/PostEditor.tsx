@@ -7,6 +7,7 @@ import Input from '@/shared/ui/Input';
 import Modal from '@/shared/ui/Modal';
 import Tag from '@/shared/ui/Tag';
 import { getErrorDetail, getStoredUser } from '@/shared/api/axios';
+import AiDraftPanel from '@/features/ai/AiDraftPanel';
 import { uploadImage } from '@/features/media/api';
 import { getTags } from '@/features/tags/api';
 import { scheduleTagSuggestions, uniqueTagNames, type CatalogTag, type TagSuggestions } from '@/features/tags/suggestions';
@@ -21,6 +22,9 @@ type PostEditorProps = {
   onSubmit: (draft: EditorPostDraft) => Promise<boolean>;
   onDelete?: () => Promise<boolean>;
 };
+
+// Off by default: a build shows the panel only where the AI backend is enabled.
+const aiDraftEnabled = process.env.NEXT_PUBLIC_AI_DRAFT_ENABLED === 'true';
 
 const emptyDraft: EditorPostDraft = {
   title: '',
@@ -258,6 +262,7 @@ export default function PostEditor({ mode, initialValue = emptyDraft, userId, dr
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
 
   const titleError =
     draft.title.trim().length > 0 && draft.title.trim().length < 5
@@ -268,7 +273,21 @@ export default function PostEditor({ mode, initialValue = emptyDraft, userId, dr
     <div className="grid grid-cols-1 gap-6 [overflow-wrap:anywhere] xl:grid-cols-[minmax(0,1fr)_380px]">
       <fieldset disabled={saving} className="card-surface min-w-0 p-6">
         <div className="space-y-5">
-          <Input id="post-title" label={t('editorTitle')} value={draft.title} onChange={(event) => updateDraft((prev) => ({ ...prev, title: event.target.value }))} placeholder={t('editorTitlePlaceholder')} className="text-lg font-semibold text-ink-900" />
+          {aiDraftEnabled && mode === 'create' && (
+            <AiDraftPanel
+              replacesText={Boolean(draft.title.trim() || draft.content.trim())}
+              onUse={({ title, content, suggested_tags }) => {
+                updateDraft((prev) => ({
+                  ...prev,
+                  title,
+                  content,
+                  tags: uniqueTagNames([...prev.tags, ...suggested_tags.map(({ name }) => name)]),
+                }));
+                titleRef.current?.focus();
+              }}
+            />
+          )}
+          <Input ref={titleRef} id="post-title" label={t('editorTitle')} value={draft.title} onChange={(event) => updateDraft((prev) => ({ ...prev, title: event.target.value }))} placeholder={t('editorTitlePlaceholder')} className="text-lg font-semibold text-ink-900" />
           {titleError ? <p className="text-xs font-medium text-rose-600">{titleError}</p> : null}
           <label className="block space-y-2">
             <span className="text-sm font-medium text-slate-700">{t('editorContent')}</span>

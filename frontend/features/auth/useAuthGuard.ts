@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { isAxiosError } from 'axios';
 import { clearAuthSession } from '@/shared/api/axios';
-import { fetchCurrentUser } from '@/features/auth/api';
+import { fetchCurrentUser, takeSignedInUser } from '@/features/auth/api';
 
 function resolveProtectedDestination(currentPath: string, user: { status: string; is_verified: boolean; profile_completed: boolean; email: string }) {
   if (user.status === 'deleted') {
@@ -32,7 +32,7 @@ export function useAuthGuard() {
 
     const verifySession = async () => {
       try {
-        const currentUser = await fetchCurrentUser();
+        const currentUser = takeSignedInUser() ?? await fetchCurrentUser();
         if (!isMounted) {
           return;
         }
