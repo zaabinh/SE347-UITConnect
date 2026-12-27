@@ -1,6 +1,7 @@
 """Bounded multilingual retrieval and fusion rules. No database or network I/O."""
 import hashlib
 import math
+import re
 import struct
 import unicodedata
 from dataclasses import dataclass
@@ -83,3 +84,30 @@ def fuse(lexical: list[int], similarities: dict[int, float], threshold: float, k
             scores[pid] = scores.get(pid, 0.0) + 1 / (k + rank)
     # Equal fusion scores prefer lexical matches and then their original order.
     return sorted(scores, key=scores.get, reverse=True)
+
+
+# Short bilingual concepts. Only complete expressions qualify, never substrings.
+_CONCEPTS = (
+    ("co so du lieu", "csdl", "database", "sql", "postgresql", "mongodb"),
+    ("lam viec nhom", "teamwork", "team work", "do an nhom", "chia task"),
+    ("hoc may", "machine learning", "ml"),
+    ("thuc tap", "intern", "internship"),
+    ("container", "containers", "docker", "dockerize"),
+    ("hoc thuat toan", "thuat toan", "giai thuat", "algorithms"),
+    ("bao mat dang nhap", "authentication", "xac thuc", "jwt"),
+)
+
+
+def concept_scores(text: str, docs: list[Document], scores: dict[int, float]) -> dict[int, float]:
+    """Reward explicit topic evidence without changing the cached embeddings."""
+    term = fold(text)
+    aliases = next((group for group in _CONCEPTS if term in group), ())
+    if not aliases:
+        return scores
+    adjusted = scores.copy()
+    for doc in docs:
+        if doc.id in scores:
+            words = " " + " ".join(re.findall(r"\w+", fold(doc.title + " " + doc.content))) + " "
+            if any(f" {alias} " in words for alias in aliases):
+                adjusted[doc.id] += 0.15
+    return adjusted

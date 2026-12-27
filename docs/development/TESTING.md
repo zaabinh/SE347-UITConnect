@@ -126,14 +126,38 @@ và duyệt bật từng flag. Không bật mặc định khi deploy.
 
 **Benchmark local** dùng `python -m pytest -q -s tests/benchmark_semantic_search.py`
 từ `backend` trong môi trường test có pytest, kết nối mạng riêng với AI Service đã warmup,
-cùng token và `AI_SERVICE_URL=http://ai-service:8080`. Đặt `AI_REQUESTS_PER_MINUTE=600`
+cùng token và `AI_SERVICE_URL=http://ai-service:8080`. Đặt `AI_EMBEDDING_REQUESTS_PER_MINUTE=600`
 cho container benchmark riêng. Test thường chạy bằng `python -m pytest -q tests/test_semantic_search.py`
 và không cần model.
 
 Docker Python 3.12, MiniLM INT8 thật, SQLite và TestClient, 46 bài tổng hợp.
-Tập hiệu chỉnh có 6 truy vấn dương và 6 âm. Với ngưỡng 0,40, 0,45 và 0,474 đều đạt
-Recall@5 5/6 và 0/6 dương giả. Ngưỡng 0,30 có 2/6 dương giả, 0,50 chỉ còn 4/6 đúng.
-Giữ `SEMANTIC_THRESHOLD=0.474` và `SEMANTIC_RRF_K=60`. Chưa phân biệt được k = 10, 30 và 60.
+Quét ngưỡng 0,35–0,50 bước 0,01 và mốc cũ 0,474. Trên 51 bài trong scripts/data.json,
+tập TUNE gồm 6 truy vấn IT và 6 truy vấn âm. Nếu chỉ đổi ngưỡng, 5/6 truy vấn tìm đúng
+chủ đề trong top 5 ở mọi mức. Cộng 0,15 vào cosine khi cả truy vấn và cụm từ nguyên vẹn
+trong bài cùng nhóm thuật ngữ Việt–Anh cho 6/6 ở 0,35–0,46 và 5/6 ở 0,47–0,50.
+Cả hai cách đều có 0/6 dương giả trên TUNE. Chọn mức cao nhất đạt 6/6 là
+`SEMANTIC_THRESHOLD=0.46`, giữ `SEMANTIC_RRF_K=60`. Cập nhật biến môi trường nếu đang
+ghi đè ngưỡng cũ. Không thay đổi digest, dữ liệu embed hay luồng lexical khi AI tắt.
+
+**Đánh giá riêng trên seed** với 7 truy vấn dương và 5 âm. Hit@5 tính một lần đúng
+khi có ít nhất một bài đúng chủ đề trong top 5. FPR là tỷ lệ truy vấn âm có kết quả.
+
+| Cách xếp hạng | Hit@5 | FPR |
+| --- | ---: | ---: |
+| 0,474 cũ | 0/7 | 0/5 |
+| Chỉ hạ xuống 0,46 | 1/7 | 0/5 |
+| 0,46 và cộng điểm thuật ngữ | 7/7 | 0/5 |
+
+“cơ sở dữ liệu” trả Review SQL Server cho người mới, “làm việc nhóm” trả Kinh nghiệm
+làm đồ án nhóm đông người. “piano lessons” và “công thức làm bánh mì” đều rỗng.
+Các ví dụ trong issue đã được biết khi thiết kế từ điển, nên cần thử thêm với truy vấn
+mới. Điểm cộng chỉ áp dụng cho nhóm đã khai báo và không mở rộng candidate pool.
+
+Trên bộ cũ (mỗi truy vấn dương có một bài chuẩn), Hybrid trước và sau đều đạt
+Recall@5 0,825 và FPR 0/5. Bảy truy vấn dương vẫn trượt, gồm 3 synonym, 2 Việt→Việt
+và 2 Anh→Anh. Cụ thể là “nơi ở cho sinh viên”, “mất mật khẩu”, “reduce page load time”,
+“how do I prevent memory leaks”, “tìm đồng đội”, “job openings” và “fix bugs”.
+Kết quả sau thay đổi trên bộ cũ:
 
 | Phương pháp | Precision@5 | Recall@5 | NDCG@5 | MRR@5 | Dương giả |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -146,8 +170,8 @@ Tập đánh giá có 40 truy vấn dương, mỗi truy vấn gán một bài đ
 3/5 ở từng nhóm Việt→Việt và Anh→Anh, 2/5 với từ đồng nghĩa. Năm truy vấn âm chưa đủ
 để kết luận tỷ lệ dương giả trong thực tế.
 
-Một lượt lập chỉ mục mất 0,387 giây. Trên 57 request tuần tự gồm cả tập hiệu chỉnh,
-p50/p95 của Feed là 16,52/19,27 ms. Số liệu này chỉ mô tả bộ thử nhỏ với service đã nạp model.
+Một lượt lập chỉ mục mất 0,675 giây. Trên 57 request tuần tự gồm cả tập hiệu chỉnh,
+p50/p95 của Feed là 24,49/38,89 ms. Số liệu này chỉ mô tả bộ thử nhỏ với service đã nạp model.
 SQL Server 2022 được thử riêng với vector giả cho migration, lưu/đọc và tìm bài cũ không dấu.
 Chưa đo tải đồng thời, cold start toàn hệ thống hay staging trên Render.
 

@@ -101,6 +101,7 @@ def _search_snapshot(db: Session, query: Select, text: str, settings: Settings,
             vector, = from_thread.run(client.embed, [text])
             scores = {pid: score for pid, blob in vectors.items()
                       if (score := retrieval.similarity(vector, blob)) is not None}
+            scores = retrieval.concept_scores(text, docs, scores)
             ranking = retrieval.fuse(lexical, scores, settings.semantic_threshold, settings.semantic_rrf_k)
         except AIUnavailable:
             logger.info("Semantic search unavailable, using lexical results")
