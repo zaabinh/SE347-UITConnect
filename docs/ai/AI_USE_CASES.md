@@ -22,7 +22,7 @@
 
 - `develop` chưa có module `ai`, public endpoint AI, thư viện LLM hoặc Redis.
 - `ai-service/` đã có embedding (PR #29) và runtime riêng cho generation (PR #30). Semantic search dùng `AIServiceClient` (PR #32), mặc định tắt.
-- AI Service có endpoint nội bộ `/internal/v1/draft` chạy với provider giả để kiểm thử. Người dùng chưa gọi được AI Draft. Chưa có Gemini hoặc Discussion.
+- AI Service có endpoint nội bộ `/internal/v1/draft` chạy với provider giả hoặc Gemini, mặc định tắt. Người dùng chưa gọi được AI Draft vì chưa có public API. Chưa có Discussion.
 - Với cấu hình mặc định, feed và recommendation dùng thống kê, trọng số và độ tương đồng văn bản:
 
 | Endpoint | Trạng thái |

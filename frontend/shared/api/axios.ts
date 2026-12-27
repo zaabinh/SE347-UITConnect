@@ -1,11 +1,6 @@
-
 'use client';
 
-import axios, {
-  AxiosError,
-  AxiosHeaders,
-  InternalAxiosRequestConfig,
-} from 'axios';
+import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 
 function resolveApiBaseUrl() {
   const value = process.env.NEXT_PUBLIC_API_URL?.trim();
@@ -90,7 +85,6 @@ export function getAccessToken() {
   if (typeof window === 'undefined') {
     return null;
   }
-
   return localStorage.getItem(ACCESS_TOKEN_KEY);
 }
 
@@ -98,7 +92,6 @@ export function getRefreshToken() {
   if (typeof window === 'undefined') {
     return null;
   }
-
   return localStorage.getItem(REFRESH_TOKEN_KEY);
 }
 
@@ -108,7 +101,6 @@ export function getStoredUser(): AuthUser | null {
   }
 
   const rawUser = localStorage.getItem(USER_KEY);
-
   if (!rawUser) {
     return null;
   }
@@ -121,10 +113,7 @@ export function getStoredUser(): AuthUser | null {
   }
 }
 
-export function saveAuthSession(
-  tokens: TokenResponse,
-  user?: AuthUser | null
-) {
+export function saveAuthSession(tokens: TokenResponse, user?: AuthUser | null) {
   if (typeof window === 'undefined') {
     return;
   }
@@ -160,17 +149,8 @@ export function clearAuthSession() {
   localStorage.removeItem(USER_KEY);
 }
 
-export async function fetchCurrentUser() {
-  const response = await api.get<AuthUser>('/auth/me');
-
-  localStorage.setItem(USER_KEY, JSON.stringify(response.data));
-
-  return response.data;
-}
-
 export async function refreshAccessToken(): Promise<string | null> {
   const refreshToken = getRefreshToken();
-
   if (!refreshToken) {
     clearAuthSession();
     return null;
@@ -203,21 +183,16 @@ export async function refreshAccessToken(): Promise<string | null> {
 
 api.interceptors.request.use((config) => {
   if (!API_BASE_URL) {
-    throw new Error(
-      'Missing or invalid NEXT_PUBLIC_API_URL. Set it to your deployed backend origin, for example https://api.example.com.'
-    );
+    throw new Error('Missing or invalid NEXT_PUBLIC_API_URL. Set it to your deployed backend origin, for example https://api.example.com.');
   }
 
   const token = getAccessToken();
-
-  config.headers ??= new AxiosHeaders();
-
+  config.headers = config.headers ?? {};
   if (isAnonymousAuthRequest(config.url)) {
-    delete config.headers.Authorization;
+    config.headers.delete('Authorization');
   } else if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
-
   return config;
 });
 
@@ -225,53 +200,25 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const axiosError = error as AxiosError;
-    const originalRequest =
-      axiosError.config as RetryableRequestConfig | undefined;
-
+    const originalRequest = axiosError.config as RetryableRequestConfig | undefined;
     if (!originalRequest) {
-      throw error;
+      return Promise.reject(error);
     }
 
     const isUnauthorized = axiosError.response?.status === 401;
-    const isRefreshRequest =
-      originalRequest.url?.includes('/auth/refresh');
     const isAnonymousRequest = isAnonymousAuthRequest(originalRequest.url);
 
-    if (
-      isUnauthorized &&
-      !originalRequest._retry &&
-      !isRefreshRequest &&
-      !isAnonymousRequest
-    ) {
+    if (isUnauthorized && !originalRequest._retry && !isAnonymousRequest) {
       originalRequest._retry = true;
-
       const newAccessToken = await refreshAccessToken();
 
       if (newAccessToken) {
-        originalRequest.headers ??= new AxiosHeaders();
-        originalRequest.headers.Authorization =
-          `Bearer ${newAccessToken}`;
-
-        return await api(originalRequest);
+        originalRequest.headers = originalRequest.headers ?? {};
+        originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+        return api(originalRequest);
       }
     }
 
-    throw error;
+    return Promise.reject(error);
   }
 );
-
-export async function logout() {
-  const refreshToken = getRefreshToken();
-
-  if (refreshToken) {
-    try {
-      await api.post('/auth/logout', {
-        refresh_token: refreshToken,
-      });
-    } catch {
-      // Local tokens must be removed even if the server session is gone.
-    }
-  }
-
-  clearAuthSession();
-}

@@ -24,6 +24,7 @@ from app.modules.auth.domain import (
     require_session,
     require_verification_token,
     should_reset_password,
+    upgraded_password_hash,
 )
 from app.modules.auth.google_oauth_service import (
     build_google_auth_url,
@@ -149,6 +150,9 @@ class AuthApplicationService:
                 payload.identifier.lower().strip()
             )
             require_password(user, payload.password)
+            new_hash = upgraded_password_hash(user, payload.password)
+            if new_hash:
+                self.repository.replace_password_hash(user.id, user.password_hash, new_hash)
             tokens = self._session_tokens(user, ip_address, user_agent)
 
         return tokens
@@ -397,6 +401,7 @@ class AuthApplicationService:
             send_verification_email(self.db, user, token.token)
 
     def forgot_password(self, email):
+        """[OUTBOX 5/7: producer] Save the reset token and its email event in one commit."""
         with UnitOfWork(self.db):
             user = self.repository.find_email(email.lower().strip())
 

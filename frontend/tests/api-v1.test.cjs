@@ -425,6 +425,93 @@ function postEditorHarness() {
   });
 }
 
+test('drafts are private to each account and survive failed requests and cancelled deletion', async (t) => {
+  reset();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const mode of ['create', 'edit']) {
+    const editor = postEditorHarness();
+    const draftKey = mode === 'create' ? 'create' : 'edit-42';
+    const props = { mode, draftKey, userId: identity.id, initialValue: postFixture };
+    const key = `uitconnect:post-draft:${identity.id}:${draftKey}`;
+    let finish;
+    const action = () => new Promise((resolve) => { finish = resolve; });
+    const render = () => editor.render({ ...props, onSubmit: action, onDelete: mode === 'edit' ? action : undefined });
+    const title = (tree) => findProps(tree, (p) => p.id === 'post-title');
+    const button = (label) => findProps(render(), (p) => p.children === label);
+    const modal = () => findProps(render(), (p) => p.onConfirm);
+    const submit = () => {
+      if (mode === 'create') return button('editorPublish').onClick();
+      button('editorDeletePost').onClick();
+      return modal().onConfirm();
+    };
+    title(render()).onChange({ target: { value: 'Private draft' } });
+    t.mock.timers.tick(500);
+    assert.equal(title(postEditorHarness().render(props)).value, 'Private draft');
+    assert.equal(title(postEditorHarness().render({ ...props, userId: 'other' })).value, postFixture.title);
+    if (mode === 'edit') {
+      button('editorDeletePost').onClick();
+      modal().onCancel();
+      assert.equal(JSON.parse(localStorage.getItem(key)).title, 'Private draft');
+    }
+    title(render()).onChange({ target: { value: 'Last change' } });
+    const failed = submit();
+    assert.equal(JSON.parse(localStorage.getItem(key)).title, 'Last change');
+    finish(false);
+    await failed;
+    assert.equal(JSON.parse(localStorage.getItem(key)).title, 'Last change');
+    title(render()).onChange({ target: { value: 'Final title' } });
+    const success = submit();
+    finish(true);
+    await success;
+    t.mock.timers.tick(1000);
+    assert.equal(localStorage.getItem(key), null);
+  }
+});
+
+test('comment actions lock while pending, report failure and reload the visible count after deletion', async () => {
+  reset();
+  const counts = [];
+  const notices = [];
+  const root = { id: 1, user_id: identity.id, author: identity, status: 'active', content: 'Root', replies: [] };
+  const child = { ...root, id: 2, parent_id: 1, content: 'Reply' };
+  let deleted = false;
+  reply = () => ({ data: [{ ...root, status: deleted ? 'deleted' : 'active', replies: [child] }] });
+  const section = componentHarness('features/posts/components/CommentSection.tsx', []);
+  const render = () => section.render({ postId: 42, currentUser: identity, onCountChange: (n) => counts.push(n) });
+  render();
+  section.effects[0]();
+  await new Promise(setImmediate);
+  const item = componentHarness('features/posts/components/CommentItem.tsx', [], {
+    '@/shared/ui/Toast': { useToast: () => ({ pushToast: (message) => notices.push(message) }) },
+  });
+  const comment = () => item.render(findProps(render(), (p) => p.comment?.id === 1));
+  const button = (key) => findProps(comment(), (p) => p.children === key || p.children?.[0] === key);
+  assert.deepEqual(counts, [2]);
+  const list = reply;
+  reply = (config) => { throw problem(config, 503); };
+  const pending = button('postLike').onClick();
+  assert.ok(button('commentEdit').disabled && button('commentDelete').disabled && button('postLike').disabled);
+  await pending;
+  assert.equal(button('postLike').disabled, false);
+  button('commentEdit').onClick();
+  await button('postSave').onClick();
+  assert.ok(button('postSave'));
+  await button('commentDelete').onClick();
+  assert.deepEqual(notices, Array(3).fill('commentActionFailed'));
+  reply = (config) => {
+    if (config.method === 'delete') {
+      deleted = true;
+      return { data: '' };
+    }
+    return list();
+  };
+  await button('commentDelete').onClick();
+  assert.deepEqual(counts, [2, 1]);
+  assert.ok(button('commentDeleted'));
+  assert.equal(findProps(comment(), (p) => p.onClick), undefined);
+  assert.ok(findProps(comment(), (p) => p.comment?.id === 2 && p.onDeleted));
+});
+
 test('editor permits manual entry during a catalog failure and refreshes stale results without losing picks', async (t) => {
   reset();
   const editor = postEditorHarness();
@@ -443,7 +530,7 @@ test('editor permits manual entry during a catalog failure and refreshes stale r
   });
   reply = () => { throw problem({}, 503); };
   picker();
-  const cleanup = editor.effects[0]();
+  const cleanup = editor.effects.at(-1)();
   await new Promise(setImmediate);
   assert.ok(findProps(picker(), (p) => p.role === 'alert'));
   input().onChange({ target: { value: ' Rust ' } });
@@ -1192,5 +1279,51 @@ test('OAuth next target permits local paths and rejects external navigation', ()
   for (const target of ['/feed', '/post/42?tab=comments#reply']) assert.equal(getLocalRedirectPath(target), target);
   for (const target of [null, '', '//evil.test', 'https://evil.test', 'javascript:alert(1)', '/\\evil.test', '\\evil.test', '/%2fevil.test', '/%5cevil.test', '/\nevil.test', '/%']) {
     assert.equal(getLocalRedirectPath(target), '/feed');
+  }
+});
+
+test('the page after login reuses the signed-in user once, then checks the session again', async () => {
+  reset();
+  const paths = [];
+  const router = { prefetch: (path) => paths.push(`prefetch ${path}`), replace: (path) => paths.push(path) };
+  const navigation = { useRouter: () => router, useSearchParams: () => new URLSearchParams() };
+  const pings = [];
+  const originalFetch = global.fetch;
+  const originalWindow = global.window;
+  global.fetch = async (url) => { pings.push(String(url)); };
+  global.window = { location: { pathname: '/feed' } };
+  try {
+    const form = componentHarness('features/auth/LoginForm.tsx', ['student', 'password123'], { 'next/navigation': navigation });
+    const tree = form.render();
+    form.effects.forEach((effect) => effect());
+    assert.deepEqual(pings, ['https://api.example.test/health']);
+    assert.deepEqual(paths, ['prefetch /feed']);
+    reply = (config) => ({ data: config.url === '/auth/login' ? tokens : { ...identity, major: 'SE', role: 'Student', status: 'active' } });
+    findProps(tree, (p) => p.onSubmit).onSubmit({ preventDefault() {} });
+    await new Promise(setImmediate);
+    assert.equal(paths.at(-1), '/feed');
+    assert.deepEqual(requests.map((r) => r.url), ['/auth/login', '/auth/me']);
+
+    const effects = [];
+    const states = [];
+    const guard = loader({
+      react: { useState: (value) => [value, (next) => states.push(next)], useEffect: (fn) => effects.push(fn) },
+      'next/navigation': navigation,
+      '@/shared/api/axios': auth,
+      '@/features/auth/api': authApi,
+    })('features/auth/useAuthGuard.ts');
+    guard.useAuthGuard();
+    effects.pop()();
+    await new Promise(setImmediate);
+    assert.equal(requests.length, 2, 'the feed guard sends no second /auth/me');
+    assert.ok(states.includes(false), 'the guard lets the page render');
+    guard.useAuthGuard();
+    effects.pop()();
+    await new Promise(setImmediate);
+    assert.equal(requests.at(-1).url, '/auth/me');
+    assert.equal(requests.length, 3);
+  } finally {
+    global.fetch = originalFetch;
+    global.window = originalWindow;
   }
 });

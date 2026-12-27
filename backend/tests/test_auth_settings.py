@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
+from pydantic import SecretStr
 from unittest.mock import Mock
 
 from app.core.config import settings
@@ -50,7 +51,7 @@ def test_resend_email_provider_request(monkeypatch):
         return Response()
 
     monkeypatch.setattr(email_service, "settings", SimpleNamespace(
-        resend_api_key="test-api-key", mail_from="UITConnect <sender@example.com>",
+        resend_api_key=SecretStr("test-api-key"), mail_from="UITConnect <sender@example.com>",
     ))
     monkeypatch.setattr(email_service, "urlopen", fake_urlopen)
 

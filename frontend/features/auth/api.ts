@@ -33,6 +33,20 @@ export async function fetchCurrentUser() {
   return response.data;
 }
 
+let signedInUser: AuthUser | null = null;
+
+/** Hand the user loaded at sign-in to the next page, so its guard does not request it again. */
+export function handOffSignedInUser(user: AuthUser) {
+  signedInUser = user;
+}
+
+/** Works once; later pages check the session with the API as usual. */
+export function takeSignedInUser() {
+  const user = signedInUser;
+  signedInUser = null;
+  return user;
+}
+
 export async function logout() {
   const refreshToken = getRefreshToken();
   if (refreshToken) {

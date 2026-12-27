@@ -1652,6 +1652,135 @@
           "protocolProfileBehavior": {
             "followRedirects": false
           }
+        },
+        {
+          "name": "comments_update",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{base_url}}/api/v1/posts/{{post_id}}/comments/{{comment_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status', function () { pm.response.to.have.status(200); });",
+                  "pm.environment.set('expected_status', 200);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "comments_delete",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{base_url}}/api/v1/posts/{{post_id}}/comments/{{comment_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status', function () { pm.response.to.have.status(204); });",
+                  "pm.environment.set('expected_status', 204);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "comments_like",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": "{{base_url}}/api/v1/posts/{{post_id}}/comments/{{comment_id}}/likes/me",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status', function () { pm.response.to.have.status(200); });",
+                  "pm.environment.set('expected_status', 200);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "comments_unlike",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{base_url}}/api/v1/posts/{{post_id}}/comments/{{comment_id}}/likes/me",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status', function () { pm.response.to.have.status(200); });",
+                  "pm.environment.set('expected_status', 200);"
+                ]
+              }
+            }
+          ]
         }
       ],
       "description": "Operation catalog. Set run_catalog=true to send these requests; supply prerequisites. Default runner skips catalog requests; use 90 - Integration Scenarios for an ordered isolated flow."
@@ -3030,6 +3159,64 @@
                   "if (pm.environment.get('run_catalog') !== 'true') { pm.execution.skipRequest(); }",
                   "pm.variables.set('expected_status', 204);",
                   "pm.variables.set('expected_schema', \"null\");",
+                  "pm.variables.set('expected_error_code','');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": []
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        }
+      ],
+      "description": "Operation catalog. Set run_catalog=true to send these requests; supply prerequisites. Default runner skips catalog requests; use 90 - Integration Scenarios for an ordered isolated flow."
+    },
+    {
+      "name": "12 - AI",
+      "item": [
+        {
+          "name": "ai_generate_draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/ai/drafts",
+            "description": "Operation: ai_generate_draft\nStatus: Implemented, off by default; runtime verification is reported separately\nPurpose: Generate an AI draft.\nContract: docs/API_CONTRACT.md (POST /api/v1/ai/drafts).\nAuthentication: active_user.\nExpected HTTP 200. \nPreconditions: AI_SERVICE_ENABLED and AI_DRAFT_ENABLED on CoreAPI, a running AI Service with a generation provider, APP_ENV=development. Otherwise the API returns 503 AI_UNAVAILABLE.\nQuery parameters: []\nFrontend: No Consumer.\nSide effects/retry: creates no post. Every request sent to the AI Service uses one daily quota, so do not retry blindly. Use synthetic data only.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"topic\": \"Kinh nghiệm học môn Công nghệ Web\",\n  \"key_points\": [\n    \"Làm đồ án sớm\",\n    \"Học Git từ đầu\"\n  ],\n  \"tone\": \"friendly\",\n  \"language\": \"vi\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('run_catalog') !== 'true') { pm.execution.skipRequest(); }",
+                  "if (pm.environment.get('run_external') !== 'true') { pm.execution.skipRequest(); }",
+                  "pm.variables.set('expected_status', 200);",
+                  "pm.variables.set('expected_schema', \"{\\\"$ref\\\":\\\"#/definitions/AIDraftResponse\\\"}\");",
                   "pm.variables.set('expected_error_code','');"
                 ]
               }

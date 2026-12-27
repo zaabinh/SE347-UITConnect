@@ -5,6 +5,7 @@ import re
 
 from app.core.exceptions import ApplicationError
 from app.db.uow import UnitOfWork
+from app.db.outbox import enqueue_domain_event
 from app.modules.moderation import domain
 from app.modules.moderation.repository import ModerationRepository
 from app.modules.notifications.service import create_notification, notify_followers
@@ -166,6 +167,9 @@ def moderate_report(db, current_user, report_id, payload):
             )
         repo.flush()
         repo.refresh(report)
+        enqueue_domain_event(db, 'domain.report.resolved', {
+            'report_id': report.id, 'status': report.status, 'reviewed_by': current_user.id,
+        })
     return report
 
 
@@ -192,6 +196,9 @@ def moderate_post(db, current_user, post_id, status):
             uow.lock("tags")
             _approve_post(db, repo, current_user, post)
         repo.flush()
+        enqueue_domain_event(db, 'domain.post.moderated', {
+            'post_id': post.id, 'status': post.status, 'reviewed_by': current_user.id,
+        })
         return _post_response(post)
 
 

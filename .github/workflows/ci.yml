@@ -26,48 +26,48 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Install dependencies
         run: |
-          pip install --only-binary :all: --require-hashes -r requirements-ci.txt
-          pip install --only-binary :all: --no-deps -e .
-          python -m scripts.install_oasdiff
+          python -m pip install --only-binary :all: --require-hashes -r requirements-ci.txt
+      - name: Install checksum-pinned OpenAPI compatibility checker
+        run: python -m scripts.install_oasdiff
       - name: Run tests with branch coverage
         run: |
-          set +e
-          python -m coverage run -m pytest -q --junitxml=pytest-results.xml
-          test_status=$?
-          set -e
-          if [ "$test_status" -ne 0 ]; then
-            python -c "import xml.etree.ElementTree as ET; from pathlib import Path; p=Path('pytest-results.xml'); root=ET.parse(p).getroot() if p.exists() else None; failures=[f'{case.get(\"name\")}: {failure.get(\"message\")} {\" \".join(failure.itertext())}' for case in root.iter('testcase') for failure in list(case) if failure.tag in {'failure','error'}] if root is not None else ['JUnit report missing']; [print('::error title=Backend test failure::'+failure.replace('\n',' ')[:1200]) for failure in failures]"
-            exit "$test_status"
-          fi
+          python -m coverage run -m pytest -q
           python -m coverage xml -o coverage.xml
+          # Sonar scans from the repository root, pytest runs from backend/.
           sed -i 's|<source>app</source>|<source>backend/app</source>|' coverage.xml
           grep -q '<source>backend/app</source>' coverage.xml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage
+          path: backend/coverage.xml
+          if-no-files-found: error
+      - name: Validate frozen API contract and documentation
+        env:
+          APP_ENV: test
+          DATABASE_URL: "sqlite+pysqlite:///:memory:"
+          FRONTEND_URL: http://localhost:3000
+          CORS_ALLOWED_ORIGINS: http://localhost:3000
+        run: python -m scripts.check_api_contract --check-docs --export "$RUNNER_TEMP/openapi.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: api-v1-openapi
+          path: ${{ runner.temp }}/openapi.json
       - name: Build backend image
         run: docker build --tag uitconnect-backend:ci .
       - name: Verify versioned SQL Server migrations
         run: |
-          set +e
           docker run --rm --network host \
             --env APP_ENV=test \
             --env 'DATABASE_URL=mssql+pyodbc://sa:CiMigrationOnly_2026%21@127.0.0.1:1433/master?driver=ODBC+Driver+18+for+SQL+Server&Encrypt=no&TrustServerCertificate=yes' \
             --env FRONTEND_URL=http://localhost:3000 \
             --env CORS_ALLOWED_ORIGINS=http://localhost:3000 \
-            uitconnect-backend:ci python -m scripts.verify_migrations > migration-verification.log 2>&1
-          migration_status=$?
-          set -e
-          if [ "$migration_status" -ne 0 ]; then
-            while IFS= read -r line; do
-              echo "::error title=SQL Server migration verification::$line"
-            done < migration-verification.log
-            exit "$migration_status"
-          fi
-          cat migration-verification.log
+            uitconnect-backend:ci python -m scripts.verify_migrations
       - name: Start image with its default entrypoint
         run: |
           docker run --detach --name uitconnect-backend-ci \
@@ -102,8 +102,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: "20"
           cache: "npm"

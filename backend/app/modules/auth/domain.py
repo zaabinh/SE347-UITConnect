@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 
 from app.core.exceptions import ApplicationError
-from app.core.security import decode_token, verify_password
+from app.core.security import decode_token, hash_password, password_needs_rehash, verify_password
 
 
 def utc_now():
@@ -25,6 +25,11 @@ def require_password(user, password):
 
     if not user.is_verified:
         raise ApplicationError(403, "Email address is not verified.")
+
+
+def upgraded_password_hash(user, password):
+    """New hash for a correct password stored with an older cost, or None when it is current."""
+    return hash_password(password) if password_needs_rehash(user.password_hash) else None
 
 
 def should_reset_password(user):

@@ -10,8 +10,9 @@ from sqlalchemy import event
 
 from app.core.exceptions import ApplicationError
 from app.modules.auth.dependencies import get_current_user
+from app.modules.comments.models import Comment
 from app.modules.media import application as media
-from app.modules.posts.models import PostLike
+from app.modules.posts.models import PostLike, PostView
 from test_feed_upload_api import (JPEG, PNG, create_discovery_app, feed_client,
                                   upload_client)  # noqa: F401
 from test_posts_transactions import posts_db  # noqa: F401
@@ -169,6 +170,19 @@ def test_nonempty_trending_tags_aggregate_each_post_without_commit(feed_client):
     assert response.json()['items'] == [{'tag_name': 'python', 'post_count': 2, 'trend_score': 8.0}]
     assert response.json()['updated_at'].endswith('Z')
     assert commits == []
+
+
+def test_trending_tags_count_each_interaction_once(feed_client):
+    client, db, user, original, second = feed_client
+    db.add_all([
+        PostLike(post_id=original.id, user_id=user.id), PostLike(post_id=original.id, user_id=second.user_id),
+        *[Comment(post_id=original.id, user_id=user.id, content='x', status=status)
+          for status in ('active', 'active', 'hidden')],
+        *[PostView(post_id=original.id, user_id=user.id) for _ in range(5)],
+    ])
+    db.commit()
+    items = client.get('/api/v1/tags/trending').json()['items']
+    assert items == [{'tag_name': 'python', 'post_count': 2, 'trend_score': 2 * 4 + 3 * 3 + 5.0}]
 
 
 def test_nonempty_collaborative_keeps_ranking_flags_and_offset(feed_client):

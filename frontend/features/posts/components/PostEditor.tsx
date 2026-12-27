@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Button from '@/shared/ui/Button';
 import Input from '@/shared/ui/Input';
+import Modal from '@/shared/ui/Modal';
 import Tag from '@/shared/ui/Tag';
 import { getErrorDetail, getStoredUser } from '@/shared/api/axios';
 import { uploadImage } from '@/features/media/api';
@@ -15,8 +16,10 @@ import { useI18n } from '@/shared/i18n';
 type PostEditorProps = {
   mode: 'create' | 'edit';
   initialValue?: EditorPostDraft;
-  onSubmit: (draft: EditorPostDraft) => void;
-  onDelete?: () => void;
+  userId: string;
+  draftKey: string;
+  onSubmit: (draft: EditorPostDraft) => Promise<boolean>;
+  onDelete?: () => Promise<boolean>;
 };
 
 const emptyDraft: EditorPostDraft = {
@@ -25,6 +28,14 @@ const emptyDraft: EditorPostDraft = {
   tags: [],
   image: '',
 };
+
+function isEditorPostDraft(value: unknown): value is EditorPostDraft {
+  if (!value || typeof value !== 'object') return false;
+  const draft = value as Partial<EditorPostDraft>;
+  return typeof draft.title === 'string' && typeof draft.content === 'string' &&
+    typeof draft.image === 'string' && Array.isArray(draft.tags) &&
+    draft.tags.every((tag) => typeof tag === 'string');
+}
 
 type TagPickerProps = {
   title: string;
@@ -191,9 +202,59 @@ function TagPicker({ title, content, selected, onAdd, onRemove }: Readonly<TagPi
   );
 }
 
-export default function PostEditor({ mode, initialValue = emptyDraft, onSubmit, onDelete }: Readonly<PostEditorProps>) {
+export default function PostEditor({ mode, initialValue = emptyDraft, userId, draftKey, onSubmit, onDelete }: Readonly<PostEditorProps>) {
   const { t } = useI18n();
-  const [draft, setDraft] = useState<EditorPostDraft>(() => ({ ...initialValue, tags: uniqueTagNames(initialValue.tags) }));
+  const draftStorageKey = userId ? `uitconnect:post-draft:${userId}:${draftKey}` : null;
+  const [saving, setSaving] = useState(false);
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [draft, setDraft] = useState<EditorPostDraft>(() => {
+    const fallback = { ...initialValue, tags: uniqueTagNames(initialValue.tags) };
+    try {
+      const saved = draftStorageKey && localStorage.getItem(draftStorageKey);
+      if (!saved) return fallback;
+      const parsed: unknown = JSON.parse(saved);
+      return isEditorPostDraft(parsed) ? { ...parsed, tags: uniqueTagNames(parsed.tags) } : fallback;
+    } catch { return fallback; }
+  });
+  const latest = useRef(draft);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flushDraft = useCallback(() => {
+    if (timer.current === null || !draftStorageKey) return;
+    clearTimeout(timer.current);
+    timer.current = null;
+    try {
+      localStorage.setItem(draftStorageKey, JSON.stringify(latest.current));
+    } catch {
+      // Storage may be disabled or full. Keep the editor usable.
+    }
+  }, [draftStorageKey]);
+
+  useEffect(() => flushDraft, [flushDraft]);
+
+  function updateDraft(updater: (previous: EditorPostDraft) => EditorPostDraft) {
+    latest.current = updater(latest.current);
+    setDraft(latest.current);
+    if (!draftStorageKey) return;
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = setTimeout(flushDraft, 500);
+  }
+
+  async function submit(action: () => Promise<boolean>) {
+    if (saving || uploading) return;
+    setSaving(true);
+    flushDraft();
+    try {
+      if (await action() && draftStorageKey) {
+        try {
+          localStorage.removeItem(draftStorageKey);
+        } catch {
+          // Storage access can be revoked during the request.
+        }
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -205,15 +266,15 @@ export default function PostEditor({ mode, initialValue = emptyDraft, onSubmit, 
 
   return (
     <div className="grid grid-cols-1 gap-6 [overflow-wrap:anywhere] xl:grid-cols-[minmax(0,1fr)_380px]">
-      <section className="card-surface p-6">
+      <fieldset disabled={saving} className="card-surface min-w-0 p-6">
         <div className="space-y-5">
-          <Input id="post-title" label={t('editorTitle')} value={draft.title} onChange={(event) => setDraft((prev) => ({ ...prev, title: event.target.value }))} placeholder={t('editorTitlePlaceholder')} className="text-lg font-semibold text-ink-900" />
+          <Input id="post-title" label={t('editorTitle')} value={draft.title} onChange={(event) => updateDraft((prev) => ({ ...prev, title: event.target.value }))} placeholder={t('editorTitlePlaceholder')} className="text-lg font-semibold text-ink-900" />
           {titleError ? <p className="text-xs font-medium text-rose-600">{titleError}</p> : null}
           <label className="block space-y-2">
             <span className="text-sm font-medium text-slate-700">{t('editorContent')}</span>
             <textarea
               value={draft.content}
-              onChange={(event) => setDraft((prev) => ({ ...prev, content: event.target.value }))}
+              onChange={(event) => updateDraft((prev) => ({ ...prev, content: event.target.value }))}
               placeholder={t('editorContentPlaceholder')}
               className="min-h-[320px] w-full rounded-2xl field px-4 py-3 text-sm leading-7 text-slate-700"
             />
@@ -238,7 +299,7 @@ export default function PostEditor({ mode, initialValue = emptyDraft, onSubmit, 
                   setUploadError('');
                   try {
                     const url = await uploadImage(file);
-                    setDraft((prev) => ({ ...prev, image: url }));
+                    updateDraft((prev) => ({ ...prev, image: url }));
                   } catch (error) {
                     setUploadError(getErrorDetail(error, t('editorUploadFailed')));
                   } finally {
@@ -254,25 +315,40 @@ export default function PostEditor({ mode, initialValue = emptyDraft, onSubmit, 
             title={draft.title}
             content={draft.content}
             selected={draft.tags}
-            onAdd={(tag) => setDraft((prev) => ({ ...prev, tags: uniqueTagNames([...prev.tags, tag]) }))}
-            onRemove={(tag) => setDraft((prev) => ({ ...prev, tags: prev.tags.filter((item) => item !== tag) }))}
+            onAdd={(tag) => updateDraft((prev) => ({ ...prev, tags: uniqueTagNames([...prev.tags, tag]) }))}
+            onRemove={(tag) => updateDraft((prev) => ({ ...prev, tags: prev.tags.filter((item) => item !== tag) }))}
           />
         </div>
         <div className="mt-6 flex flex-wrap justify-end gap-3 pt-5">
           {mode === 'edit' && onDelete ? (
-            <Button type="button" variant="outline" className="!bg-rose-500/10 text-rose-500 hover:!bg-rose-500/20 hover:text-rose-600" onClick={onDelete}>
+            <Button type="button" variant="outline" disabled={uploading || saving}
+              className="!bg-rose-500/10 text-rose-500 hover:!bg-rose-500/20 hover:text-rose-600"
+              onClick={() => setIsDeleteOpen(true)}>
               {t('editorDeletePost')}
             </Button>
           ) : null}
           <Button
             type="button"
-            onClick={() => onSubmit(draft)}
-            disabled={uploading || !draft.title.trim() || draft.title.trim().length < 5 || !draft.content.trim()}
+            onClick={() => submit(() => onSubmit(draft))}
+            disabled={saving || uploading || draft.title.trim().length < 5 || !draft.content.trim()}
           >
             {mode === 'create' ? t('editorPublish') : t('profileSaveChanges')}
           </Button>
         </div>
-      </section>
+      </fieldset>
+      {onDelete && (
+        <Modal
+          open={isDeleteOpen}
+          title={t('deleteConfirmTitle')}
+          description={t('deleteConfirmDesc')}
+          confirmLabel={t('editorDeletePost')}
+          onCancel={() => setIsDeleteOpen(false)}
+          onConfirm={() => {
+            setIsDeleteOpen(false);
+            return submit(onDelete);
+          }}
+        />
+      )}
 
       <aside className="card-surface p-6">
         <div className="flex items-center justify-between gap-3">

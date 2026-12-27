@@ -37,7 +37,7 @@ These values are empty in every checked-in export.
 ## What to run
 
 - **00 - System & Health:** root, health and framework OpenAPI smoke, no login.
-- **01–11:** the complete domain catalog, **62 unique REST operations** including
+- **01–12:** the complete domain catalog, **63 unique REST operations** including
   the two system operations. Catalog requests outside 00 skip unless
   `run_catalog=true`. Select individual requests after supplying their resource
   prerequisites; catalog order is a reference, not an integration workflow.
@@ -105,13 +105,13 @@ Credentials, tokens, resource IDs, filenames and remote origins are blank.
 | `post_id`, `shared_post_id`, `comment_id`, `reply_id`, `tag_id`, `tag_name`, `report_id`, `comment_report_id`, `notification_id` | Captured from created resources or this run's notification; no arbitrary first notification is deleted |
 | `run_catalog` | `true` explicitly enables the unordered domain catalog; use individual requests |
 | `run_disabled`, `verification_token` | Enables the two verification **stub-contract** requests; a 200 means disabled behavior, not verified email |
-| `run_external`, `code`, `reset_token`, `new_password` | Enables manual OAuth/email/reset requests. Supply valid provider configuration server-side and a fresh code/token. OAuth redirects are not followed. Never run real email delivery without separate authorization |
+| `run_external`, `code`, `reset_token`, `new_password` | Enables manual OAuth/email/reset and AI Draft requests. Supply valid provider configuration server-side and a fresh code/token. OAuth redirects are not followed. Never run real email delivery without separate authorization |
 | `run_media`, `image_file` | Enables multipart filesystem upload; use an absolute local JPEG/PNG file path and configure Postman's file access. The example part is PNG; use JPEG Content-Type for a JPEG. No R2 endpoint exists on this branch |
 | `uploaded_image_url` | Captured upload URL. Local filesystem files have no delete operation; dispose of this test storage separately |
 | `expired_access_token` | Optional genuinely expired access JWT; never put a JWT signing secret in Postman |
 
 No automatic background refresh hides 401s. No rate-limit test is claimed:
-application rate limiting is not implemented. Register currently marks the user
+only the AI endpoint has a daily quota. Register currently marks the user
 verified; email verification is disabled. Forgot-password queues an outbox event
 and returns 202, which is not evidence of delivery. Keep the outbox worker off
 for ordinary API regression. Actual Resend/OAuth and private R2 integration need
@@ -138,9 +138,10 @@ there is no database reset command in this collection.
 | Media | 1 | 1 |
 | Notifications | 3 | 3 |
 | Moderation & Admin | 12 | 12 |
-| **Total** | **62** | **56** |
+| AI | 1 | 0 |
+| **Total** | **63** | **56** |
 
-The collection has **155 requests**: catalog plus workflow/negative/cleanup
+The collection has **156 requests**: catalog plus workflow/negative/cleanup
 variants and one framework `/openapi.json` request (not a REST operation).
 Schema validation against Postman's official v2.1 JSON Schema passed. Backend
 final regression: 390 passed, 0 failed/skipped (40 warnings). Frontend API

@@ -1,5 +1,11 @@
 # UITConnect
 
+## Project links
+
+- [Demo](https://uitconnect.vercel.app/)
+
+The page was reachable over public HTTP on 17 December 2026. End-to-end inference and parity with the current repository revision have not been verified.
+
 A full-stack social networking platform for the UIT student community, built around modular backend services, personalized content discovery, and community moderation.
 
 **Stack:** Next.js · React · TypeScript · FastAPI · SQLAlchemy · SQL Server · Alembic · Docker
@@ -21,13 +27,13 @@ UITConnect provides a shared space for students to publish posts, exchange ideas
 | Moderation | Reporting, approval/rejection workflows, account and tag management |
 | Notifications | Persisted notifications for interactions and moderation events |
 
-## System architecture
+## System architecture (current core and planned AI Service)
 
 ```mermaid
 flowchart LR
     U[Student / Moderator] --> FE[Next.js web client]
-    FE -->|REST / JWT| API
-    subgraph API[FastAPI modular monolith]
+    FE -->|HTTPS REST / JWT| API
+    subgraph API[CoreAPI — FastAPI modular monolith]
       direction TB
       M[Auth · Users · Posts · Comments]
       N[Feed · Moderation · Notifications]
@@ -38,9 +44,13 @@ flowchart LR
     S -->|SQLAlchemy / Unit of Work| DB[(SQL Server)]
     DB --> W[Optional outbox worker]
     W --> E[Resend email API]
+    S -.->|HTTPS REST JSON + service token| AI[AI Service — planned separate container]
+    AI -.->|Approved provider| G[Gemini API]
 ```
 
-The modular monolith organizes business capabilities into feature modules rather than independently deployed microservices. Routers handle HTTP concerns, application services orchestrate use cases, and repositories encapsulate persistence.
+CoreAPI retains the modular-monolith design for business capabilities, authorization, persistence, feed ranking and public REST API v1. The target architecture adds one optional, independently deployable AI Service for embedding/model/provider inference (MiniLM INT8 candidate and Gemini integration). CoreAPI sends authorized minimal DTOs over HTTPS REST/JSON with service-token authentication; the frontend never calls AI directly and AI has no direct application database access. Local Compose may use isolated internal HTTP. AI outages, timeout or disabled configuration must not affect CoreAPI startup, health or normal workflows: search/feed/tags fall back to baseline algorithms; AI-only features report temporary unavailability and preserve manual workflows.
+
+The AI Service is a **target architecture decision (2026-12-21)**; separate serving code, Dockerfile, Compose integration and deployment have not yet been verified on develop. Chiều and Duy share implementation/local handoff; Bình handles deployment and staging/production activation. See [Architecture](docs/development/ARCHITECTURE.md) and [AI-01](https://github.com/zaabinh/SE347-UITConnect/issues/7).
 
 ## Engineering highlights
 
@@ -54,8 +64,9 @@ The modular monolith organizes business capabilities into feature modules rather
 
 | Layer | Technologies |
 | --- | --- |
-| Frontend | Next.js, React, TypeScript, Tailwind CSS |
-| Backend | Python, FastAPI, SQLAlchemy, Uvicorn |
+| Frontend | Next.js 15.5.29, React 19.0.4, TypeScript, Tailwind CSS |
+| CoreAPI | Python, FastAPI, SQLAlchemy, Uvicorn |
+| AI Service (target) | Python, FastAPI, ONNX Runtime / multilingual embedding model candidate, Gemini API |
 | Database | Microsoft SQL Server, ODBC Driver 18, Alembic |
 | Infrastructure | Docker, Docker Compose, GitHub Actions |
 | Deployment targets | Vercel, Render, Azure SQL / external SQL Server |
@@ -93,6 +104,8 @@ npm ci
 npm run dev
 ```
 
+The commands above start the current core stack; the optional AI Service Compose profile and configuration are pending implementation. CoreAPI must work without AI.
+
 For the optional email worker, follow the migration and provider configuration in the [transaction runbook](docs/BACKEND_TRANSACTIONS.md).
 
 ## Testing and deployment
@@ -109,12 +122,13 @@ npm run build
 docker compose config --quiet
 ```
 
-CI configuration: [GitHub Actions](.github/workflows/ci.yml). Database changes follow the [migration workflow](.github/workflows/database-migrations.yml) and [Alembic runbook](backend/alembic/README.md). The Docker smoke test does not replace SQL Server integration testing. Deployment configuration is available in [render.yaml](render.yaml); a live production deployment is not claimed here.
+CI configuration: [GitHub Actions](.github/workflows/ci.yml). Database changes follow the [migration workflow](.github/workflows/database-migrations.yml) and [Alembic runbook](backend/alembic/README.md). The Docker smoke test does not replace SQL Server integration testing. Deployment configuration for CoreAPI is available in [render.yaml](render.yaml) (configured as production). A separate AI Service on Render or VPS is a candidate, subject to measured resource limits and staging verification. No live AI deployment or production inference is claimed here. Keep AI disabled until the serving handoff, fallback tests and smoke verification are complete.
 
 ## Repository layout
 
 ```text
-backend/         FastAPI application, modules, migrations and tests
+backend/         CoreAPI application, modules, migrations and tests
+ai-service/      Planned independent AI serving package (not yet on develop)
 frontend/        Next.js web application
 Database/        Database documentation
 docs/            Technical documentation
@@ -123,14 +137,15 @@ docs/            Technical documentation
 
 ## Documentation
 
+- [System architecture and AI Service boundary](docs/development/ARCHITECTURE.md)
 - [Backend transactions and transactional outbox](docs/BACKEND_TRANSACTIONS.md)
 - [Database migration runbook](backend/alembic/README.md)
 - [Database schema](Database/database.md)
-- [API overview (partial; use Swagger for the current contract)](docs/API_ENDPOINTS.md)
+- [REST API contract v1 (single source of truth)](docs/API_CONTRACT.md)
 
 ## Current limitations
 
-Email verification, real-time notifications and settings functionality are still under development. The password-reset outbox is implemented in code, but live email delivery requires provider configuration and a running worker. Further production integration and performance validation are required.
+Email verification, real-time notifications and settings functionality are still under development. The password-reset outbox is implemented in code, but live email delivery requires provider configuration and a running worker. Further production integration and performance validation are required. AI model serving, cross-service client/fallback implementation and deployment verification are pending.
 
 ## Project context
 

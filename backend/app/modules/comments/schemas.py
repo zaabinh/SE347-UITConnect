@@ -29,6 +29,17 @@ class CommentResponse(CommentBase):
     created_at: UtcDateTime
     author: PublicUserSummary
     replies: list["CommentResponse"] = Field(default_factory=list)
+    likes_count: int = 0
+    is_liked: bool = False
+
+
+class UpdateCommentRequest(BaseModel):
+    content: str = Field(..., min_length=1)
+
+    @field_validator("content", mode="before")
+    @classmethod
+    def strip_content(cls, value):
+        return value.strip() if isinstance(value, str) else value
 
 
 CommentResponse.model_rebuild()

@@ -272,6 +272,74 @@ def test_comment_tree_author_privacy_and_utc(api):
         assert set(comment['author']) == {'id', 'username', 'full_name', 'avatar_url', 'bio', 'role'}
 
 
+def test_deleted_ancestors_keep_only_live_descendants(api):
+    client, db, post, *_ = api
+    path = f'/api/v1/posts/{post.id}/comments'
+    root = client.post(path, json={'content': 'Original root'}).json()['id']
+    child = client.post(path, json={'content': 'Original child', 'parent_id': root}).json()['id']
+    leaf = client.post(path, json={'content': 'Live reply', 'parent_id': child}).json()['id']
+    assert client.put(f'{path}/{root}/likes/me').status_code == 200
+    for comment_id in (root, child):
+        assert client.delete(f'{path}/{comment_id}').status_code == 204
+    first, = client.get(path).json()
+    second, = first['replies']
+    assert [first['id'], second['id']] == [root, child]
+    for item in (first, second):
+        assert item['status'] == 'deleted' and item['content'] == '[deleted]'
+        assert item['likes_count'] == 0 and not item['is_liked']
+    assert second['replies'][0]['content'] == 'Live reply'
+    assert db.get(Comment, root).content == 'Original root'
+    assert client.delete(f'{path}/{leaf}').status_code == 204
+    assert client.get(path).json() == []
+
+
+def test_comment_patch_filters_replies_and_returns_viewer_likes(api):
+    client, db, post, owner, viewer, _, selected = api
+    path = f'/api/v1/posts/{post.id}/comments'
+    root = client.post(path, json={'content': 'Parent'}).json()['id']
+    for content in ('Deleted reply', 'Hidden reply', 'Live reply'):
+        reply = client.post(path, json={'content': content, 'parent_id': root}).json()
+        if content == 'Deleted reply':
+            assert client.delete(f"{path}/{reply['id']}").status_code == 204
+        elif content == 'Hidden reply':
+            db.get(Comment, reply['id']).status = 'hidden'
+            db.commit()
+    for user in (owner, viewer):
+        selected[0] = user
+        assert client.put(f'{path}/{root}/likes/me').status_code == 200
+    response = client.patch(f'{path}/{root}', json={'content': ' Edited '})
+    assert response.status_code == 200
+    edited = response.json()
+    assert edited['content'] == 'Edited'
+    assert edited['likes_count'] == 2 and edited['is_liked']
+    assert [item['content'] for item in edited['replies']] == ['Live reply']
+    assert client.get(path).json() == [edited]
+    reply_id = edited['replies'][0]['id']
+    assert client.delete(f'{path}/{root}').status_code == 204
+    nested = client.patch(f'{path}/{reply_id}', json={'content': 'Edited reply'}).json()
+    assert nested['parent_id'] == root and nested['content'] == 'Edited reply'
+    assert client.get(path).json()[0]['replies'] == [nested]
+
+
+def test_comment_query_count_is_independent_of_thread_size(api):
+    client, db, post, owner, viewer, _, selected = api
+    path = f'/api/v1/posts/{post.id}/comments'
+    root = client.post(path, json={'content': 'Root'}).json()['id']
+    assert client.put(f'{path}/{root}/likes/me').status_code == 200
+    selected[0] = owner
+    queries = []
+    event.listen(db.get_bind(), 'before_cursor_execute', lambda *args: queries.append(1))
+    assert client.get(path).json()[0]['is_liked'] is False
+    single = len(queries)
+    db.add_all(Comment(post_id=post.id, user_id=viewer.id, parent_id=root, content=str(i)) for i in range(30))
+    db.commit()
+    queries.clear()
+    tree = client.get(path).json()
+    assert len(tree[0]['replies']) == 30
+    assert tree[0]['likes_count'] == 1
+    assert len(queries) == single == 2
+
+
 def test_post_terminal_decision_idempotency(api):
     client, db, post, _, _, admin, selected = api
     selected[0] = admin
