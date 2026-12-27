@@ -63,7 +63,7 @@ def create_access_token(user_id: str, email: str, role: str, session_id: str) ->
             "email": email,
             "role": role,
             "type": "access",
-            "sid": str(session_id),
+            "sid": str(session_id).lower(),  # SQL Server may return IDs in upper case.
         },
         timedelta(minutes=settings.access_token_expire_minutes),
     )
@@ -77,7 +77,7 @@ def create_refresh_token(user_id: str, session_id: str) -> tuple[str, datetime]:
             "sub": str(user_id),
             "type": "refresh",
             # Leads from a reused token back to its session, whose stored digest has changed.
-            "sid": str(session_id),
+            "sid": str(session_id).lower(),
             # Makes two tokens created in the same second different.
             "jti": str(uuid4()),
         },

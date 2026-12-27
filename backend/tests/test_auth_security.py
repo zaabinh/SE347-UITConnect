@@ -9,8 +9,16 @@ from redis.exceptions import ConnectionError as RedisConnectionError
 from app.core import rate_limit
 from app.core.config import settings
 from app.core.redis import RedisHealth
-from app.core.security import _create_token, create_refresh_token, hash_password, hash_token
+from app.core.security import (
+    _create_token,
+    create_access_token,
+    create_refresh_token,
+    decode_token,
+    hash_password,
+    hash_token,
+)
 from app.db.outbox import OutboxEvent
+from app.modules.auth import application
 from app.modules.auth.models import AuthSession, EmailVerificationToken, PasswordResetToken
 from app.modules.auth.repository import AuthRepository
 from test_api_security_v1 import assert_problem, auth, http_api  # noqa: F401 - shared HTTP/SQLite fixture
@@ -208,6 +216,31 @@ def test_change_password_keeps_this_session_and_ends_the_others(api):
     assert_problem(refresh(client, other['refresh_token']), 401)
     assert_problem(login(client, viewer), 401)
     assert login(client, viewer, 'new-password').status_code == 200
+
+
+def test_ending_a_session_rechecks_open_realtime_connections(api, monkeypatch):
+    client, db, viewer = api
+    signals = []
+    monkeypatch.setattr(application, 'access_changed', lambda db, *change: signals.append(change))
+
+    client.post('/api/v1/auth/logout', json={'refresh_token': login(client, viewer).json()['refresh_token']})
+    assert signals == [('user', viewer.id)]
+
+    access = {'Authorization': 'Bearer ' + login(client, viewer).json()['access_token']}
+    client.post('/api/v1/auth/change-password', headers=access,
+                json={'current_password': PASSWORD, 'new_password': 'another-password'})
+    assert signals == [('user', viewer.id)] * 2
+
+    client.post('/api/v1/auth/forgot-password', json={'email': viewer.email})
+    client.post('/api/v1/auth/reset-password', json={'token': emailed_token(db), 'password': PASSWORD})
+    assert signals == [('user', viewer.id)] * 3
+
+
+def test_session_ids_in_tokens_have_one_spelling():
+    """SQL Server returns IDs in upper case, and is_current compares them as text."""
+    token = create_access_token('user', 'user@example.com', 'Student', 'ABC')
+    assert decode_token(token)['sid'] == 'abc'
+    assert decode_token(create_refresh_token('user', 'ABC')[0])['sid'] == 'abc'
 
 
 def test_sessions_can_be_listed_and_revoked_only_by_their_owner(api, http_api):

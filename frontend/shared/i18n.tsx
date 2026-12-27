@@ -22,6 +22,8 @@ const translations = {
   topbarNotificationsLoading: { en: 'Loading notifications...', vi: 'Đang tải thông báo...' },
   topbarNotificationsEmpty: { en: 'No notifications yet.', vi: 'Chưa có thông báo nào.' },
   topbarNotificationsError: { en: 'Unable to load notifications.', vi: 'Không thể tải thông báo.' },
+  topbarNotificationsMarkAllRead: { en: 'Mark all as read', vi: 'Đánh dấu tất cả đã đọc' },
+  topbarNotificationsMore: { en: 'Load more', vi: 'Tải thêm' },
   topbarNotificationsMarkRead: { en: 'Mark as read', vi: 'Đánh dấu đã đọc' },
   topbarNotificationsDelete: { en: 'Delete notification', vi: 'Xóa thông báo' },
   topbarProfile: { en: 'Profile', vi: 'Hồ sơ' },

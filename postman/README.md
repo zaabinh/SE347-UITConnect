@@ -37,7 +37,7 @@ These values are empty in every checked-in export.
 ## What to run
 
 - **00 - System & Health:** root, health and framework OpenAPI smoke, no login.
-- **01–12:** the complete domain catalog, **75 unique REST operations** including
+- **01–12:** the complete domain catalog, **77 unique REST operations** including
   the two system operations. Catalog requests outside 00 skip unless
   `run_catalog=true`. Select individual requests after supplying their resource
   prerequisites; catalog order is a reference, not an integration workflow.
@@ -132,7 +132,7 @@ there is no database reset command in this collection.
 ## Coverage and observed verification
 
 The numbers below are from an earlier audit of 63 operations. They were not
-measured again after the media, tag and auth changes; the catalog now has 75.
+measured again after the media, tag and auth changes; the catalog now has 77.
 
 | Catalog domain | Unique REST operations | HTTP exercised in this audit |
 | --- | ---: | ---: |
@@ -146,12 +146,12 @@ measured again after the media, tag and auth changes; the catalog now has 75.
 | Feed & Search | 1 | 1 |
 | Recommendations | 6 | 6 |
 | Media | 5 | 1 |
-| Notifications | 3 | 3 |
+| Notifications | 5 | 3 |
 | Moderation & Admin | 12 | 12 |
 | AI | 1 | 0 |
-| **Total** | **75** | **56** |
+| **Total** | **77** | **56** |
 
-The collection has **168 requests**: catalog plus workflow/negative/cleanup
+The collection has **170 requests**: catalog plus workflow/negative/cleanup
 variants and one framework `/openapi.json` request (not a REST operation).
 
 ### Historical audit before AI and R2

@@ -5,6 +5,7 @@ from sqlalchemy import and_, func
 from app.db.repository import Repository
 from app.modules.comments.models import Comment
 from app.modules.moderation.models import AdminAuditLog, Report
+from app.modules.notifications.models import Notification
 from app.modules.posts.models import Post, PostTag, Tag
 from app.modules.users.models import User
 
@@ -27,6 +28,16 @@ class ModerationRepository(Repository):
             AdminAuditLog.action_type == "moderate_report", AdminAuditLog.target_type == "report",
             AdminAuditLog.target_id == str(report_id),
         ).order_by(AdminAuditLog.created_at.desc(), AdminAuditLog.id.desc()).first()
+
+    def was_published(self, post_id: int) -> bool:
+        """Approvals are audited; posts an admin published directly only left announcements."""
+        approved = self.query(AdminAuditLog.id).filter(
+            AdminAuditLog.action_type == "approve_post", AdminAuditLog.target_type == "post",
+            AdminAuditLog.target_id == str(post_id),
+        ).first()
+        return approved is not None or self.query(Notification.id).filter(
+            Notification.post_id == post_id, Notification.type.in_(("new_post", "post_share")),
+        ).first() is not None
 
     def tag(self, tag_id: int):
         return self.query(Tag).filter(Tag.id == tag_id).first()

@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.core.config import settings
 from app.core.exceptions import ApplicationError
+from app.core.realtime import access_changed
 from app.core.security import (
     create_access_token,
     create_refresh_token,
@@ -80,6 +81,11 @@ class AuthApplicationService:
         ))
         self.repository.flush()
         return session_id, refresh_token
+
+    def _end_session(self, session):
+        """Delete a session. Its open realtime connections close once this is committed."""
+        access_changed(self.db, "user", session.user_id)
+        self.repository.delete(session)
 
     @staticmethod
     def _tokens(user, session_id, refresh_token):
@@ -318,14 +324,14 @@ class AuthApplicationService:
         # Every rotation sets the expiry to "now + lifetime", so this is when it last happened.
         rotated_at = session.expires_at - timedelta(days=settings.refresh_token_expire_days)
         if self._utc_now() - rotated_at > REUSE_GRACE:
-            self.repository.delete(session)
+            self._end_session(session)
 
     def logout(self, token):
         with UnitOfWork(self.db):
             session = self.repository.find_session(token)
 
             if session:
-                self.repository.delete(session)
+                self._end_session(session)
 
     def list_sessions(self, user_id, current_session_id):
         """Devices where the user is signed in, newest first."""
@@ -354,7 +360,7 @@ class AuthApplicationService:
                 user_id,
             )
             require_session(session)
-            self.repository.delete(session)
+            self._end_session(session)
 
     def change_password(self, user, payload, current_session_id):
         """Set a new password, sign out the other devices and cancel any pending reset link."""
@@ -367,6 +373,7 @@ class AuthApplicationService:
                 user.id,
                 current_session_id,
             )
+            access_changed(self.db, "user", user.id)
 
     def verify_email(self, token):
         """Confirm the address and delete the token, so the link works once."""
@@ -417,6 +424,7 @@ class AuthApplicationService:
 
             user.password_hash = hash_password(payload.password)
             self.repository.delete_user_sessions(user.id)
+            access_changed(self.db, "user", user.id)
 
     def complete_profile(self, user, payload):
         with UnitOfWork(self.db):
