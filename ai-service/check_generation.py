@@ -44,6 +44,17 @@ SAMPLES = (
 )
 
 
+def normalize(text):
+    return " ".join(text.casefold().split())
+
+
+def check_quotes(sample, flags):
+    # CoreAPI drops quotes that are not in the post.
+    source = normalize("\n".join([sample["title"], sample["content"], *sample.get("tags", [])]))
+    for flag in flags:
+        print("Quote found in post:", normalize(flag["quote"]) in source if flag["quote"] else "no quote")
+
+
 def call(path, payload=None):
     body = None if payload is None else json.dumps(payload).encode()
     request = urllib.request.Request(BASE + path, body, {
@@ -78,6 +89,8 @@ def run(server):
         status, result = call(path, sample)
         print(f"\n[{number}] {path} HTTP {status} in {time.monotonic() - start:.2f}s")
         print(json.dumps(result, ensure_ascii=False, indent=2))
+        if path == MODERATION:
+            check_quotes(sample, result.get("flags", []))
         failed += status != 200
     print(f"\n{len(SAMPLES) - failed}/{len(SAMPLES)} succeeded")
     return failed

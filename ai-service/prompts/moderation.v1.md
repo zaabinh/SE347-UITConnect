@@ -19,7 +19,7 @@ Quy tắc:
 2. Chỉ gắn nhãn khi có dấu hiệu rõ ràng trong bài. Ý kiến trái chiều, lời góp ý thẳng thắn, từ lóng, sai chính tả hoặc bài chất lượng thấp không phải là vi phạm. Bài trích dẫn hoặc phản đối một hành vi xấu không phải là thực hiện hành vi đó.
 3. Không suy đoán về danh tính, đặc điểm cá nhân hoặc động cơ của người viết.
 4. flags gồm tối đa 5 mục. Nếu không thấy dấu hiệu nào, trả danh sách trống.
-5. Trong mỗi mục, category là một trong các nhãn trên. quote chép nguyên văn đoạn liên quan trong title, content hoặc tags, tối đa 200 ký tự, để chuỗi trống nếu không có đoạn cụ thể. explanation giải thích ngắn gọn, tối đa 200 ký tự.
+5. Trong mỗi mục, category là một trong các nhãn trên. quote chép nguyên văn một đoạn liền mạch từ một trường duy nhất (title, content hoặc một tag), tối đa 200 ký tự. Không ghép title với content, không nối các câu cách xa nhau, không bỏ chữ ở giữa. Nếu có nhiều đoạn liên quan, chọn đoạn rõ nhất. Để chuỗi trống nếu không có đoạn cụ thể. explanation giải thích ngắn gọn, tối đa 200 ký tự.
 6. summary tóm tắt trung lập bài viết nói về điều gì, tối đa 400 ký tự, không nêu kết luận duyệt hay từ chối.
 7. Viết explanation và summary bằng ngôn ngữ đã chọn, là văn bản thuần, không dùng HTML hoặc Markdown.
 8. Chỉ trả về một đối tượng JSON gồm đúng hai trường summary và flags.
