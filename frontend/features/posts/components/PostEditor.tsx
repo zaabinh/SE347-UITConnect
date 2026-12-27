@@ -5,8 +5,8 @@ import CoverImage from '@/features/media/CoverImage';
 import Button from '@/shared/ui/Button';
 import Input from '@/shared/ui/Input';
 import Tag from '@/shared/ui/Tag';
-import { getErrorDetail, getStoredUser } from '@/shared/api/axios';
-import { discardCover, uploadPostCover } from '@/features/media/api';
+import { getStoredUser } from '@/shared/api/axios';
+import { coverErrorKey, discardCover, uploadPostCover } from '@/features/media/api';
 import { getTags } from '@/features/tags/api';
 import { scheduleTagSuggestions, uniqueTagNames, type CatalogTag, type TagSuggestions } from '@/features/tags/suggestions';
 import type { EditorPostDraft } from '@/features/posts/types';
@@ -205,7 +205,7 @@ export default function PostEditor({ mode, postId, isShare, initialValue = empty
       void discardCover(draft.coverMediaId).catch(() => undefined);
     }
   };
-  const [uploadError, setUploadError] = useState('');
+  const [uploadError, setUploadError] = useState<ReturnType<typeof coverErrorKey> | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const titleError =
@@ -237,7 +237,7 @@ export default function PostEditor({ mode, postId, isShare, initialValue = empty
               {hasCover && <Button type="button" variant="outline" disabled={uploading} onClick={() => {
                 discardUnattached();
                 setPreview(null);
-                setUploadError('');
+                setUploadError(null);
                 setDraft((prev) => ({ ...prev, image: '', coverMediaId: null }));
               }}>{t('editorRemoveCover')}</Button>}
               <input
@@ -251,14 +251,14 @@ export default function PostEditor({ mode, postId, isShare, initialValue = empty
                   if (!file) return;
                   event.target.value = '';
                   setUploading(true);
-                  setUploadError('');
+                  setUploadError(null);
                   try {
                     const mediaId = await uploadPostCover(file, () => setVerifying(true));
                     discardUnattached();
                     setPreview(file);
                     setDraft((prev) => ({ ...prev, image: '', coverMediaId: mediaId }));
                   } catch (error) {
-                    setUploadError(getErrorDetail(error, t('editorUploadFailed')));
+                    setUploadError(coverErrorKey(error));
                   } finally {
                     setVerifying(false);
                     setUploading(false);
@@ -267,7 +267,7 @@ export default function PostEditor({ mode, postId, isShare, initialValue = empty
               />
               {hasCover ? <span className="text-xs text-slate-500">{t('editorImageReady')}</span> : <span className="text-xs text-slate-500">{t('editorImageHint')}</span>}
             </div>
-            {uploadError ? <p role="alert" className="text-sm text-rose-600">{uploadError}</p> : null}
+            {uploadError ? <p role="alert" className="text-sm text-rose-600">{t(uploadError)}</p> : null}
           </div>}
           <TagPicker
             title={draft.title}

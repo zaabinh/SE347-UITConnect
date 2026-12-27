@@ -2,7 +2,7 @@
   "info": {
     "name": "UITConnect API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Audited at refactor/api-standard a28fd491 (candidate, not approved/merged). 63 unique REST operations in domain catalog; ordered local workflows in 90, negative checks in 91, scoped cleanup in 99. Read postman/README.md before running. Disabled/external/media are opt-in and never silently reported as passed."
+    "description": "The domain catalog covers 67 unique REST operations. Folder 90 contains ordered local workflows, 91 contains negative checks and 99 contains scoped cleanup. Read postman/README.md before running. Disabled, external and media requests are opt-in."
   },
   "auth": {
     "type": "bearer",

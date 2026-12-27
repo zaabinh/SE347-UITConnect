@@ -408,9 +408,10 @@ test('a timeout or failed suggestion request falls back to keywords, an empty re
   assert.deepEqual(result, { source: 'remote', tags: [] });
 });
 
-function postEditorHarness() {
+function postEditorHarness(mocks = {}) {
   return componentHarness('features/posts/components/PostEditor.tsx', [], {
     'next/image': { __esModule: true, default: () => null },
+    ...mocks,
   });
 }
 
@@ -502,14 +503,14 @@ test('post cover sends only raw bytes to R2 and waits for verification before at
   reset();
   const id = '33333333-3333-4333-8333-333333333333';
   const url = 'https://example.r2.cloudflarestorage.com/temporary/cover';
-  const file = new File(['png'], 'cover.png', { type: 'image/png' });
+  const file = new File(['png'], 'Screenshot 2026-12-27 at 10.30.45.png', { type: 'image/png' });
   const put = t.mock.method(global, 'fetch', async () => ({ ok: true }));
   let verifying = false;
   let completed = 0;
   reply = (request, entry) => {
     if (entry.operation_id === 'media_create_upload_intent') {
-      assert.deepEqual(body(request), { purpose: 'post_cover', filename: file.name, content_type: file.type, size_bytes: file.size });
-      return { data: { media_id: id, upload: { url, headers: { 'Content-Type': file.type }, max_size_bytes: 5242880 } } };
+      assert.deepEqual(body(request), { purpose: 'post_cover', filename: 'cover.png', content_type: file.type, size_bytes: file.size });
+      return { data: { media_id: id, upload: { url, headers: { 'Content-Type': file.type }, max_size_bytes: 5242880, expires_at: new Date(Date.now() + 300000).toISOString() } } };
     }
     assert.equal(request.url, `/media/${id}/completion`);
     assert.equal(verifying, true);
@@ -531,6 +532,99 @@ test('post cover sends only raw bytes to R2 and waits for verification before at
   await posts.createPost({ title: 'Cover test', content: 'Body', tags: [], cover_media_id: cover });
   assert.equal(body().cover_media_id, id);
   assert.equal(body().cover_image, undefined);
+});
+
+function mockCoverVerification(t, complete, ttl = 300000) {
+  reset();
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  const put = t.mock.method(global, 'fetch', async () => ({ ok: true }));
+  let intents = 0;
+  reply = (request, entry) => {
+    if (entry.operation_id === 'media_create_upload_intent') {
+      assert.equal(body(request).filename, 'cover.jpg');
+      const id = `33333333-3333-4333-8333-33333333333${++intents}`;
+      return { data: { media_id: id, upload: {
+        url: `https://example.r2.cloudflarestorage.com/temporary/${id}`,
+        headers: { 'Content-Type': 'image/jpeg' }, max_size_bytes: 5242880,
+        expires_at: new Date(Date.now() + ttl).toISOString(),
+      } } };
+    }
+    if (request.method === 'delete') return { data: {} };
+    assert.equal(request.method, 'put');
+    return complete(request, request.url.split('/')[2]);
+  };
+  const file = new File(['jpg'], 'phone.12.34.jpeg', { type: 'image/jpeg' });
+  return { put, upload: () => media.uploadPostCover(file, () => {}) };
+}
+
+function mediaProblem(request, code, status = 503) {
+  const error = problem(request, status);
+  error.response.data.code = code;
+  return error;
+}
+
+test('three simultaneous covers retry busy completion on the same IDs without reupload or deletion', async (t) => {
+  const attempts = new Map();
+  const { put, upload } = mockCoverVerification(t, (request, id) => {
+    attempts.set(id, (attempts.get(id) || 0) + 1);
+    if (attempts.get(id) < Number(id.at(-1))) throw mediaProblem(request, 'MEDIA_VERIFICATION_BUSY');
+    return { data: { media_id: id, status: 'ready' } };
+  });
+  const result = Promise.all([upload(), upload(), upload()]);
+  await new Promise(setImmediate);
+  t.mock.timers.tick(2999);
+  await new Promise(setImmediate);
+  assert.deepEqual([...attempts.values()], [1, 1, 1]);
+  t.mock.timers.tick(1);
+  await new Promise(setImmediate);
+  assert.deepEqual([...attempts.values()], [1, 2, 2]);
+  t.mock.timers.tick(3000);
+  assert.deepEqual(await result, [...attempts.keys()]);
+  assert.deepEqual([...attempts.values()], [1, 2, 3]);
+  assert.equal(put.mock.callCount(), 3);
+  assert.equal(requests.some((request) => request.method === 'delete'), false);
+});
+
+for (const [code, ttl, retries, expected] of [
+  ['MEDIA_VERIFICATION_BUSY', 300000, 15, 'coverBusy'],
+  ['MEDIA_VERIFICATION_BUSY', 6000, 1, 'coverExpired'],
+  ['MEDIA_STORAGE_UNAVAILABLE', 300000, 0, 'coverStorageUnavailable'],
+]) {
+  test(`cover stops after ${retries} retries for ${code} with ${ttl} ms left`, async (t) => {
+    const { put, upload } = mockCoverVerification(t, (request) => { throw mediaProblem(request, code); }, ttl);
+    const failed = assert.rejects(upload(), (error) => media.coverErrorKey(error) === expected);
+    for (let i = 0; i < retries; i++) {
+      await new Promise(setImmediate);
+      assert.equal(requests.at(-1).method, 'put');
+      t.mock.timers.tick(3000);
+    }
+    await failed;
+    assert.equal(put.mock.callCount(), 1);
+    assert.deepEqual(requests.map((request) => request.method), ['post', ...Array(retries + 1).fill('put'), 'delete']);
+  });
+}
+
+function translationsFor(locale) {
+  const { LanguageProvider } = loader({
+    react: { ...require('react'), useEffect() {}, useMemo: (fn) => fn(), useState: () => [locale, () => {}] },
+  })('shared/i18n.tsx');
+  return LanguageProvider({ children: null }).props.value;
+}
+
+test('post editor explains invalid images and local file limits in Vietnamese and English', async (t) => {
+  mockCoverVerification(t, (request) => { throw mediaProblem(request, 'MEDIA_INVALID_IMAGE', 422); });
+  for (const [locale, pixels, side] of [['vi', '8 triệu pixel', '4.096'], ['en', '8 million pixels', '4,096']]) {
+    const translations = translationsFor(locale);
+    const editor = postEditorHarness({ '@/shared/i18n': { useI18n: () => translations } });
+    const select = async (file) => {
+      await findProps(editor.render(), (p) => p.type === 'file').onChange({ target: { files: [file] } });
+      return findProps(editor.render(), (p) => p.role === 'alert').children;
+    };
+    const text = await select(new File(['jpg'], 'phone.jpg', { type: 'image/jpeg' }));
+    for (const hint of [pixels, side, '5 MiB']) assert.ok(text.includes(hint));
+    assert.equal(await select(new File(['gif'], 'x.gif', { type: 'image/gif' })), translations.t('coverUnsupported'));
+    assert.equal(await select(new File([new Uint8Array(5242881)], 'x.png', { type: 'image/png' })), translations.t('coverTooLarge'));
+  }
 });
 
 test('image upload sends authenticated multipart file and returns server URL', async () => {
@@ -790,10 +884,7 @@ test('quick publish distinguishes pending moderation from active posts', async (
   ]) {
     reset();
     const messages = [];
-    const { LanguageProvider } = loader({
-      react: { ...require('react'), useEffect() {}, useMemo: (fn) => fn(), useState: () => [locale, () => {}] },
-    })('shared/i18n.tsx');
-    const translations = LanguageProvider({ children: null }).props.value;
+    const translations = translationsFor(locale);
     const harness = componentHarness('features/feed/components/QuickComposer.tsx', [], {
       'next/navigation': { useRouter: () => ({ replace() {} }) },
       '@/shared/i18n': { useI18n: () => translations },

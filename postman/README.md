@@ -37,7 +37,7 @@ These values are empty in every checked-in export.
 ## What to run
 
 - **00 - System & Health:** root, health and framework OpenAPI smoke, no login.
-- **01–12:** the complete domain catalog, **63 unique REST operations** including
+- **01–12:** the complete domain catalog, **67 unique REST operations** including
   the two system operations. Catalog requests outside 00 skip unless
   `run_catalog=true`. Select individual requests after supplying their resource
   prerequisites; catalog order is a reference, not an integration workflow.
@@ -106,12 +106,14 @@ Credentials, tokens, resource IDs, filenames and remote origins are blank.
 | `run_catalog` | `true` explicitly enables the unordered domain catalog; use individual requests |
 | `run_disabled`, `verification_token` | Enables the two verification **stub-contract** requests; a 200 means disabled behavior, not verified email |
 | `run_external`, `code`, `reset_token`, `new_password` | Enables manual OAuth/email/reset and AI Draft requests. Supply valid provider configuration server-side and a fresh code/token. OAuth redirects are not followed. Never run real email delivery without separate authorization |
-| `run_media`, `image_file` | Enables multipart filesystem upload; use an absolute local JPEG/PNG file path and configure Postman's file access. The example part is PNG; use JPEG Content-Type for a JPEG. No R2 endpoint exists on this branch |
+| `run_media`, `image_file` | Enables media requests. For the legacy multipart upload, use an absolute JPEG/PNG path and configure Postman's file access. Match the part Content-Type to the image. |
+| `run_catalog`, `run_media`, `media_id` | Enable both flags for the four private R2 cover operations. Use a test account and development buckets. Match the intent to the file and set `media_id` from your own intent. PUT the raw file to the signed URL with the specified Content-Type and no API credentials before completion. Never save signed URLs. |
+| `run_media_delete` | Also enable this flag to delete your own unattached test cover. |
 | `uploaded_image_url` | Captured upload URL. Local filesystem files have no delete operation; dispose of this test storage separately |
 | `expired_access_token` | Optional genuinely expired access JWT; never put a JWT signing secret in Postman |
 
-No automatic background refresh hides 401s. No rate-limit test is claimed:
-only the AI endpoint has a daily quota. Register currently marks the user
+No automatic background refresh hides 401s. The audit did not test rate limits.
+AI requests and media upload intents have quotas. Register currently marks the user
 verified; email verification is disabled. Forgot-password queues an outbox event
 and returns 202, which is not evidence of delivery. Keep the outbox worker off
 for ordinary API regression. Actual Resend/OAuth and private R2 integration need
@@ -135,14 +137,17 @@ there is no database reset command in this collection.
 | Social Interactions | 7 | 7 |
 | Feed & Search | 1 | 1 |
 | Recommendations | 6 | 6 |
-| Media | 1 | 1 |
+| Media | 5 | 1 |
 | Notifications | 3 | 3 |
 | Moderation & Admin | 12 | 12 |
 | AI | 1 | 0 |
-| **Total** | **63** | **56** |
+| **Total** | **67** | **56** |
 
-The collection has **156 requests**: catalog plus workflow/negative/cleanup
+The collection has **160 requests**: catalog plus workflow/negative/cleanup
 variants and one framework `/openapi.json` request (not a REST operation).
+
+### Historical audit before AI and R2
+
 Schema validation against Postman's official v2.1 JSON Schema passed. Backend
 final regression: 390 passed, 0 failed/skipped (40 warnings). Frontend API
 consumer tests: 14 passed, 0 failed/skipped; lint: 0 errors / 4 warnings;
@@ -162,8 +167,9 @@ for this audit. With those opt-ins absent the ordinary full run sends 93
 requests. Two successive complete runs created different users/resources and
 completed cleanup, demonstrating repeatability on the isolated fixture.
 
-Six operations were not exercised by Newman: Google login/callback, verification
-and resend stubs, forgot-password and reset-password. Backend tests cover their
+The audit predates AI and the four private R2 operations. Newman also skipped
+Google login/callback, verification and resend stubs, forgot-password and
+reset-password. Backend tests cover their
 local/mock contracts; live provider delivery and OAuth remain unverified.
 SQLite proves these HTTP workflows, not SQL Server dialect, migrations, locks,
 collation or concurrent deployment behavior. Docker daemon was unavailable;
