@@ -52,6 +52,8 @@ và `MAIL_FROM` cho địa chỉ gửi đã được xác minh trên Resend. N�
 nhà cung cấp, việc gửi sẽ thất bại và được thử lại; nội dung email không bị ghi
 vào log hoặc âm thầm loại bỏ. API không gửi email qua mạng trong transaction.
 Nghiệp vụ đặt lại mật khẩu lưu token và sự kiện outbox `email.send` cùng nhau.
+Các quyết định kiểm duyệt (duyệt, từ chối, ẩn hoặc xóa nội dung, khóa và mở khóa tài
+khoản) cũng đưa email cho người bị ảnh hưởng vào outbox trong cùng transaction.
 Response chung của API được giữ nguyên; email thực tế được gửi bất đồng bộ.
 
 Với Docker Compose, lệnh `docker compose --profile outbox up --build` bật worker

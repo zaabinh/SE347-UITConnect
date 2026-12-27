@@ -351,7 +351,7 @@ def test_post_creation_terminal_moderation_and_remaining_bodyless_deletions(http
     before = db.query(AdminAuditLog).count(), db.query(Notification).count()
     assert client.put(path, headers=auth(admin), json={'status': 'active'}).status_code == 200
     assert before == (db.query(AdminAuditLog).count(), db.query(Notification).count())
-    assert_problem(client.put(path, headers=auth(admin), json={'status': 'rejected'}), 409)
+    assert_problem(client.put(path, headers=auth(admin), json={'status': 'rejected', 'reason': 'Off topic'}), 409)
     assert before == (db.query(AdminAuditLog).count(), db.query(Notification).count())
     response = client.delete(f'/api/v1/posts/{post_id}', headers=auth(owner))
     assert response.status_code == 204

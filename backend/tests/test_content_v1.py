@@ -352,7 +352,7 @@ def test_post_terminal_decision_idempotency(api):
     assert response.json()['created_at'].endswith('Z')
     notices = db.query(Notification).count()
     assert client.put(path, json={'status': 'active'}).status_code == 200
-    conflict = client.put(path, json={'status': 'rejected'})
+    conflict = client.put(path, json={'status': 'rejected', 'reason': 'Off topic'})
     assert conflict.status_code == 409
     assert conflict.json()['code'] == 'POST_ALREADY_MODERATED'
     assert db.query(AdminAuditLog).count() == 1

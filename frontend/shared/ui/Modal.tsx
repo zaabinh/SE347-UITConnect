@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useI18n } from '@/shared/i18n';
 
 type ModalProps = {
@@ -6,6 +7,8 @@ type ModalProps = {
   description: string;
   confirmLabel?: string;
   cancelLabel?: string;
+  confirmDisabled?: boolean;
+  children?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 };
@@ -16,6 +19,8 @@ export default function Modal({
   description,
   confirmLabel,
   cancelLabel,
+  confirmDisabled,
+  children,
   onConfirm,
   onCancel,
 }: ModalProps) {
@@ -23,10 +28,11 @@ export default function Modal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 px-4">
-      <div className="w-full max-w-md rounded-3xl shadow-float bg-forum-surface p-6">
+    <div className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-slate-950/30 px-4">
+      <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-md rounded-3xl shadow-float bg-forum-surface p-6">
         <h3 className="text-xl font-semibold text-slate-900">{title}</h3>
         <p className="mt-2 text-sm leading-6 text-slate-600">{description}</p>
+        {children}
         <div className="mt-6 flex justify-end gap-3">
           <button
             type="button"
@@ -38,7 +44,8 @@ export default function Modal({
           <button
             type="button"
             onClick={onConfirm}
-            className="rounded-2xl bg-rose-500 px-4 py-2 text-sm font-semibold text-white transition-all duration-200 hover:bg-rose-600"
+            disabled={confirmDisabled}
+            className="disabled:opacity-50 rounded-2xl bg-rose-500 px-4 py-2 text-sm font-semibold text-white transition-all duration-200 hover:bg-rose-600"
           >
             {confirmLabel ?? t('confirm')}
           </button>

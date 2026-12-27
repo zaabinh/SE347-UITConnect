@@ -205,8 +205,8 @@ test('profile, notification and moderation clients preserve omitted PATCH fields
   assert.equal(requests.at(-1).method, 'put');
   assert.equal(requests.at(-1).url, '/admin/posts/42/moderation');
   assert.deepEqual(body(), { status: 'active' });
-  await admin.rejectPost(42);
-  assert.deepEqual(body(), { status: 'rejected' });
+  await admin.rejectPost(42, 'off topic');
+  assert.deepEqual(body(), { status: 'rejected', reason: 'off topic' });
   await admin.moderateReport(3, { status: 'resolved', action: 'hide_post', notes: 'spam' });
   assert.equal(requests.at(-1).method, 'put');
   assert.equal(requests.at(-1).url, '/admin/reports/3/moderation');

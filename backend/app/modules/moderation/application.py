@@ -8,6 +8,7 @@ from app.db.uow import UnitOfWork
 from app.db.outbox import enqueue_domain_event
 from app.modules.moderation import domain
 from app.modules.moderation.repository import ModerationRepository
+from app.modules.notifications.moderation_emails import enqueue_moderation_email
 from app.modules.notifications.service import create_notification, notify_followers
 from app.modules.posts.service import slugify
 
@@ -63,6 +64,8 @@ def ban_user(db, current_user, user_id, reason):
             db, user_id=user.id, actor_id=current_user.id, notification_type="account_status",
             title="Your account has been banned", message="An administrator has restricted access to your account.",
         )
+        # A banned user cannot open the app, so this email is the only notice they can read.
+        enqueue_moderation_email(db, user, "account_banned_v1", reason=reason)
         repo.flush()
         repo.refresh(user)
     return user
@@ -82,6 +85,7 @@ def unban_user(db, current_user, user_id, reason):
             db, user_id=user.id, actor_id=current_user.id, notification_type="account_status",
             title="Your account has been restored", message="An administrator restored your access.",
         )
+        enqueue_moderation_email(db, user, "account_restored_v1")
         repo.flush()
         repo.refresh(user)
     return user
@@ -99,6 +103,7 @@ def _ban_author(db, repo, target_user, current_user, report):
         title="Your account has been banned",
         message="An administrator has restricted access to your account after a moderation review.",
     )
+    enqueue_moderation_email(db, target_user, "account_banned_v1")
 
 
 def moderate_report(db, current_user, report_id, payload):
@@ -123,24 +128,26 @@ def moderate_report(db, current_user, report_id, payload):
         if payload.status == "resolved":
             if action in {"hide_post", "hide_post_and_ban_author"}:
                 post = domain.require_found(repo.post(domain.require_post_target(report)), "Reported post not found.")
-                domain.hide_post(post)
+                newly_hidden = domain.hide_post(post)
                 action_notes.append(f"post_hidden={post.id}")
-                if post.user_id != current_user.id:
+                if newly_hidden and post.user_id != current_user.id:
                     create_notification(
                         db, user_id=post.user_id, actor_id=current_user.id, notification_type="post_moderation",
                         title="Your post was hidden", message=f"Post #{post.id} was hidden after a moderation review.",
                         post_id=post.id, report_id=report.id,
                     )
+                    enqueue_moderation_email(db, post.author, "post_hidden_v1", post=post)
             if action in {"hide_comment", "hide_comment_and_ban_author"}:
                 comment = domain.require_found(repo.comment(domain.require_comment_target(report)), "Reported comment not found.")
-                domain.hide_comment(comment)
+                newly_hidden = domain.hide_comment(comment)
                 action_notes.append(f"comment_hidden={comment.id}")
-                if comment.user_id != current_user.id:
+                if newly_hidden and comment.user_id != current_user.id:
                     create_notification(
                         db, user_id=comment.user_id, actor_id=current_user.id, notification_type="comment_moderation",
                         title="Your comment was hidden", message=f"Comment #{comment.id} was hidden after a moderation review.",
                         post_id=comment.post_id, comment_id=comment.id, report_id=report.id,
                     )
+                    enqueue_moderation_email(db, comment.author, "comment_hidden_v1", post=comment.post)
             if action in {"ban_author", "hide_post_and_ban_author", "hide_comment_and_ban_author"}:
                 target_user_id = None
                 if report.comment_id:
@@ -179,7 +186,7 @@ def _post_response(post):
             "created_at": post.created_at}
 
 
-def moderate_post(db, current_user, post_id, status):
+def moderate_post(db, current_user, post_id, status, reason=None):
     repo = ModerationRepository(db)
     with UnitOfWork(db) as uow:
         uow.lock(f"post:{post_id}")
@@ -191,7 +198,7 @@ def moderate_post(db, current_user, post_id, status):
         if post.status != "pending":
             raise ApplicationError(409, "Post has already been moderated.", "POST_ALREADY_MODERATED")
         if status == "rejected":
-            _reject_post(db, repo, current_user, post)
+            _reject_post(db, repo, current_user, post, reason)
         else:
             uow.lock("tags")
             _approve_post(db, repo, current_user, post)
@@ -206,8 +213,8 @@ def approve_post(db, current_user, post_id):
     return moderate_post(db, current_user, post_id, "active")
 
 
-def reject_post(db, current_user, post_id):
-    return moderate_post(db, current_user, post_id, "rejected")
+def reject_post(db, current_user, post_id, reason=None):
+    return moderate_post(db, current_user, post_id, "rejected", reason)
 
 
 def _approve_post(db, repo, current_user, post):
@@ -228,6 +235,7 @@ def _approve_post(db, repo, current_user, post):
             title="Your post was approved", message=f'Your post "{post.title}" is now visible in the feed.',
             post_id=post.id,
         )
+        enqueue_moderation_email(db, post.author, "approved_v1", post=post)
     notify_followers(
         db, author_id=post.user_id, notification_type="new_post",
         title="New post from someone you follow",
@@ -236,15 +244,16 @@ def _approve_post(db, repo, current_user, post):
     )
 
 
-def _reject_post(db, repo, current_user, post):
+def _reject_post(db, repo, current_user, post, reason):
     domain.reject_post(post)
-    repo.add_audit_log(current_user.id, "reject_post", "post", str(post.id))
+    repo.add_audit_log(current_user.id, "reject_post", "post", str(post.id), reason)
     if post.user_id != current_user.id:
         create_notification(
             db, user_id=post.user_id, actor_id=current_user.id, notification_type="post_rejected",
-            title="Your post was not approved", message=f'Your post "{post.title}" was rejected by moderation.',
+            title="Your post was not approved", message=f'Your post "{post.title}" was rejected by moderation.' + (f" Reason: {reason}" if reason else ""),
             post_id=post.id,
         )
+        enqueue_moderation_email(db, post.author, "rejected_v1", post=post, reason=reason)
 
 
 def create_tag(db, payload):
