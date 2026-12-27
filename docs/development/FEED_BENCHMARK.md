@@ -14,6 +14,8 @@ Khi điểm xếp hạng bằng nhau, bài có ID lớn hơn đứng trước. V
 
 Cache nằm trong bộ nhớ riêng của từng tiến trình, có TTL cố định 120 giây và chứa tối đa 512 mục với tổng cộng 150.000 ID. Hệ thống vẫn trả kết quả cho danh sách vượt giới hạn này nhưng không lưu vào cache.
 
+Khi có Redis, kết quả tag thịnh hành và thứ tự ID của Trending Feed (không có từ khóa, không phải Following) và Trending suggestions được dùng chung cho mọi người xem trong **60 giây** (`backend/app/core/cache.py`). Vì vậy tải lại trang đầu có thể nhận thứ tự cũ tối đa 60 giây, nhưng bước đọc cuối ở trên vẫn chạy cho từng người xem. Khi Redis tắt, lỗi hoặc đầy, hệ thống xếp hạng lại từ SQL.
+
 Thứ tự có thể thay đổi khi cache hết hạn, một mục bị loại khỏi cache, tiến trình khởi động lại, yêu cầu chuyển sang worker khác hoặc người dùng tải lại trang đầu với cùng bộ lọc. Các tab dùng cùng khóa cache sẽ chia sẻ thứ tự. Để duy trì các phiên độc lập trên nhiều worker, cần có kho lưu trữ dùng chung và mã định danh phiên được phê duyệt. PR này giữ nguyên các trường công khai của API v1.
 
 ## Chất lượng xếp hạng
