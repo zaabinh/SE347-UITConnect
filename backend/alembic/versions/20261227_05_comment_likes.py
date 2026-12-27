@@ -3,7 +3,7 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.mssql import UNIQUEIDENTIFIER
 
-revision = "20261226_05"
+revision = "20261227_05"
 down_revision = "20261222_04"
 branch_labels = depends_on = None
 
