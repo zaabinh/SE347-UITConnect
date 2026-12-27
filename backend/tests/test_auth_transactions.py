@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 
 import pytest
 from passlib.context import CryptContext
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, update
 from sqlalchemy.dialects.mssql import UNIQUEIDENTIFIER
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session
@@ -151,6 +151,24 @@ def test_login_moves_an_older_password_hash_to_the_current_cost(db):
     service.login(LoginRequest(identifier=user.email, password="password123"))
     db.expire_all()
     assert user.password_hash == upgraded
+
+
+def test_password_hash_upgrade_keeps_a_password_reset_during_login(db, monkeypatch):
+    old_hash = CryptContext(schemes=["argon2"], argon2__memory_cost=65536, argon2__time_cost=3,
+                            argon2__parallelism=4).hash("password123")
+    user = add_user(db, password_hash=old_hash)
+    reset_hash = hash_password("new-password")
+    upgrade = application.upgraded_password_hash
+
+    def reset_meanwhile(user, password):
+        new_hash = upgrade(user, password)
+        db.execute(update(User).values(password_hash=reset_hash).execution_options(synchronize_session=False))
+        return new_hash
+
+    monkeypatch.setattr(application, "upgraded_password_hash", reset_meanwhile)
+    AuthApplicationService(db).login(LoginRequest(identifier=user.email, password="password123"))
+    db.expire_all()
+    assert user.password_hash == reset_hash
 
 
 @pytest.mark.parametrize("reason, status", [

@@ -18,6 +18,11 @@ class AuthRepository(Repository):
     def find_user(self, user_id):
         return self.query(User).filter(User.id == user_id).first()
 
+    def replace_password_hash(self, user_id, old_hash, new_hash):
+        """Keep a password that was reset after `old_hash` was read."""
+        self.query(User).filter(User.id == user_id, User.password_hash == old_hash).update(
+            {User.password_hash: new_hash}, synchronize_session=False)
+
     def username_taken(self, username, user_id):
         return self.query(User).filter(User.username == username, User.id != user_id).first() is not None
 
