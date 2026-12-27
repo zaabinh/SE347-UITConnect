@@ -1183,3 +1183,49 @@ test('OAuth next target permits local paths and rejects external navigation', ()
     assert.equal(getLocalRedirectPath(target), '/feed');
   }
 });
+
+test('the page after login reuses the signed-in user once, then checks the session again', async () => {
+  reset();
+  const paths = [];
+  const router = { prefetch: (path) => paths.push(`prefetch ${path}`), replace: (path) => paths.push(path) };
+  const navigation = { useRouter: () => router, useSearchParams: () => new URLSearchParams() };
+  const pings = [];
+  const originalFetch = global.fetch;
+  const originalWindow = global.window;
+  global.fetch = async (url) => { pings.push(String(url)); };
+  global.window = { location: { pathname: '/feed' } };
+  try {
+    const form = componentHarness('features/auth/LoginForm.tsx', ['student', 'password123'], { 'next/navigation': navigation });
+    const tree = form.render();
+    form.effects.forEach((effect) => effect());
+    assert.deepEqual(pings, ['https://api.example.test/health']);
+    assert.deepEqual(paths, ['prefetch /feed']);
+    reply = (config) => ({ data: config.url === '/auth/login' ? tokens : { ...identity, major: 'SE', role: 'Student', status: 'active' } });
+    findProps(tree, (p) => p.onSubmit).onSubmit({ preventDefault() {} });
+    await new Promise(setImmediate);
+    assert.equal(paths.at(-1), '/feed');
+    assert.deepEqual(requests.map((r) => r.url), ['/auth/login', '/auth/me']);
+
+    const effects = [];
+    const states = [];
+    const guard = loader({
+      react: { useState: (value) => [value, (next) => states.push(next)], useEffect: (fn) => effects.push(fn) },
+      'next/navigation': navigation,
+      '@/shared/api/axios': auth,
+      '@/features/auth/api': authApi,
+    })('features/auth/useAuthGuard.ts');
+    guard.useAuthGuard();
+    effects.pop()();
+    await new Promise(setImmediate);
+    assert.equal(requests.length, 2, 'the feed guard sends no second /auth/me');
+    assert.ok(states.includes(false), 'the guard lets the page render');
+    guard.useAuthGuard();
+    effects.pop()();
+    await new Promise(setImmediate);
+    assert.equal(requests.at(-1).url, '/auth/me');
+    assert.equal(requests.length, 3);
+  } finally {
+    global.fetch = originalFetch;
+    global.window = originalWindow;
+  }
+});
