@@ -3,15 +3,20 @@ import ast
 import asyncio
 import json
 import logging
+import os
 import secrets
-from datetime import UTC, datetime
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from uuid import uuid4
 
 import httpx
 import pytest
 from fastapi import Request
 from fastapi.testclient import TestClient
+from redis.exceptions import ConnectionError as RedisConnectionError, OutOfMemoryError
 from sqlalchemy.orm import sessionmaker
+from starlette.datastructures import State
 
 from app.core import config
 from app.core.ai_client import (
@@ -19,11 +24,12 @@ from app.core.ai_client import (
     AINotProcessed, AIServiceClient, AIUnavailable, create_client,
 )
 from app.core.config import Settings
+from app.core.redis import RedisHealth, create_async_redis
 from app.db.session import get_db
 from app.factory import create_app
 from app.modules.ai.application import choose_tags
 from app.modules.ai.limits import (
-    FakeUsageLimiter, LimiterUnavailable, QuotaExceeded, create_limiter, seconds_until_reset,
+    FakeUsageLimiter, LimiterUnavailable, QuotaExceeded, RedisUsageLimiter, create_limiter, seconds_until_reset,
 )
 from app.modules.ai.schemas import AIDraftRequest, SuggestedTag
 from app.modules.auth.dependencies import require_active_verified_user
@@ -439,6 +445,186 @@ def test_in_memory_limiter_is_local_only(environment, caplog):
 
 
 # Shared client
+
+
+# Shared Redis limiter
+
+
+@asynccontextmanager
+async def redis_quota(user_limit, global_limit):
+    """Build limiters on a real, empty Redis namespace; each call to `make` is another API instance.
+
+    Counting happens in Lua inside Redis, so a Python fake would not test it.
+    """
+    url = os.getenv("TEST_REDIS_URL")
+    if not url:
+        pytest.skip("TEST_REDIS_URL is not set")
+    values = settings(app_env=f"test-{uuid4()}", redis_url=config.SecretStr(url))
+    clock = [datetime(2026, 12, 31, 12, tzinfo=UTC)]
+    clients = []
+
+    def make():
+        # A longer timeout than in production keeps a slow CI runner from failing the test.
+        clients.append(create_async_redis(values, socket_timeout=5))
+        state = State({"redis_async": clients[-1], "redis_health": RedisHealth()})
+        return RedisUsageLimiter({"draft": user_limit}, global_limit, values, state, now=lambda: clock[0])
+
+    async def counts():
+        return {key.split(":v1:")[1]: int(await clients[0].get(key))
+                async for key in clients[0].scan_iter(f"uitconnect:{values.app_env}:*")}
+
+    try:
+        yield make, clock, counts
+    finally:
+        async for key in clients[0].scan_iter(f"uitconnect:{values.app_env}:*"):
+            await clients[0].delete(key)
+        for client in clients:
+            await client.aclose()
+
+
+def test_redis_counts_per_user_and_shared_budget_and_resets_at_utc_midnight():
+    async def check():
+        async with redis_quota(2, 3) as (make, clock, counts):
+            limiter = make()
+            await limiter.consume("a", "draft")
+            await limiter.consume("a", "draft")
+            with pytest.raises(QuotaExceeded) as error:
+                await limiter.consume("a", "draft")
+            assert error.value.retry_after == 12 * 3600
+            await make().consume("b", "draft")
+            with pytest.raises(LimiterUnavailable):
+                await limiter.consume("c", "draft")
+            # A refused use changes neither counter.
+            assert await counts() == {"2026-12-31:total": 3, "2026-12-31:draft:a": 2, "2026-12-31:draft:b": 1}
+            clock[0] = datetime(2027, 1, 1, tzinfo=UTC)
+            await limiter.consume("a", "draft")
+            assert (await counts())["2027-01-01:total"] == 1
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize("user_limit,global_limit,users,expected", [
+    (5, 50, ["same"] * 20, 5), (5, 7, [f"user-{n}" for n in range(20)], 7),
+], ids=["one-user", "shared-budget"])
+def test_redis_limits_hold_across_concurrent_api_instances(user_limit, global_limit, users, expected):
+    async def check():
+        async with redis_quota(user_limit, global_limit) as (make, _, counts):
+            instances = [make(), make()]
+            results = await asyncio.gather(*(instances[n % 2].consume(user, "draft") for n, user in enumerate(users)),
+                                           return_exceptions=True)
+            assert sum(not isinstance(result, Exception) for result in results) == expected
+            assert {type(result) for result in results if isinstance(result, Exception)} <= {
+                QuotaExceeded, LimiterUnavailable}
+            assert (await counts())["2026-12-31:total"] == expected
+
+    asyncio.run(check())
+
+
+def test_redis_refund_returns_both_counters_to_their_own_day():
+    async def check():
+        async with redis_quota(1, 1) as (make, clock, counts):
+            limiter = make()
+            await limiter.refund(await limiter.consume("a", "draft"))
+            charge = await limiter.consume("b", "draft")
+            clock[0] += timedelta(days=1)
+            await limiter.consume("b", "draft")
+            await limiter.refund(charge)
+            assert await counts() == {"2026-12-31:total": 0, "2026-12-31:draft:a": 0, "2026-12-31:draft:b": 0,
+                                      "2027-01-01:total": 1, "2027-01-01:draft:b": 1}
+
+    asyncio.run(check())
+
+
+def test_redis_counters_expire_and_never_become_negative():
+    async def check():
+        async with redis_quota(5, 50) as (make, _, counts):
+            limiter = make()
+            charge = await limiter.consume("a", "draft")
+            client = limiter.state.redis_async
+            keys = [key async for key in client.scan_iter(f"uitconnect:{limiter.settings.app_env}:*")]
+            assert len(keys) == 2
+            for key in keys:
+                assert 86400 < await client.ttl(key) <= 2 * 86400
+            # Redis restarted between the charge and the refund, so the counters are gone.
+            await client.delete(*keys)
+            await limiter.refund(charge)
+            assert await counts() == {}
+
+    asyncio.run(check())
+
+
+class StubRedis:
+    """Answer every script with one reply, or raise it."""
+
+    def __init__(self, reply):
+        self.reply, self.calls = reply, []
+
+    async def eval(self, *args):
+        self.calls.append(args)
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        return self.reply
+
+
+def stub_limiter(reply, **changes):
+    values = settings(app_env="production", redis_url=config.SecretStr("redis://redis:6379/0"), **changes)
+    state = State({"redis_async": StubRedis(reply), "redis_health": RedisHealth()})
+    limiter = create_limiter(values, state)
+    assert isinstance(limiter, RedisUsageLimiter)
+    return limiter
+
+
+def test_production_draft_works_with_the_redis_limiter(api):
+    client, _, follower = api
+    limiter = stub_limiter("ok")
+    attach(client.app, lambda _: httpx.Response(200, json=draft()), limiter=limiter)
+    assert client.post(URL, json=BODY).status_code == 200
+    script, key_count, *keys = limiter.state.redis_async.calls[0][:4]
+    assert key_count == 2 and all(key.startswith("uitconnect:production:ai-quota:v1:") for key in keys)
+    assert keys[0].endswith(f":draft:{follower.id}") and follower.email not in str(keys)
+
+    limiter.state.redis_async.reply = "user"
+    response = client.post(URL, json=BODY)
+    assert assert_problem(response, 429)["code"] == "AI_QUOTA_EXCEEDED"
+    assert 1 <= int(response.headers["Retry-After"]) <= 86400
+
+
+@pytest.mark.parametrize("reply,pauses", [
+    (RedisConnectionError("redis://secret-host"), True), (OutOfMemoryError("secret detail"), False),
+], ids=["down", "memory-full"])
+def test_redis_problem_stops_generation_but_not_the_api(api, caplog, reply, pauses):
+    client, *_ = api
+    calls = []
+    limiter = stub_limiter(reply)
+    attach(client.app, lambda request: calls.append(request) or httpx.Response(200, json=draft()), limiter=limiter)
+    for _ in range(2):
+        assert assert_problem(client.post(URL, json=BODY), 503)["code"] == "AI_UNAVAILABLE"
+    assert calls == [] and client.get("/health").status_code == 200
+    # An outage is not retried by every request. A full Redis still serves its other users.
+    assert len(limiter.state.redis_async.calls) == (1 if pauses else 2)
+    assert limiter.state.redis_health.available() is not pauses
+    assert "secret" not in caplog.text
+
+
+def test_failed_redis_refund_is_reported_as_unavailable():
+    async def check():
+        limiter = stub_limiter("ok")
+        charge = await limiter.consume("a", "draft")
+        limiter.state.redis_async.reply = RedisConnectionError("down")
+        with pytest.raises(LimiterUnavailable):
+            await limiter.refund(charge)
+
+    asyncio.run(check())
+
+
+def test_app_uses_the_redis_limiter_in_production(monkeypatch):
+    monkeypatch.setattr("app.factory.settings", settings(
+        app_env="production", redis_url=config.SecretStr("redis://redis:6379/0")))
+    app = create_app()
+    assert isinstance(app.state.ai_limiter, RedisUsageLimiter)
+    # Startup has not created the Redis client yet: refuse, do not crash.
+    with pytest.raises(LimiterUnavailable):
+        asyncio.run(app.state.ai_limiter.consume("a", "draft"))
 
 
 def test_generation_cooldown_then_single_probe(monkeypatch):

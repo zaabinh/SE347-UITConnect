@@ -21,7 +21,7 @@
 ### 1.1 Backend và AI Service
 
 - CoreAPI có module `ai` với `POST /api/v1/ai/drafts` (PR #41), mặc định tắt bằng `AI_DRAFT_ENABLED`.
-- Redis dùng chung đã có (PR #48) nhưng chưa dùng cho quota AI. Staging và production trả 503 cho tới khi có `RedisUsageLimiter`.
+- Quota AI ở staging và production đếm trong Redis dùng chung (`RedisUsageLimiter`). Thiếu `REDIS_URL` hoặc Redis lỗi thì endpoint AI trả 503.
 - `ai-service/` đã có embedding (PR #29) và runtime riêng cho generation (PR #30). Semantic search dùng `AIServiceClient` (PR #32), mặc định tắt.
 - AI Service có endpoint nội bộ `/internal/v1/draft` chạy với provider giả hoặc Gemini, mặc định tắt. Chưa có Discussion.
 - Với cấu hình mặc định, feed và recommendation dùng thống kê, trọng số và độ tương đồng văn bản:

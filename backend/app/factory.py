@@ -84,7 +84,7 @@ def create_app() -> FastAPI:
     )
     app.state.settings = settings
     app.state.feed_orders = FeedOrders()
-    app.state.ai_limiter = create_limiter(settings)
+    app.state.ai_limiter = create_limiter(settings, app.state)
     register_middleware(app)
     register_exception_handlers(app)
     register_routers(app)
