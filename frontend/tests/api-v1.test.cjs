@@ -501,6 +501,25 @@ test('comment actions lock while pending, report failure and reload the visible 
   assert.ok(findProps(comment(), (p) => p.comment?.id === 2 && p.onDeleted));
 });
 
+test('a refreshed comment shows the new content and likes without discarding an open editor', () => {
+  reset();
+  const item = componentHarness('features/posts/components/CommentItem.tsx', []);
+  const comment = { id: 1, postId: 42, authorId: identity.id, status: 'active', content: 'Before', author: {}, replies: [], likesCount: 0, isLiked: false };
+  const render = (changes = {}) => {
+    const props = { comment: { ...comment, ...changes }, postId: 42, currentUser: identity };
+    item.render(props);
+    item.effects.forEach((run) => run());
+    return item.render(props);
+  };
+  const updated = { content: 'After', likesCount: 3, isLiked: true };
+  assert.ok(findProps(render(), (p) => p.children === 'Before'));
+  assert.ok(findProps(render(updated), (p) => p.children === 'After'));
+  assert.ok(findProps(render(updated), (p) => p['aria-pressed'] === true && p.children.includes(3)));
+  findProps(render(updated), (p) => p.children === 'commentEdit').onClick();
+  findProps(render(updated), (p) => p['aria-label'] === 'commentEdit').onChange({ target: { value: 'Draft' } });
+  assert.equal(findProps(render({ content: 'Other tab' }), (p) => p['aria-label'] === 'commentEdit').value, 'Draft');
+});
+
 test('editor permits manual entry during a catalog failure and refreshes stale results without losing picks', async (t) => {
   reset();
   const editor = postEditorHarness();

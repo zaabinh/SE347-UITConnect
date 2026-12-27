@@ -98,6 +98,7 @@ def update_comment(post_id, comment_id, payload, db, current_user):
         if comment.user_id != current_user.id:
             raise ApplicationError(403, 'Not allowed to edit this comment.')
         comment.content = payload.content.strip()
+        signal(db, 'comment.updated', {'post_id': post_id, 'comment_id': comment.id}, topic=post_topic(post_id))
         enqueue_domain_event(db, 'domain.comment.updated', {'comment_id': comment.id, 'post_id': post_id, 'user_id': current_user.id})
         repo.flush()
         updated, = build_comment_tree(repo.thread(post_id, current_user.id), root_id=comment.id)
@@ -112,6 +113,8 @@ def delete_comment(post_id, comment_id, db, current_user):
             raise ApplicationError(403, 'Not allowed to delete this comment.')
         # Keep replies and the discussion tree intact. Hidden comments are omitted from reads.
         comment.status = 'deleted'
+        signal(db, 'comment.removed', {'post_id': post_id, 'comment_id': comment.id}, topic=post_topic(post_id))
+        signal_engagement(db, post_id)
         enqueue_domain_event(db, 'domain.comment.deleted', {'comment_id': comment.id, 'post_id': post_id, 'user_id': current_user.id})
         repo.flush()
 

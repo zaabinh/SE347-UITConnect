@@ -410,6 +410,19 @@ def test_hidden_comment_signals_viewers(client, sessions, data):
         assert wait_for(ws, 'post.engagement')['data']['comments_count'] == 0
 
 
+def test_editing_and_deleting_a_comment_signal_viewers(client, data):
+    path = f"/api/v1/posts/{data['post']}/comments"
+    comment = client.post(path, json={'content': 'First'}, headers=headers(data['viewer'])).json()['id']
+    expected = {'post_id': data['post'], 'comment_id': comment}
+    with Socket(client, data['other'], f"post:{data['post']}") as ws:
+        assert client.patch(f'{path}/{comment}', json={'content': 'Private edit'}, headers=headers(data['viewer'])).status_code == 200
+        event = wait_for(ws, 'comment.updated')
+        assert event['data'] == expected and 'Private edit' not in json.dumps(event)
+        assert client.delete(f'{path}/{comment}', headers=headers(data['viewer'])).status_code == 204
+        assert wait_for(ws, 'comment.removed')['data'] == expected
+        assert wait_for(ws, 'post.engagement')['data']['comments_count'] == 0
+
+
 # Trigger rules
 
 def notices(sessions):

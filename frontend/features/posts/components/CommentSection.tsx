@@ -73,7 +73,7 @@ export default function CommentSection({ postId, currentUser, onCountChange }: R
   useRealtime(`post:${postId}`, {
     delay: 1000,
     jitter: 1000,
-    onEvent: ({ type }) => !['comment.created', 'comment.removed', 'sync'].includes(type),
+    onEvent: ({ type }) => !['comment.created', 'comment.updated', 'comment.removed', 'sync'].includes(type),
     // No loading state here: unmounting the list would discard replies being written.
     refresh: async () => {
       const id = requestId.current;
