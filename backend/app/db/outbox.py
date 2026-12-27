@@ -87,6 +87,20 @@ def enqueue_email(db, recipient: str, subject: str, body: str) -> OutboxEvent:
     ))
 
 
+def enqueue_domain_event(db, event_type: str, payload: dict) -> OutboxEvent:
+    """Persist a domain event atomically with the application change."""
+    if not db.info.get('unit_of_work'):
+        raise RuntimeError('Domain events must be enqueued inside an application unit of work.')
+    if not event_type.startswith('domain.'):
+        raise ValueError('Domain event types must use the domain. namespace.')
+    return Repository(db).add(OutboxEvent(
+        event_type=event_type,
+        # No consumer yet. Keep these records out of the email delivery backlog.
+        status='deferred',
+        payload=json.dumps(payload, ensure_ascii=False, sort_keys=True),
+    ))
+
+
 class OutboxRepository(Repository):
     """Queue operations. Like every repository, it never commits; dispatch_one() does."""
 
@@ -120,6 +134,8 @@ class OutboxRepository(Repository):
         """Take exclusive ownership of the oldest due event; return its data, or None."""
         # Several candidates, because other workers may win the first ones.
         ids = self.execute(select(OutboxEvent.id).where(self.eligible(now))
+                           # Older producers may already have queued domain events as pending.
+                           .where(~OutboxEvent.event_type.like('domain.%'))
                            .order_by(OutboxEvent.available_at, OutboxEvent.id).limit(20)).scalars().all()
         for event_id in ids:
             token = str(uuid4())

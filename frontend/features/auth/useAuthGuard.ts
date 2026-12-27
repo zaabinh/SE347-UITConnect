@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { isAxiosError } from 'axios';
 import { clearAuthSession } from '@/shared/api/axios';
-import { fetchCurrentUser } from '@/features/auth/api';
+import { fetchCurrentUser, takeSignedInUser } from '@/features/auth/api';
 
 function resolveProtectedDestination(currentPath: string, user: { status: string; is_verified: boolean; profile_completed: boolean; email: string }) {
   if (user.status === 'deleted') {
@@ -25,17 +25,19 @@ export function useAuthGuard() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [sessionError, setSessionError] = useState(false);
   const [userEmail, setUserEmail] = useState('');
+  const [userId, setUserId] = useState('');
 
   useEffect(() => {
     let isMounted = true;
 
     const verifySession = async () => {
       try {
-        const currentUser = await fetchCurrentUser();
+        const currentUser = takeSignedInUser() ?? await fetchCurrentUser();
         if (!isMounted) {
           return;
         }
         setUserEmail(currentUser.email);
+        setUserId(currentUser.id);
         setIsAdmin(currentUser.role.toLowerCase() === 'admin');
         const redirectTo = resolveProtectedDestination(window.location.pathname, currentUser);
         if (redirectTo) {
@@ -62,5 +64,5 @@ export function useAuthGuard() {
     };
   }, [router]);
 
-  return { isCheckingAuth, userEmail, sessionError, isAdmin };
+  return { isCheckingAuth, userId, userEmail, sessionError, isAdmin };
 }
