@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     semantic_recent_limit: int = Field(default=200, ge=1, le=400)
     semantic_lexical_limit: int = Field(default=200, ge=1, le=400)
     semantic_result_limit: int = Field(default=200, ge=1, le=400)
+    realtime_enabled: bool = False
     database_url: str = Field(min_length=1, repr=False)
     # Empty turns Redis off.
     redis_url: SecretStr = SecretStr("")
@@ -61,7 +62,21 @@ class Settings(BaseSettings):
     jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
     access_token_expire_minutes: int = Field(default=60, gt=0)
     refresh_token_expire_days: int = Field(default=7, gt=0)
+    # Per window: attempts for one account, and requests from one address, which many can share.
+    auth_rate_limit_requests: int = Field(default=10, gt=0)
+    auth_rate_limit_ip_requests: int = Field(default=100, gt=0)
+    auth_rate_limit_window_seconds: int = Field(default=60, gt=0)
     upload_dir: str = Field(default="uploads", min_length=1)
+    r2_enabled: bool = True
+    r2_account_id: str = Field(default="", repr=False)
+    r2_endpoint_url: str = Field(default="", repr=False)
+    r2_access_key_id: SecretStr = SecretStr("")
+    r2_secret_access_key: SecretStr = SecretStr("")
+    r2_uploads_bucket: str = ""
+    r2_media_bucket: str = ""
+    media_verification_timeout_seconds: int = Field(default=15, gt=0, lt=120)
+    media_verification_concurrency: int = Field(default=1, gt=0)
+    media_verification_memory_mib: int = Field(default=384, gt=0)
     public_api_url: HttpUrl | None = None
     google_client_id: str = ""
     google_client_secret: SecretStr = SecretStr("")

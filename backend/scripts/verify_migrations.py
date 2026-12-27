@@ -16,6 +16,7 @@ from alembic.script import ScriptDirectory
 from sqlalchemy import Update, create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker
 
+from app.core.security import hash_token
 from app.db.session import engine as configured_engine
 from app.db.outbox import LEASE, MAX_ATTEMPTS, OutboxEvent, OutboxRepository, dispatch_one, enqueue_email, utcnow
 from app.db.uow import UnitOfWork
@@ -24,6 +25,9 @@ from scripts.migrate import alembic_config
 from scripts.migration_policy import BASELINE_REVISION, MIGRATIONS_DIR, baseline_snapshot, verify_baseline
 
 
+PROBE_TOKEN = 'Probe-token_with-mixed-CASE-0123456789abcdef'
+AUTH_TOKEN_COLUMNS = (('auth_sessions', 'refresh_token'), ('password_reset_tokens', 'token'),
+                      ('email_verification_tokens', 'token'))
 PROBE_USER_COUNT_SQL = "SELECT COUNT(*) FROM dbo.users WHERE username='migration_probe'"
 
 
@@ -125,11 +129,21 @@ def main() -> None:
             assert connection.execute(text(PROBE_USER_COUNT_SQL)).scalar_one() == 1
         print('PASS: drift refuses stamp and rolls back metadata; equivalent legacy adoption preserves data.')
 
+        # Clear-text tokens written by an older API version, one in each table that holds them.
+        with test_engine.begin() as connection:
+            for table, column in AUTH_TOKEN_COLUMNS:
+                connection.execute(text(
+                    f'INSERT INTO dbo.{table}(user_id,{column},expires_at) '
+                    "SELECT id,:token,DATEADD(day,1,GETUTCDATE()) FROM dbo.users WHERE username='migration_probe'"),
+                    {'token': PROBE_TOKEN})
         apply(test_engine, config, command.upgrade, 'head')
         with test_engine.connect() as connection:
             assert inspect(connection).has_table('outbox_events')
             assert connection.execute(text(PROBE_USER_COUNT_SQL)).scalar_one() == 1
-        print('PASS: outbox expand revision preserves existing application rows.')
+            for table, column in AUTH_TOKEN_COLUMNS:
+                stored = connection.execute(text(f'SELECT {column} FROM dbo.{table}')).scalar_one()
+                assert stored == hash_token(PROBE_TOKEN), f'{table}: the API could not find this token again.'
+        print('PASS: expand revisions preserve existing rows; stored auth tokens become digests the API can find.')
         apply(test_engine, config, command.check)
         sessions = sessionmaker(test_engine)
         with sessions() as db:

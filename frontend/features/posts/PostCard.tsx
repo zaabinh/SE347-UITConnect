@@ -2,6 +2,7 @@
 
 import { memo, type MouseEvent } from 'react';
 import Image from 'next/image';
+import CoverImage from '@/features/media/CoverImage';
 import Link from 'next/link';
 import { PurePostActions } from '@/features/posts/components/PostActions';
 import Tag from '@/shared/ui/Tag';
@@ -67,9 +68,9 @@ function PostCard({ post, author, activeTag, availableTags, onSelectTag, liked, 
         ))}
       </div>
 
-      {post.image ? (
+      {post.coverMediaId || post.image ? (
         <div className="relative mt-5 h-64 overflow-hidden rounded-[26px]">
-          <Image src={post.image} alt={post.title} fill sizes="(max-width: 1280px) 100vw, 900px" loading="lazy" className="object-cover" />
+          <CoverImage mediaId={post.coverMediaId} postId={post.id} legacy={post.image} alt={post.title} sizes="(max-width: 1280px) 100vw, 900px" />
         </div>
       ) : null}
 

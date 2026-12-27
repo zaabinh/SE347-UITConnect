@@ -1,4 +1,4 @@
-"""Draft MD-01 metadata for schema review; no automatic database creation."""
+"""Private media metadata using the MD-01 migration."""
 
 import uuid
 from datetime import UTC, datetime

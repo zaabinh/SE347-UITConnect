@@ -14,7 +14,7 @@
 | useAuthGuard, LoginForm | Khôi phục phiên, xác định hồ sơ | GET `/auth/me` | Có, bearer | CurrentUserIdentityResponse | Keep, lỗi tạm thời cho thử lại |
 | axios, Sidebar, Topbar | Làm mới phiên, đăng xuất | POST `/auth/refresh`, POST `/auth/logout` | Có, public với refresh token | Refresh token → TokenResponse hoặc 204 | Keep, đăng xuất xóa phiên cục bộ kể cả khi server lỗi |
 | ForgotPassword, ResetPassword | Yêu cầu và đặt lại mật khẩu | POST `/auth/forgot-password`, POST `/auth/reset-password` | Có, public | Email → 202, token và mật khẩu → 200 MessageResponse | Keep, không xác nhận thư đã tới hộp thư |
-| VerifyEmailPage | Xác minh, gửi lại | POST `/auth/verify-email`, POST `/auth/resend-verification` | Planned, stub public chỉ validate | Token hoặc email → thông báo tạm tắt | Hide cả hai thao tác. URL cũ giải thích và dẫn về login |
+| VerifyEmailPage | Xác minh, gửi lại | POST `/auth/verify-email`, POST `/auth/resend-verification` | Integrated | Token → is_verified=true; email → gửi lại liên kết qua Outbox | Trang xác minh token trong URL một lần, có biểu mẫu gửi lại |
 | RegisterForm, AuthCallback | Google OAuth | GET `/auth/google/login`, GET `/auth/google/callback` | Router redirect 307, UI Planned | Provider và redirect | Hide entry point như baseline. Không bật OAuth |
 | CompleteProfile | Hoàn tất hồ sơ, bỏ qua phần bổ sung | PUT `/users/me/profile-completion`, GET `/auth/me` | Có, đã đăng nhập | Thông tin hồ sơ → identity. Skip lưu cờ local sau kiểm tra | Keep, không gọi tags khi chưa đủ quyền |
 | Sidebar, Topbar | Mở menu, thu gọn, đổi ngôn ngữ | Không cần | Client | State, localStorage | Keep. Bỏ nút workspace và gợi ý phím tắt không có handler |

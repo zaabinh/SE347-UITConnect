@@ -60,7 +60,7 @@ export default function CreatePostPage() {
                 const newPost = await createPost({
                   title: draft.title,
                   content: draft.content,
-                  cover_image: draft.image,
+                  cover_media_id: draft.coverMediaId,
                   tags: draft.tags,
                 });
                 pushToast(newPost.status === 'pending' ? t('createPending') : t('createPublished'));

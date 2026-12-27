@@ -55,7 +55,7 @@ Paths below are relative to `frontend/`. The 20 App Router pages select a screen
 | Previous location | Owner and entry points | State and dependencies |
 | --- | --- | --- |
 | `app/page.tsx`, `components/landing/` | `features/landing/` | Landing selects the login or registration form by dynamic import from auth. |
-| Auth pages, `components/auth/`, `lib/authRedirect.ts`, `lib/useAuthGuard.ts` | `features/auth/` | Login, registration, password recovery and callback screens own form and redirect state. The verification page explains that verification is disabled. The guard checks the session and supports retry. |
+| Auth pages, `components/auth/`, `lib/authRedirect.ts`, `lib/useAuthGuard.ts` | `features/auth/` | Login, registration, password recovery and callback screens own form and redirect state. The verification page confirms the emailed link and can request a new one. The guard checks the session and supports retry. |
 | Profile and completion pages, `components/profile/`, `lib/profileApi.ts` | `features/users/` | Profile tabs, follow state and edits use auth, navigation, media and tags. `FollowButton` is also used by posts. |
 | Post pages, `components/post/` except PostList, `components/report/`, `components/app/` | `features/posts/` | Editor drafts, detail, comments, reports and interactions use auth, navigation, users, media and tags. Detail reads similar posts from `feed/api.ts` and offers retry on failure. |
 | Feed page, `components/feed/`, `components/post/PostList.tsx` | `features/feed/` | The URL owns the tab, tag slug and search text. Sort order and visible item count stay local. Like and bookmark selections update after a successful write. The list uses auth, navigation, users, tags and the public post card, mappers and actions. |
