@@ -22,6 +22,12 @@ thay đổi trạng thái, nhật ký quản trị, tag và notification vào c�
 Notification được lưu trực tiếp trong database ứng dụng, đồng bộ và nguyên tử
 với nghiệp vụ phát sinh: hoặc tất cả thay đổi được lưu, hoặc tất cả bị rollback.
 
+Các sự kiện `domain.*` của bài viết, bình luận và báo cáo được ghi vào
+`outbox_events` trong cùng transaction với thay đổi nghiệp vụ. Khi chưa có
+consumer, sự kiện mới có trạng thái `deferred`. Worker email bỏ qua cả các
+sự kiện `domain.*` đã ghi trước đó ở trạng thái `pending`, giữ nguyên payload
+và số lần thử. Việc xử lý lại các bản ghi này cần được chốt khi có consumer.
+
 Riêng luồng từ chối refresh token, session không hợp lệ được xóa và commit trong
 một Unit of Work **trước khi** trả lỗi từ chối. Các lỗi khác vẫn rollback theo
 quy tắc thông thường.
@@ -63,11 +69,12 @@ thời không thể cùng sở hữu một quyền xử lý còn hiệu lực. Q
 năm phút (lease), cho phép worker khác tiếp quản nếu worker trước bị dừng đột
 ngột. Khi hoàn tất, hệ thống kiểm tra token của quyền xử lý để ngăn worker cũ
 xác nhận nhầm sự kiện đã được tiếp quản. Request HTTP có thời gian chờ tối đa
-20 giây. Khi nhận SIGTERM/SIGINT, worker ngừng lấy sự kiện mới và xử lý xong sự
+20 giây cho mỗi thao tác mạng. Khi nhận SIGTERM/SIGINT, worker ngừng lấy sự kiện mới và xử lý xong sự
 kiện hiện tại trước khi thoát.
 
 Nếu gửi thất bại, worker thử lại với khoảng chờ tăng theo cấp số nhân, tối đa
-tám lần gửi. Sau đó, sự kiện chuyển sang trạng thái `failed` để người vận hành
+tám lần gửi. Lần gửi bị ngắt do worker dừng đột ngột cũng được tính; nếu lần thứ
+tám bị ngắt, `last_error` là `LeaseExpired`. Sau đó, sự kiện chuyển sang trạng thái `failed` để người vận hành
 kiểm tra. `last_error` chỉ lưu tên lớp ngoại lệ, không lưu response của nhà cung
 cấp, token hoặc nội dung email. Khi xác nhận xử lý thành công, payload được xóa
 vì có thể chứa liên kết đặt lại mật khẩu riêng tư. Cần giới hạn quyền truy cập
@@ -84,10 +91,66 @@ Trước khi gửi lại payload email cũ, phải kiểm tra thời hạn token
 và lịch sử gửi. Lệnh `python -m scripts.outbox_worker --once` xử lý tối đa một
 sự kiện rồi thoát.
 
-Cần theo dõi thời gian chờ của sự kiện, các sự kiện `failed` và log của worker.
 Khi worker ngừng chạy, sự kiện vẫn được lưu bền vững trong hàng đợi. HTTP response
 thành công không đồng nghĩa email đã được gửi ngay. API không tự thay đổi schema
 hoặc khởi động worker khi startup.
+
+## Theo dõi worker
+
+Mỗi lần xử lý ghi một dòng log chỉ gồm ID sự kiện, số lần thử và tên lớp lỗi:
+
+| Log | Mức | Ý nghĩa |
+| --- | --- | --- |
+| `delivered` | INFO | Resend đã chấp nhận email; chưa chứng minh email đã vào hộp thư |
+| `will retry` | WARNING | Gửi lỗi, sẽ tự thử lại |
+| `lease lost` | WARNING | Worker khác đã tiếp quản sự kiện; kết quả của worker này bị bỏ qua |
+| `failed permanently` | ERROR | Đã hết số lần thử, cần người vận hành xử lý |
+| `Outbox dispatch failed` | ERROR | Không truy cập được hàng đợi, thường do database |
+
+Kiểm tra hàng đợi (chỉ đọc, không gửi email, không in payload hoặc người nhận):
+
+```sh
+python -m scripts.outbox_worker --status
+# {"pending": 0, "processing": 0, "failed": 0, "overdue": 0, "healthy": true}
+```
+
+Lệnh trả exit code 1 khi có sự kiện `failed` hoặc `overdue`, nên có thể dùng cho
+cron hoặc công cụ giám sát. `overdue` là số sự kiện đã đến hạn hoặc bị giữ quá 10
+phút: worker đang dừng, bị treo hoặc không xử lý kịp.
+
+## Xử lý sự kiện `failed`
+
+Không chọn cột `payload` khi điều tra vì cột này chứa email và liên kết riêng tư.
+Thực hiện trên đúng database và thay `<event-id>` bằng ID trong log.
+
+1. Tìm sự kiện và nguyên nhân:
+
+   ```sql
+   SELECT id, event_type, attempts, last_error, created_at
+   FROM dbo.outbox_events WHERE status = 'failed' ORDER BY created_at;
+   ```
+
+2. Sửa nguyên nhân trước. `HTTPError`: Resend từ chối, kiểm tra API key, `MAIL_FROM`
+   và log trên Resend. `URLError`/`TimeoutError`: lỗi mạng. `RuntimeError`: thiếu
+   `RESEND_API_KEY` hoặc Resend không trả ID. `LeaseExpired`: worker bị dừng khi đang
+   gửi; kiểm tra Resend vì email có thể đã được gửi.
+3. Chỉ gửi lại nếu nội dung còn giá trị. Liên kết đặt lại mật khẩu hết hạn sau 30
+   phút: không gửi lại, người dùng cần yêu cầu liên kết mới. Sau 24 giờ, Resend
+   không còn chống trùng theo ID sự kiện.
+
+   ```sql
+   UPDATE dbo.outbox_events
+   SET status = 'pending', attempts = 0, available_at = SYSUTCDATETIME(), last_error = NULL
+   WHERE id = '<event-id>' AND status = 'failed';
+   ```
+
+4. Nếu không gửi lại, xóa sự kiện để không giữ payload riêng tư:
+
+   ```sql
+   DELETE FROM dbo.outbox_events WHERE id = '<event-id>' AND status = 'failed';
+   ```
+
+5. Chạy lại `--status` và xác nhận `healthy` là `true`.
 
 ## Kiểm chứng
 
@@ -100,6 +163,7 @@ khai được đối chiếu để bảo đảm tính tương thích API.
 Lệnh `python -m scripts.verify_migrations` tạo một database SQL Server dùng riêng
 cho kiểm thử, chạy và xác minh baseline, kiểm tra việc tiếp nhận schema có sẵn
 và khóa migration, áp dụng migration outbox, đối chiếu metadata ORM, mô phỏng gửi
-email và kiểm tra quy trình expand/backfill/contract. Sau đó, script chỉ xóa
+email, cho hai worker tranh cùng một sự kiện, kiểm tra giới hạn khi worker dừng đột
+ngột và kiểm tra quy trình expand/backfill/contract. Sau đó, script chỉ xóa
 database kiểm thử vừa tạo; không thay đổi database ứng dụng được cấu hình và
 không gửi email thật.

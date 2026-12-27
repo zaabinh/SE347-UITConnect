@@ -6,6 +6,7 @@ import re
 from app.core.exceptions import ApplicationError
 from app.core.realtime import MODERATION_TOPIC, access_changed, post_topic, signal
 from app.db.uow import UnitOfWork
+from app.db.outbox import enqueue_domain_event
 from app.modules.moderation import domain
 from app.modules.moderation.repository import ModerationRepository
 from app.modules.notifications.service import create_notification, notify_followers
@@ -174,6 +175,9 @@ def moderate_report(db, current_user, report_id, payload):
         signal(db, "moderation.queue_changed", {"kind": "report", "id": report.id}, topic=MODERATION_TOPIC)
         repo.flush()
         repo.refresh(report)
+        enqueue_domain_event(db, 'domain.report.resolved', {
+            'report_id': report.id, 'status': report.status, 'reviewed_by': current_user.id,
+        })
     return report
 
 
@@ -201,6 +205,9 @@ def moderate_post(db, current_user, post_id, status):
             _approve_post(db, repo, current_user, post)
         signal_post_status(db, post.id)
         repo.flush()
+        enqueue_domain_event(db, 'domain.post.moderated', {
+            'post_id': post.id, 'status': post.status, 'reviewed_by': current_user.id,
+        })
         return _post_response(post)
 
 

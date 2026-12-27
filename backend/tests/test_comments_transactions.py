@@ -10,7 +10,7 @@ from app.core.exceptions import ApplicationError
 from app.db.base import Base
 from app.db.uow import UnitOfWork
 from app.modules.comments import application
-from app.modules.comments.models import Comment
+from app.modules.comments.models import Comment, CommentLike
 from app.modules.comments.schemas import CommentCreate
 from app.modules.moderation.models import Report
 from app.modules.moderation.schemas import ReportCreate

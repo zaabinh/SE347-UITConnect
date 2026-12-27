@@ -31,6 +31,7 @@ def get_posts_feed(
     experimental = settings.app_env in {"development", "test"}
     return application.get_posts_feed(
         orders=request.app.state.feed_orders,
+        cache=request.app.state,
         settings=settings,
         client=getattr(request.app.state, "ai_client", None),
         hybrid=experimental and settings.hybrid_feed_enabled,
@@ -63,6 +64,7 @@ def get_trending_suggestions(
     """
     return application.get_trending_suggestions(
         orders=request.app.state.feed_orders,
+        cache=request.app.state,
         page=page,
         page_size=page_size,
         hours=hours,
@@ -74,6 +76,7 @@ def get_trending_suggestions(
 
 @router.get("/tags/trending", response_model=TrendingTagListResponse, operation_id="recommendations_list_trending_tags")
 def get_trending_tags_endpoint(
+    request: Request,
     limit: int = Query(default=10, ge=1, le=50),
     hours: int = Query(default=24, ge=1, le=168),
     db: Session = Depends(get_db),
@@ -85,6 +88,7 @@ def get_trending_tags_endpoint(
     Equal scores use descending tag IDs. `hours=7` selects the last seven hours.
     """
     return application.get_trending_tags_endpoint(
+        cache=request.app.state,
         limit=limit,
         hours=hours,
         db=db,

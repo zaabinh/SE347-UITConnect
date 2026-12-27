@@ -21,6 +21,14 @@
   ],
   [
     "DELETE",
+    "/api/v1/posts/{post_id}/comments/{comment_id}"
+  ],
+  [
+    "DELETE",
+    "/api/v1/posts/{post_id}/comments/{comment_id}/likes/me"
+  ],
+  [
+    "DELETE",
     "/api/v1/posts/{post_id}/likes/me"
   ],
   [
@@ -145,11 +153,19 @@
   ],
   [
     "PATCH",
+    "/api/v1/posts/{post_id}/comments/{comment_id}"
+  ],
+  [
+    "PATCH",
     "/api/v1/users/me"
   ],
   [
     "POST",
     "/api/v1/admin/tags"
+  ],
+  [
+    "POST",
+    "/api/v1/ai/drafts"
   ],
   [
     "POST",
@@ -234,6 +250,10 @@
   [
     "PUT",
     "/api/v1/posts/{post_id}/bookmarks/me"
+  ],
+  [
+    "PUT",
+    "/api/v1/posts/{post_id}/comments/{comment_id}/likes/me"
   ],
   [
     "PUT",

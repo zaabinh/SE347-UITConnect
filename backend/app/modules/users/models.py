@@ -36,6 +36,7 @@ class User(Base):
     comments = relationship("Comment", back_populates="author", cascade="all, delete-orphan")
     bookmarks = relationship("Bookmark", back_populates="user", cascade="all, delete-orphan")
     post_likes = relationship("PostLike", back_populates="user", cascade="all, delete-orphan")
+    comment_likes = relationship("CommentLike", back_populates="user", cascade="all, delete-orphan")
     post_views = relationship("PostView", back_populates="user")
     post_shares = relationship("PostShare", back_populates="user")
     reports = relationship("Report", foreign_keys="Report.reporter_id", back_populates="reporter")

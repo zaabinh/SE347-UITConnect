@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from typing import Annotated, Literal, Self
+from urllib.parse import urlsplit
 
 from pydantic import Field, HttpUrl, SecretStr, TypeAdapter, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -38,6 +39,10 @@ class Settings(BaseSettings):
     ai_timeout_ms: int = Field(default=1000, ge=1, le=30000)
     ai_failure_limit: int = Field(default=3, ge=1, le=20)
     ai_cooldown_seconds: int = Field(default=30, ge=1, le=600)
+    ai_draft_enabled: bool = False
+    ai_generation_timeout_ms: int = Field(default=20000, ge=1, le=30000)
+    ai_draft_daily_limit: int = Field(default=5, ge=1, le=1000)
+    ai_global_daily_limit: int = Field(default=50, ge=1, le=100000)
     semantic_search_enabled: bool = False
     embedding_precompute_enabled: bool = False
     semantic_threshold: float = Field(default=0.474, ge=0, le=1)
@@ -46,8 +51,9 @@ class Settings(BaseSettings):
     semantic_lexical_limit: int = Field(default=200, ge=1, le=400)
     semantic_result_limit: int = Field(default=200, ge=1, le=400)
     realtime_enabled: bool = False
-    redis_url: SecretStr = SecretStr("")
     database_url: str = Field(min_length=1, repr=False)
+    # Empty turns Redis off.
+    redis_url: SecretStr = SecretStr("")
     frontend_url: HttpUrl = "http://localhost:3000"
     cors_allowed_origins: Annotated[list[str], NoDecode] = Field(min_length=1)
     jwt_secret_key: SecretStr = SecretStr(DEFAULT_JWT_SECRET)
@@ -68,7 +74,7 @@ class Settings(BaseSettings):
     seed_admin_username: str = "admin"
     seed_admin_password: SecretStr = SecretStr("admin12345")
     seed_admin_full_name: str = "Administrator"
-    resend_api_key: str = ""
+    resend_api_key: SecretStr = SecretStr("")
     mail_from: str = "UITConnect <uitconnect@zaabinh.id.vn>"
     mail_logo_example: str = ""
 
@@ -103,19 +109,6 @@ class Settings(BaseSettings):
     def empty_public_api_url(cls, value: str | None) -> str | None:
         return None if value == "" else value
 
-    @field_validator("redis_url")
-    @classmethod
-    def validate_redis_url(cls, value: SecretStr) -> SecretStr:
-        if value.get_secret_value() and not value.get_secret_value().startswith(("redis://", "rediss://")):
-            raise ValueError("REDIS_URL must use redis:// or rediss://.")
-        return value
-
-    @model_validator(mode="after")
-    def require_redis_tls(self) -> Self:
-        if self.app_env in {"staging", "production"} and self.redis_url.get_secret_value().startswith("redis://"):
-            raise ValueError("REDIS_URL must use rediss:// outside development and test.")
-        return self
-
     @field_validator("jwt_secret_key")
     @classmethod
     def reject_empty_jwt_secret(cls, value: SecretStr) -> SecretStr:
@@ -130,6 +123,29 @@ class Settings(BaseSettings):
             secret.lower() in PLACEHOLDER_JWT_SECRETS or len(secret) < 32
         ):
             raise ValueError("Production requires a non-default JWT_SECRET_KEY of at least 32 characters.")
+        return self
+
+    @model_validator(mode="after")
+    def validate_redis_url(self) -> Self:
+        """Allow only Redis addresses that are safe here. Messages never quote the URL."""
+        value = self.redis_url.get_secret_value()
+        if not value:
+            return self
+        try:
+            url = urlsplit(value)
+            host, _ = url.hostname, url.port  # Reading .port raises if it is not a number.
+        except ValueError:
+            # `from None`: the original message can contain part of the password.
+            raise ValueError("REDIS_URL is not a valid URL.") from None
+        if url.scheme not in {"redis", "rediss"} or not host:
+            raise ValueError("REDIS_URL must look like redis://host:6379/0 or rediss://host:6379/0.")
+        if url.query or url.fragment:
+            # URL options override code, e.g. the client timeouts or TLS certificate checks.
+            raise ValueError("REDIS_URL must not contain options after '?' or '#'.")
+        # A name without a dot, such as Render's red-abc123, resolves only on a private network.
+        # The ":" check covers IPv6 addresses, which have no dots but can be public.
+        if self.app_env in {"staging", "production"} and url.scheme == "redis" and ("." in host or ":" in host):
+            raise ValueError("REDIS_URL must use rediss:// for this host in staging and production.")
         return self
 
 

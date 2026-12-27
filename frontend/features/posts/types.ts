@@ -32,6 +32,7 @@ export type ApiPost = {
 
 export type ApiComment = {
   id: number;
+  status: string;
   post_id: number;
   user_id: string;
   parent_id: number | null;
@@ -39,6 +40,8 @@ export type ApiComment = {
   created_at: string;
   author: ApiAuthor;
   replies: ApiComment[];
+  likes_count: number;
+  is_liked: boolean;
 };
 
 export type Post = {
@@ -68,8 +71,11 @@ export type Comment = {
 };
 
 export type CommentNode = Comment & {
+  status: string;
   author: UserProfile;
   replies: CommentNode[];
+  likesCount: number;
+  isLiked: boolean;
 };
 
 export type EditorPostDraft = {

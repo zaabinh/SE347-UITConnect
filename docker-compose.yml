@@ -39,14 +39,13 @@ services:
     environment:
       APP_ENV: "${APP_ENV:-development}"
       DATABASE_URL: "${DATABASE_URL:-mssql+pyodbc://sa:StrongPassword123%21@db:1433/StudentForum?driver=ODBC+Driver+18+for+SQL+Server&Encrypt=yes&TrustServerCertificate=yes}"
+      # A single "-" keeps an empty REDIS_URL, which turns Redis off.
+      REDIS_URL: "${REDIS_URL-redis://redis:6379/0}"
       JWT_SECRET_KEY: "${JWT_SECRET_KEY:-change-me-in-prod}"
       CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:-http://localhost:3000}"
       FRONTEND_URL: "${FRONTEND_URL:-http://localhost:3000}"
       PORT: "8000"
       REALTIME_ENABLED: "${REALTIME_ENABLED:-true}"
-      # Optional relay between backend instances: docker compose --profile realtime up,
-      # with REDIS_URL=redis://redis:6379/0. The backend never waits for Redis.
-      REDIS_URL: "${REDIS_URL:-}"
     ports:
       - "8000:8000"
     depends_on:
@@ -92,16 +91,18 @@ services:
         condition: service_completed_successfully
 
   redis:
-    # Pub/Sub only: nothing is stored, so no volume. Not published to the host.
-    profiles: ["realtime"]
+    # Temporary data only: nothing is written to disk, and a full Redis rejects writes instead
+    # of evicting counters. The backend must not depend on it, because Redis is optional.
     image: redis:7.4-alpine
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    command: redis-server --save "" --appendonly no --maxmemory 64mb --maxmemory-policy noeviction
     restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 3s
-      retries: 5
+      retries: 3
 
 volumes:
   mssql_data:

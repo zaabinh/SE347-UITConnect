@@ -143,7 +143,7 @@ Token đi trong message đầu tiên thay vì query string hoặc header subprot
 |---|---|---|---|
 | (theo user, tự động) | Chính user đó | `notification.created` `{notification_id, notification_type}` | `create_notification` |
 | (theo user, tự động) | Chính user đó | `notification.changed` `{change: read, read_all, deleted}` | Các thao tác read/delete |
-| `post:{id}` | `require_visible`, giống REST | `comment.created`, `comment.removed` `{post_id, comment_id}` | Tạo comment; ẩn comment qua report |
+| `post:{id}` | `require_visible`, giống REST | `comment.created`, `comment.updated`, `comment.removed` `{post_id, comment_id}` | Tạo, sửa, xóa comment; ẩn comment qua report. Like comment chưa phát tín hiệu |
 | `post:{id}` | như trên | `post.engagement` `{post_id, likes_count, comments_count, shares_count}` | Like, unlike, comment, share |
 | `post:{id}` | như trên | `post.updated` `{post_id}` | Sửa bài |
 | `admin:moderation` | Role admin | `moderation.queue_changed` `{kind: post hoặc report, id}` | Submit, duyệt, từ chối, tạo và xử lý report |
@@ -222,10 +222,9 @@ Mọi text mới có cả tiếng Việt và tiếng Anh. Mất WebSocket không
 - Channel: `uitconnect:{app_env}:realtime:v1`. Message có ID của instance gửi để bỏ qua bản của chính mình.
 - Instance gửi luôn phát local trước. Publish Redis chạy trong task nền với hàng đợi có giới hạn và timeout; đầy thì bỏ và đếm.
 - Kết nối lazy. Redis down không ảnh hưởng startup, `/health` hoặc REST. Subscriber tự kết nối lại, sau đó phát `resync` cho client local.
-- Ngoài local bắt buộc `rediss://` và ACL user riêng.
-- Client Redis tạo và đóng trong `core/lifespan.py`, cạnh `ai_client`. Dùng chung client theo contract của Bình; không tạo client thứ hai nếu bản của Bình có trước.
-- Compose: service Redis nằm trong profile tùy chọn, backend **không** `depends_on` Redis.
-- Thêm thư viện `redis` cần Bình duyệt, kèm cập nhật `requirements-ci.txt` có hash.
+- Staging và production bắt buộc `rediss://`, trừ host nội bộ không có dấu chấm (ví dụ Render private network). Quy tắc kiểm tra nằm ở `Settings.validate_redis_url`. Nên dùng ACL user riêng.
+- Relay dùng chung `REDIS_URL` và `redis_key()` của `app/core/redis.py`, nhưng giữ client riêng vì Pub/Sub cần kết nối dài hạn, timeout dài hơn và health check. Hub tạo và đóng client này trong lifespan.
+- Compose: dùng chung service `redis` với cache, backend **không** `depends_on` Redis.
 
 Khi tắt server, hub đóng kết nối bằng 1001 trước khi giải phóng `ai_client` và engine.
 
@@ -258,21 +257,21 @@ Cả bốn giai đoạn nằm trong PR #36 theo quyết định của Đăng; th
 | 1 | Sửa trigger T1–T6; REST phân trang, unread-count, read-all; badge và menu | Contract check đạt, không cần WebSocket |
 | 2 | After-commit, hub, handshake, vòng đời quyền; thông báo realtime; client FE | Hai trình duyệt nhận tức thì; mất mạng rồi có lại thì đủ dữ liệu |
 | 3 | Topic bài viết và admin, thu hồi quyền, live comments và engagement | Test revoke đạt |
-| 4 | Redis relay, Compose profile, tài liệu bàn giao | Test hai instance đạt, REST chạy bình thường khi Redis down |
+| 4 | Redis relay, tài liệu bàn giao | Test hai instance đạt, REST chạy bình thường khi Redis down |
 
 **Cần chốt**
 
 | # | Câu hỏi | Đề xuất | Người chốt | Chặn |
 |---|---|---|---|---|
 | Q1 | Có tiếp tục báo tác giả ngay khi nội dung bị report không? | Bỏ, chỉ báo sau khi có quyết định | Đăng + Bình | Không; giữ như cũ nếu chưa chốt |
-| Q2 | Thư viện `redis` và client dùng chung với quota, auth rate limit | Đã thêm `redis==6.4.0`, relay tự tạo client; khi Bình có client chung thì truyền vào `RedisRelay` | Bình duyệt | Bật `REDIS_URL` |
+| Q2 | Thư viện `redis` và client dùng chung với quota, auth rate limit | Dùng `redis==6.4.0`, `REDIS_URL` và namespace chung từ #48; relay giữ client Pub/Sub riêng | Bình duyệt | Không |
 | Q3 | Nhánh làm việc | Đã chốt: dùng nhánh của PR #36, `feature/notification-architecture` | Đăng | Không |
 | Q4 | `title` và `message` là `varchar` | Migration sang `nvarchar`, làm PR riêng | Bình duyệt | Không |
 
 **Bàn giao vận hành**
 
 1. Một instance: đặt `REALTIME_ENABLED=true`, để trống `REDIS_URL`. Không có migration.
-2. Nhiều instance hoặc nhiều process: thêm `REDIS_URL`. Local: `docker compose --profile realtime up` với `REDIS_URL=redis://redis:6379/0`. Staging và production bắt buộc `rediss://`; ACL user chỉ cần quyền publish/subscribe trên channel `uitconnect:{app_env}:realtime:v1` và `PING`.
+2. Nhiều instance hoặc nhiều process: thêm `REDIS_URL`. Compose local đã đặt sẵn. Staging và production bắt buộc `rediss://`, trừ host nội bộ; ACL user chỉ cần quyền publish/subscribe trên channel `uitconnect:{app_env}:realtime:v1` và `PING`.
 3. Proxy phải cho phép WebSocket upgrade tới `/api/v1/ws` và idle timeout lớn hơn 25 giây. `CORS_ALLOWED_ORIGINS` phải có đúng origin của frontend.
 4. Smoke test: mở hai trình duyệt với hai tài khoản; like, comment, follow và duyệt bài; ngắt mạng rồi nối lại; ban một tài khoản đang mở; dừng Redis và kiểm tra REST cùng `/health`.
 5. Rollback: đặt `REALTIME_ENABLED=false` rồi khởi động lại. Frontend tiếp tục dùng REST.

@@ -606,7 +606,7 @@ def test_relay_ignores_malformed_messages():
 def test_redis_url_requires_tls_outside_local_and_stays_secret():
     values = settings.model_dump() | {'jwt_secret_key': 'x' * 40}
     with pytest.raises(ValueError, match='rediss'):
-        Settings(**values | {'app_env': 'staging', 'redis_url': 'redis://cache'})
+        Settings(**values | {'app_env': 'staging', 'redis_url': 'redis://cache.example.test'})
     with pytest.raises(ValueError, match='REDIS_URL'):
         Settings(**values | {'redis_url': 'http://cache'})
     config = Settings(**values | {'app_env': 'staging', 'redis_url': 'rediss://user:hidden@cache'})

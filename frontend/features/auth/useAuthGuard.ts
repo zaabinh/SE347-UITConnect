@@ -25,6 +25,7 @@ export function useAuthGuard() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [sessionError, setSessionError] = useState(false);
   const [userEmail, setUserEmail] = useState('');
+  const [userId, setUserId] = useState('');
 
   useEffect(() => {
     let isMounted = true;
@@ -36,6 +37,7 @@ export function useAuthGuard() {
           return;
         }
         setUserEmail(currentUser.email);
+        setUserId(currentUser.id);
         setIsAdmin(currentUser.role.toLowerCase() === 'admin');
         const redirectTo = resolveProtectedDestination(window.location.pathname, currentUser);
         if (redirectTo) {
@@ -62,5 +64,5 @@ export function useAuthGuard() {
     };
   }, [router]);
 
-  return { isCheckingAuth, userEmail, sessionError, isAdmin };
+  return { isCheckingAuth, userId, userEmail, sessionError, isAdmin };
 }
