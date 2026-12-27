@@ -27,6 +27,7 @@ def create_email_verification_token(db: Session, user: User) -> EmailVerificatio
 
 
 def send_verification_email(db: Session, user: User, token: str) -> None:
+    """[OUTBOX 5/7: producer] Enqueue, not send. Currently no use case calls this."""
     link = build_verification_link(token)
     enqueue_email(
         db,
@@ -50,6 +51,7 @@ def create_password_reset_token(db: Session, user: User) -> PasswordResetToken:
 
 
 def send_password_reset_email(db: Session, user: User, token: str) -> None:
+    """[OUTBOX 5/7: producer] Enqueue, not send; the caller owns the UnitOfWork."""
     link = build_password_reset_link(token)
     enqueue_email(
         db,

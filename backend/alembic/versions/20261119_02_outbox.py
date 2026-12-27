@@ -1,4 +1,7 @@
-"""Expand: durable outbox for side effects dispatched after commit."""
+"""[OUTBOX 6/7] Expand: durable outbox for side effects dispatched after commit.
+
+The columns are explained in app/db/outbox.py (OutboxEvent). Schema changes need a new revision.
+"""
 
 from alembic import op
 import sqlalchemy as sa
@@ -12,6 +15,7 @@ migration_phase = 'expand'
 
 
 def upgrade():
+    """Only adds a table, so the previous API version keeps working during deployment."""
     require_phase(migration_phase)
     op.create_table(
         'outbox_events',
@@ -32,6 +36,7 @@ def upgrade():
 
 
 def downgrade():
+    """Deletes the queue, including undelivered emails, so it needs the contract phase."""
     require_phase('contract')
     op.drop_index('ix_outbox_events_dispatch', table_name='outbox_events')
     op.drop_table('outbox_events')
