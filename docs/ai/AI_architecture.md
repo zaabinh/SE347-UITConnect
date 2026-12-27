@@ -1,9 +1,9 @@
 # AI Draft & Discussion: Architecture and API Proposal
 
 > **Issue:** [#7 AI-01](https://github.com/zaabinh/SE347-UITConnect/issues/7) · **PR:** [#11](https://github.com/zaabinh/SE347-UITConnect/pull/11)
-> **Trạng thái:** `/internal/v1/draft` đã có ở AI Service với `FakeProvider` và `GeminiProvider`. Public API và Discussion vẫn là Proposed. Cập nhật 25/12/2026 sau PR #38.
+> **Trạng thái:** AI Draft đã triển khai từ AI Service tới giao diện (PR #38, #40, #41, #42), mặc định tắt. Chưa có `RedisUsageLimiter`. Discussion vẫn là Proposed. Cập nhật 27/12/2026.
 > **Phạm vi:** AI Draft (P0) và Discussion Assistant (P1). Embedding, semantic search và tag suggestion do Chiều phụ trách (#9, #25, PR #29, #30, #32).
-> **Nguồn chuẩn:** Ranh giới hệ thống theo [ARCHITECTURE.md](../development/ARCHITECTURE.md). Public API theo [API_CONTRACT.md](../API_CONTRACT.md). DTO trong file này là **đề xuất để review**, không phải contract chính thức.
+> **Nguồn chuẩn:** Ranh giới hệ thống theo [ARCHITECTURE.md](../development/ARCHITECTURE.md). Public API theo [API_CONTRACT.md](../API_CONTRACT.md). DTO của AI Draft trong file này đã vào contract, DTO của Discussion là **đề xuất để review**.
 
 ## 1. Quyết định đã chốt
 
@@ -51,23 +51,24 @@ flowchart LR
 
 AI Service không truy cập DB, không import code CoreAPI, không nhận user JWT. Frontend không gọi AI Service. Gemini API key chỉ nằm ở AI Service.
 
-### 2.1 Vị trí code đề xuất
+### 2.1 Vị trí code
 
 ```text
 backend/app/modules/ai/
   router.py         HTTP, auth, DTO
   schemas.py        Public DTO
   application.py    Điều phối use case
-  context.py        Lấy context công khai
-  limits.py         UsageLimiter, FakeUsageLimiter, RedisUsageLimiter
+  context.py        Lấy context công khai (chưa có, thuộc Discussion)
+  limits.py         UsageLimiter, FakeUsageLimiter, RedisUsageLimiter (chưa có)
 backend/app/core/ai_client.py    AIServiceClient dùng chung với embedding
 ai-service/
   generation.py     Router Draft, Discussion
   providers.py      ModelProvider, FakeProvider, GeminiProvider
-  prompts/          draft.v1.md, discussion.v1.md
+  prompts/          draft.v1.md, discussion.v1.md (chưa có)
+frontend/features/ai/            Khung "Soạn nháp với AI" ở trang tạo bài
 ```
 
-`AIServiceClient` đã có trên `develop` (PR #32), hiện chỉ có `embed()`. Khi thêm generation cần giữ bộ đếm lỗi và cooldown riêng, để Gemini lỗi không làm tắt semantic search và ngược lại. Timeout cũng cần đặt riêng vì `AI_TIMEOUT_MS` mặc định là 1000 ms cho embedding.
+`AIServiceClient` có `embed()` (PR #32) và `draft()` (PR #41). Generation dùng bộ đếm lỗi, cooldown, timeout và pool kết nối riêng, để Gemini lỗi không làm tắt semantic search và ngược lại. Timeout riêng vì `AI_TIMEOUT_MS` mặc định là 1000 ms cho embedding.
 
 ### 2.2 Quy tắc phụ thuộc
 
@@ -223,8 +224,8 @@ Cả hai endpoint dùng dependency `require_active_verified_user` (nhãn `active
 | 429 | `AI_QUOTA_EXCEEDED` | Hết lượt của user, kèm `Retry-After` |
 | 503 | `AI_UNAVAILABLE` | AI tắt, timeout, quá tải, hết ngân sách chung, Redis lỗi hoặc response không hợp lệ |
 
-Bình đã duyệt đề xuất và HTTP 503 trong review PR #11. `AI_CONTEXT_CHANGED` được duyệt ở review PR #38. Khi triển khai cần cập nhật API Contract và OpenAPI cùng PR. Lưu ý:
-- Contract hiện chưa khai báo status 503.
+Bình đã duyệt đề xuất và HTTP 503 trong review PR #11. `AI_CONTEXT_CHANGED` được duyệt ở review PR #38. Khi triển khai Discussion cần cập nhật API Contract và OpenAPI cùng PR. Lưu ý:
+- Contract của `POST /api/v1/ai/drafts` đã khai báo status 503 và header `Retry-After` (mục 22 của API Contract).
 - `problem()` trong `core/exceptions.py` đổi `detail` của **mọi** lỗi từ 500 trở lên thành `Internal server error.` Frontend vì vậy phải dựa vào `code`, không dựa vào `detail`, để hiện thông báo AI tạm không khả dụng.
 
 ## 5. Đề xuất Internal API
@@ -324,7 +325,7 @@ Các con số là điểm khởi đầu, cần chỉnh theo số đo thực tế
 - **Không hoàn lượt** khi AI Service có thể đã phát sinh token: timeout hoặc mất kết nối sau khi đã gửi, 500, 502, 504, output không hợp lệ, `content_blocked`.
 - Nếu hoàn lượt thất bại vì Redis lỗi, endpoint vẫn trả 503 và lượt đó coi như đã dùng.
 - Redis lỗi thì endpoint AI trả 503. Chức năng khác không bị ảnh hưởng.
-- `FakeUsageLimiter` dùng cho test và phát triển khi chưa có Redis. Không dùng ở staging hoặc production.
+- `FakeUsageLimiter` đếm trong bộ nhớ, dùng cho test và phát triển. Staging và production trả 503 cho tới khi có `RedisUsageLimiter`.
 
 **Giới hạn mỗi request.**
 
@@ -424,18 +425,19 @@ Mỗi lời gọi ghi `request_id`, `feature`, `status`, `prompt_version`, `mode
 | # | Nội dung | Trạng thái |
 |---|---|---|
 | 1 | Path, DTO, HTTP 503 | Bình đã duyệt. Đã duyệt thêm `AI_CONTEXT_CHANGED` ở PR #38 |
-| 2 | `AIServiceClient` | Chiều đã merge ở PR #32. Duy thêm method generation |
+| 2 | `AIServiceClient` | Chiều đã merge ở PR #32. Duy đã thêm `draft()` ở PR #41 |
 | 3 | Bốn thay đổi trên AI Service | Chiều đã merge ở PR #30 |
 | 4 | Gói Gemini | Free với dữ liệu giả trong giai đoạn thử nghiệm |
 | 5 | Quyền riêng tư và người dùng dưới 18 tuổi | Chưa giải quyết. Chưa bật cho người dùng thật |
-| 6 | Redis | Bình bàn giao sau. Tạm dùng `FakeUsageLimiter` |
+| 6 | Redis | Bình đã bàn giao client dùng chung ở PR #48. Duy làm `RedisUsageLimiter`. Cần chốt việc mất số đếm khi Redis khởi động lại trước khi bật ở production |
+| 7 | Hoàn lượt khi AI Service chưa xử lý request | Bình đã duyệt ở PR #41 |
 
 ## 11. Thứ tự triển khai
 
-1. **PR A, AI Service:** `ModelProvider`, `FakeProvider`, prompt `draft.v1`, `/internal/v1/draft`.
-2. **PR B, AI Service:** `GeminiProvider`, chạy thử local với dữ liệu giả.
-3. **PR C, CoreAPI:** module `ai`, `UsageLimiter`, `POST /api/v1/ai/drafts`, cập nhật OpenAPI theo quy trình API-01.
-4. **PR D:** Discussion Assistant ở cả hai phía.
-5. **Bàn giao cho Bình:** README, `.env.example`, kết quả test và số đo.
-
-Nút AI Draft trên frontend đã được gỡ ở FE-03. Chỉ thêm lại khi PR C hoạt động.
+1. **Đã xong, AI Service (PR #38):** `ModelProvider`, `FakeProvider`, prompt `draft.v1`, `/internal/v1/draft`.
+2. **Đã xong, AI Service (PR #40):** `GeminiProvider`, chạy thử local với dữ liệu giả.
+3. **Đã xong, CoreAPI (PR #41):** module `ai`, `UsageLimiter`, `POST /api/v1/ai/drafts`, cập nhật OpenAPI theo quy trình API-01.
+4. **Đã xong, frontend (PR #42):** khung "Soạn nháp với AI", mặc định ẩn.
+5. **Tiếp theo:** `RedisUsageLimiter`, chạy trọn luồng với Gemini thật và bộ đánh giá ở mục 9.
+6. **Sau đó:** Discussion Assistant ở cả hai phía.
+7. **Bàn giao cho Bình:** README, `.env.example`, kết quả test và số đo.

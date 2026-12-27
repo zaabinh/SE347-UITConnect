@@ -557,6 +557,167 @@ test('editor permits manual entry during a catalog failure and refreshes stale r
   assert.equal(listeners.size, 0);
 });
 
+const aiDraft = {
+  title: 'Bản nháp AI', content: 'Đoạn một\n\nĐoạn hai', prompt_version: 'draft.v1',
+  suggested_tags: [{ id: 1, name: 'Python', slug: 'python' }, { id: 2, name: 'redis', slug: 'redis' }],
+};
+
+function aiPanel(props = {}) {
+  const harness = componentHarness('features/ai/AiDraftPanel.tsx', [], {
+    '@/shared/i18n': { useI18n: () => ({ t: (key) => key, locale: 'vi' }) },
+    '@/shared/ui/Button': { __esModule: true, default: () => null },
+  });
+  const used = [];
+  const render = () => harness.render({ replacesText: false, onUse: (draft) => used.push(draft), ...props });
+  const find = (predicate) => findProps(render(), predicate);
+  const type = (id, value) => find((p) => p.id === id).onChange({ target: { value } });
+  return {
+    harness, used, find, type,
+    submit: () => find((p) => p.onSubmit).onSubmit({ preventDefault() {} }),
+    button: (label) => find((p) => p.children === label && p.onClick),
+    submitButton: () => find((p) => p.type === 'submit'),
+    alert: () => find((p) => p.role === 'alert')?.children,
+  };
+}
+
+test('AI draft sends trimmed input to the frozen endpoint and waits for the user to accept it', async () => {
+  reset();
+  reply = () => ({ data: aiDraft });
+  const panel = aiPanel();
+  assert.equal(panel.submitButton().disabled, true);
+  panel.type('ai-draft-topic', ' abc  ');
+  assert.equal(panel.submitButton().disabled, true);
+  await panel.submit();
+  assert.equal(requests.length, 0);
+  panel.type('ai-draft-topic', '  Học Python ');
+  panel.type('ai-draft-points', ' Ý một \n\n  Ý hai\n');
+  panel.type('ai-draft-tone', 'friendly');
+  await panel.submit();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].method, 'post');
+  assert.equal(requests[0].url, '/ai/drafts');
+  assert.equal(requests[0].headers.get('Authorization'), 'Bearer access-old');
+  assert.ok(requests[0].timeout > 20000, 'CoreAPI may take 20 seconds');
+  assert.deepEqual(body(), { topic: 'Học Python', key_points: ['Ý một', 'Ý hai'], tone: 'friendly', language: 'vi' });
+  assert.deepEqual(panel.used, []);
+  panel.button('aiDraftUse').onClick();
+  assert.deepEqual(panel.used, [aiDraft]);
+  assert.equal(panel.button('aiDraftUse'), undefined);
+
+  panel.type('ai-draft-language', 'en');
+  await panel.submit();
+  assert.equal(body().language, 'en');
+  panel.button('aiDraftDiscard').onClick();
+  assert.equal(panel.used.length, 1);
+});
+
+test('AI draft limits count key points like the API and never send an invalid request', async () => {
+  reset();
+  reply = () => ({ data: aiDraft });
+  const panel = aiPanel();
+  panel.type('ai-draft-topic', '😀😀😀');
+  assert.equal(panel.submitButton().disabled, true, 'Three code points, six UTF-16 units');
+  panel.type('ai-draft-topic', 'Chủ đề');
+  for (const [points, invalid] of [
+    [Array(8).fill('x'.repeat(300)).join('\n'), false], [Array(9).fill('x').join('\n'), true], ['x'.repeat(301), true], ['\n \n', false],
+  ]) {
+    panel.type('ai-draft-points', points);
+    assert.equal(panel.submitButton().disabled, invalid);
+    assert.equal(panel.find((p) => p.id === 'ai-draft-points')['aria-invalid'], invalid);
+  }
+  panel.type('ai-draft-points', 'x'.repeat(301));
+  await panel.submit();
+  assert.equal(requests.length, 0);
+});
+
+test('AI draft explains quota, blocked content and outages by problem code and keeps the previous draft', async () => {
+  reset();
+  const panel = aiPanel({ replacesText: true });
+  panel.type('ai-draft-topic', 'Chủ đề');
+  reply = () => ({ data: aiDraft });
+  await panel.submit();
+  const fail = (status, code, headers = {}) => {
+    reply = (config) => {
+      const error = problem(config, status);
+      error.response.data.code = code;
+      error.response.headers = headers;
+      throw error;
+    };
+  };
+  for (const [status, code, message] of [
+    [422, 'AI_CONTENT_BLOCKED', 'aiDraftBlocked'], [422, 'VALIDATION_ERROR', 'aiDraftInvalid'],
+    [503, 'AI_UNAVAILABLE', 'aiDraftUnavailable'], [500, 'INTERNAL_ERROR', 'aiDraftUnavailable'],
+    [429, 'AI_QUOTA_EXCEEDED', 'aiDraftQuota'],
+  ]) {
+    fail(status, code);
+    await panel.submit();
+    assert.deepEqual([panel.alert()].flat().filter(Boolean), [message]);
+    assert.ok(panel.button('aiDraftReplace'));
+  }
+  fail(429, 'AI_QUOTA_EXCEEDED', { 'retry-after': '3600' });
+  await panel.submit();
+  assert.match(panel.alert().join(''), /^aiDraftQuota aiDraftResetAt \d{2}:\d{2}\.$/);
+  reply = () => { throw new axios.AxiosError('Network Error', 'ERR_NETWORK'); };
+  await panel.submit();
+  assert.deepEqual([panel.alert()].flat().filter(Boolean), ['aiDraftUnavailable']);
+  reply = () => ({ data: aiDraft });
+  await panel.submit();
+  assert.equal(panel.alert(), undefined);
+});
+
+test('AI draft sends one request at a time and ignores answers after cancel or unmount', async () => {
+  reset();
+  let finish;
+  reply = () => new Promise((resolve) => { finish = resolve; });
+  const panel = aiPanel();
+  panel.type('ai-draft-topic', 'Chủ đề');
+  const first = panel.submit();
+  await new Promise(setImmediate);
+  await panel.submit();
+  assert.equal(requests.length, 1);
+  panel.button('cancel').onClick();
+  assert.equal(requests[0].signal.aborted, true);
+  finish({ data: aiDraft });
+  await first;
+  assert.equal(panel.button('aiDraftUse'), undefined);
+  assert.equal(panel.alert(), undefined);
+  assert.equal(panel.button('cancel'), undefined);
+
+  const second = panel.submit();
+  await new Promise(setImmediate);
+  assert.ok(panel.button('cancel'));
+  panel.harness.effects[0]()();
+  assert.equal(requests[1].signal.aborted, true);
+  finish({ data: aiDraft });
+  await second;
+});
+
+test('AI draft appears only on new posts and autosaves chosen text, image and tags', async (t) => {
+  reset();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const props = { mode: 'create', userId: identity.id, draftKey: 'create',
+    initialValue: { title: '', content: ' ', tags: ['redis'], image: 'cover.png' },
+    onSubmit: async (draft) => { submitted = draft; return true; } };
+  const key = `uitconnect:post-draft:${identity.id}:create`;
+  const panel = (editor, mode) => findProps(editor.render({ ...props, mode }), (p) => p.onUse);
+  let submitted;
+  assert.equal(panel(postEditorHarness(), 'create'), undefined, 'Hidden by default');
+  process.env.NEXT_PUBLIC_AI_DRAFT_ENABLED = 'true';
+  t.after(() => { delete process.env.NEXT_PUBLIC_AI_DRAFT_ENABLED; });
+  assert.equal(panel(postEditorHarness(), 'edit'), undefined);
+  const editor = postEditorHarness();
+  assert.equal(panel(editor, 'create').replacesText, false);
+  panel(editor, 'create').onUse(aiDraft);
+  assert.equal(panel(editor, 'create').replacesText, true);
+  t.mock.timers.tick(500);
+  const expected = { title: aiDraft.title, content: aiDraft.content, tags: ['redis', 'python'], image: 'cover.png' };
+  assert.deepEqual(JSON.parse(localStorage.getItem(key)), expected);
+  assert.equal(findProps(postEditorHarness().render(props), (p) => p.id === 'post-title').value, aiDraft.title);
+  await findProps(editor.render(props), (p) => p.children === 'editorPublish').onClick();
+  assert.deepEqual(submitted, expected);
+  assert.equal(localStorage.getItem(key), null);
+});
+
 test('create and edit submit only chosen tags and preserve requests for moderation', async () => {
   reset();
   const post = { ...postFixture, user_id: identity.id, tags: ['redis'], requested_new_tags: ['proposed'] };
@@ -608,6 +769,56 @@ test('R2 cover changes participate in account-scoped autosave and removal', asyn
   t.mock.timers.tick(500);
   assert.equal(JSON.parse(localStorage.getItem(key)).coverMediaId, null);
   assert.deepEqual(discarded, [id]);
+});
+
+test('AI draft and R2 cover coexist through autosave, failed publish and successful publish', async (t) => {
+  reset();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  process.env.NEXT_PUBLIC_AI_DRAFT_ENABLED = 'true';
+  t.after(() => { delete process.env.NEXT_PUBLIC_AI_DRAFT_ENABLED; });
+  const id = '33333333-3333-4333-8333-333333333333';
+  let finishUpload;
+  const mocks = { '@/features/media/api': {
+    ...media,
+    uploadPostCover: () => new Promise((resolve) => { finishUpload = resolve; }),
+    discardCover: async () => assert.fail('The selected cover must not be discarded by AI or publishing'),
+  } };
+  const navigations = [];
+  const screen = componentHarness('features/posts/screens/CreatePostPage.tsx', [], {
+    '@/features/auth/useAuthGuard': { useAuthGuard: () => ({ isCheckingAuth: false, userId: identity.id }) },
+    'next/navigation': { useRouter: () => ({ push: (url) => navigations.push(url) }) },
+  });
+  const createProps = findProps(screen.render(), (p) => p.mode === 'create');
+  const props = { ...createProps, initialValue: { title: '', content: '', tags: ['redis'], image: '' } };
+  const key = `uitconnect:post-draft:${identity.id}:create`;
+  const editor = postEditorHarness(mocks);
+  const render = () => editor.render(props);
+  const upload = findProps(render(), (p) => p.type === 'file').onChange({
+    target: { files: [new File(['png'], 'cover.png', { type: 'image/png' })] },
+  });
+  // Accept AI text while cover verification is still pending.
+  findProps(render(), (p) => p.onUse).onUse(aiDraft);
+  finishUpload(id);
+  await upload;
+  t.mock.timers.tick(500);
+  const expected = { title: aiDraft.title, content: aiDraft.content, tags: ['redis', 'python'], image: '', coverMediaId: id };
+  assert.deepEqual(JSON.parse(localStorage.getItem(key)), expected);
+  const recovered = postEditorHarness(mocks).render(props);
+  assert.equal(findProps(recovered, (p) => p.id === 'post-title').value, aiDraft.title);
+  assert.equal(findProps(recovered, (p) => p.mediaId === id).mediaId, id);
+
+  reply = (request) => { throw problem(request, 503); };
+  await findProps(render(), (p) => p.children === 'editorPublish').onClick();
+  assert.deepEqual(JSON.parse(localStorage.getItem(key)), expected);
+  assert.deepEqual(navigations, []);
+
+  reply = () => ({ data: { id: 42, status: 'pending' } });
+  await findProps(render(), (p) => p.children === 'editorPublish').onClick();
+  assert.deepEqual(body(), {
+    title: aiDraft.title, content: aiDraft.content, cover_media_id: id, tags: ['redis', 'python'],
+  });
+  assert.deepEqual(navigations, ['/post/42']);
+  assert.equal(localStorage.getItem(key), null);
 });
 
 test('post cover sends only raw bytes to R2 and waits for verification before attaching', async (t) => {
