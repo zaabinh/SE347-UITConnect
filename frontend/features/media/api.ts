@@ -16,6 +16,7 @@ export function coverErrorKey(error: unknown) {
     case 'PAYLOAD_TOO_LARGE': return 'coverTooLarge';
     case 'MEDIA_TYPE_NOT_ALLOWED': return 'coverUnsupported';
     case 'MEDIA_INVALID_IMAGE': return 'coverInvalid';
+    case 'BAD_REQUEST': // POST /media/images: the content is not the declared type.
     case 'MEDIA_METADATA_MISMATCH': return 'coverMismatch';
     case 'MEDIA_UPLOAD_EXPIRED': return 'coverExpired';
     case 'MEDIA_VERIFICATION_BUSY': return 'coverBusy';
@@ -32,8 +33,38 @@ function checkImage(file: File) {
   if (!['image/jpeg', 'image/png'].includes(file.type)) throw new ImageUploadError('MEDIA_TYPE_NOT_ALLOWED', 'Choose a JPEG or PNG image.');
 }
 
-// The existing multipart API is still used by profile and onboarding avatars.
-export async function uploadImage(file: File) {
+const AVATAR_MAX_SIDE = 512;
+
+// The server refuses images over 8 million pixels, which a normal phone photo exceeds.
+// Any browser problem returns the original file, and the server then decides.
+async function shrinkAvatar(file: File) {
+  if (!['image/jpeg', 'image/png'].includes(file.type)) return file;
+  try {
+    // 'from-image' applies the phone's rotation, which the canvas copy would otherwise lose.
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    try {
+      const scale = AVATAR_MAX_SIDE / Math.max(bitmap.width, bitmap.height);
+      if (scale >= 1) return file;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      const context = canvas.getContext('2d');
+      if (!context) return file;
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, file.type, 0.9));
+      return blob?.type === file.type ? new File([blob], file.name, { type: file.type }) : file;
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    return file;
+  }
+}
+
+// Avatars go through the API, unlike post covers, and get a permanent public address.
+export async function uploadImage(original: File) {
+  const file = await shrinkAvatar(original);
   checkImage(file);
   const form = new FormData();
   form.append('file', file);

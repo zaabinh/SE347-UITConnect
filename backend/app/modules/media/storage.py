@@ -11,6 +11,9 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from .policy import MAX_BYTES, UPLOAD_TTL, MediaError
 
+# Avatar names are random and never reused, so browsers may keep a copy for a year.
+AVATAR_CACHE_CONTROL = "public, max-age=31536000, immutable"
+
 
 @lru_cache(maxsize=1)
 def configured_storage():
@@ -96,8 +99,11 @@ class R2Storage:
         info = self._call("head_object", Bucket=self.config.uploads_bucket, Key=key)
         if info["ContentLength"] > MAX_BYTES:
             raise MediaError("PAYLOAD_TOO_LARGE")
-        response = self._call("get_object", Bucket=self.config.uploads_bucket, Key=key)
-        body = response["Body"]
+        return self._read(self.config.uploads_bucket, key)
+
+    def _read(self, bucket: str, key: str) -> bytes:
+        """Download an object, stopping one byte after MAX_BYTES. Callers check the key first."""
+        body = self._call("get_object", Bucket=bucket, Key=key)["Body"]
         try:
             data = bytearray()
             while len(data) <= MAX_BYTES:
@@ -118,6 +124,17 @@ class R2Storage:
         self._call("put_object", Bucket=self.config.media_bucket, Key=key, Body=image.data,
                    ContentType=image.content_type, CacheControl="private, no-store",
                    ContentDisposition='inline; filename="image.' + image.extension + '"')
+
+    def write_avatar(self, key: str, image) -> None:
+        """Store a re-encoded avatar in the media bucket."""
+        self._key(key, "avatars/")
+        self._call("put_object", Bucket=self.config.media_bucket, Key=key, Body=image.data,
+                   ContentType=image.content_type, CacheControl=AVATAR_CACHE_CONTROL)
+
+    def read_avatar(self, key: str) -> bytes:
+        """Return an avatar's bytes; the prefix check keeps private covers out of reach."""
+        self._key(key, "avatars/")
+        return self._read(self.config.media_bucket, key)
 
     def create_read_url(self, key: str, ttl: int) -> str:
         self._key(key, "post-covers/")

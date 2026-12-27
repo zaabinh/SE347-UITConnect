@@ -8,7 +8,7 @@ import { getErrorDetail, getStoredUser } from '@/shared/api/axios';
 import { fetchCurrentUser } from '@/features/auth/api';
 import { completeProfile } from '@/features/users/api';
 import { getTags } from '@/features/tags/api';
-import { uploadImage } from '@/features/media/api';
+import { coverErrorKey, uploadImage } from '@/features/media/api';
 import { useI18n } from '@/shared/i18n';
 
 const MAJORS = [
@@ -146,7 +146,7 @@ function CompleteProfileContent() {
       const url = await uploadImage(file);
       setForm((prev) => ({ ...prev, avatarUrl: url }));
     } catch (error) {
-      setError(getErrorDetail(error, t('profileUploadFailed')));
+      setError(t(coverErrorKey(error)));
       return;
     } finally {
       setUploading(false);
