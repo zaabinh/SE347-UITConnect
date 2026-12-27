@@ -36,7 +36,14 @@ jobs:
           pip install --only-binary :all: --no-deps -e .
       - name: Run tests with branch coverage
         run: |
-          python -m coverage run -m pytest -q
+          set +e
+          python -m coverage run -m pytest -q --junitxml=pytest-results.xml
+          test_status=$?
+          set -e
+          if [ "$test_status" -ne 0 ]; then
+            python -c "import xml.etree.ElementTree as ET; from pathlib import Path; p=Path('pytest-results.xml'); root=ET.parse(p).getroot() if p.exists() else None; failures=[f'{case.get(\"name\")}: {failure.get(\"message\")} {\" \".join(failure.itertext())}' for case in root.iter('testcase') for failure in list(case) if failure.tag in {'failure','error'}] if root is not None else ['JUnit report missing']; [print('::error title=Backend test failure::'+failure.replace('\n',' ')[:1200]) for failure in failures]"
+            exit "$test_status"
+          fi
           python -m coverage xml -o coverage.xml
           sed -i 's|<source>app</source>|<source>backend/app</source>|' coverage.xml
           grep -q '<source>backend/app</source>' coverage.xml
