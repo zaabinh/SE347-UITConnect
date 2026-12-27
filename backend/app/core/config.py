@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     ai_draft_enabled: bool = False
     ai_generation_timeout_ms: int = Field(default=20000, ge=1, le=30000)
     ai_draft_daily_limit: int = Field(default=5, ge=1, le=1000)
+    ai_moderation_enabled: bool = False
+    ai_moderation_daily_limit: int = Field(default=20, ge=1, le=1000)
     ai_global_daily_limit: int = Field(default=50, ge=1, le=100000)
     semantic_search_enabled: bool = False
     embedding_precompute_enabled: bool = False

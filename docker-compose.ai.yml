@@ -9,10 +9,12 @@ services:
       SEMANTIC_SEARCH_ENABLED: "${SEMANTIC_SEARCH_ENABLED:-false}"
       EMBEDDING_PRECOMPUTE_ENABLED: "${EMBEDDING_PRECOMPUTE_ENABLED:-false}"
       AI_DRAFT_ENABLED: "${AI_DRAFT_ENABLED:-false}"
+      AI_MODERATION_ENABLED: "${AI_MODERATION_ENABLED:-false}"
   frontend:
     build:
       args:
         NEXT_PUBLIC_AI_DRAFT_ENABLED: "${AI_DRAFT_ENABLED:-false}"
+        NEXT_PUBLIC_AI_MODERATION_ENABLED: "${AI_MODERATION_ENABLED:-false}"
   ai-service:
     profiles: [ai]
     build: ./ai-service

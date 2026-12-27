@@ -204,6 +204,16 @@
       "security": "active_user"
     },
     {
+      "legacy": [],
+      "method": "POST",
+      "path": "/api/v1/ai/posts/{post_id}/moderation-suggestions",
+      "operation_id": "ai_suggest_post_moderation",
+      "response": "AIModerationSuggestionResponse",
+      "status": 200,
+      "request": "AIModerationSuggestionRequest",
+      "security": "admin"
+    },
+    {
       "legacy": [
         "POST /auth/forgot-password"
       ],

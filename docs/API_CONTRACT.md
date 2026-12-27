@@ -1,6 +1,6 @@
 # UITConnect V2 — REST API Contract v1
 
-<!-- OPENAPI_CONTRACT_SHA256: 611827971d5aa021c15651cd281677588890baa6807eae93f9d94ccc1cb2485e -->
+<!-- OPENAPI_CONTRACT_SHA256: d38136f95654e6135424f94f137c26784b5d21729d11a21ab384274ab1943b24 -->
 
 > Tài liệu REST API có thẩm quyền duy nhất, viết theo router đã đăng ký, DTO và application/domain service. OpenAPI 3.1 được sinh từ ứng dụng tại `/openapi.json`; không có bản OpenAPI viết tay cạnh tranh. Giá trị ID/token trong ví dụ chỉ minh họa, không phải credential dùng được.
 
@@ -8,7 +8,7 @@
 
 UITConnect V2 dùng Modular Monolith: FastAPI/Pydantic v2 → application service → domain/repository → SQLAlchemy/SQL Server, Unit of Work và Transactional Outbox. Central router chỉ ghép module; router không sở hữu commit. Unified entrypoint vẫn là `python -m app`.
 
-Base URL local: `http://localhost:8000`; API nghiệp vụ: `{BASE_URL}/api/v1`. Frontend dùng cấu hình API origin tương ứng. Có **61 endpoint nghiệp vụ**, **63 REST operations** nếu tính `GET /` và `GET /health`. Swagger `/docs`, ReDoc `/redoc`, OpenAPI `/openapi.json` và static `/uploads/{filename}` là hạ tầng do framework phục vụ, không được tính thành operation REST trong bảng OpenAPI. Không có alias endpoint cũ hoặc route business ngoài `/api/v1`.
+Base URL local: `http://localhost:8000`; API nghiệp vụ: `{BASE_URL}/api/v1`. Frontend dùng cấu hình API origin tương ứng. Có **66 endpoint nghiệp vụ**, **68 REST operations** nếu tính `GET /` và `GET /health`. Swagger `/docs`, ReDoc `/redoc`, OpenAPI `/openapi.json` và static `/uploads/{filename}` là hạ tầng do framework phục vụ, không được tính thành operation REST trong bảng OpenAPI. Không có alias endpoint cũ hoặc route business ngoài `/api/v1`.
 
 Request/response thường là `application/json`; upload dùng `multipart/form-data`; lỗi là `application/problem+json`; redirect OAuth là 307; 204 không có body. Bearer access JWT được gửi qua `Authorization`; refresh token trong JSON chỉ dùng cho refresh/logout. Không đổi kiến trúc JWT/session/OAuth trong đợt chuẩn hóa này.
 
@@ -102,6 +102,7 @@ Success: 200 đọc/cập nhật có representation, 201 tạo, 202 đã tiếp 
 | `DELETE` | `/api/v1/admin/users/{user_id}/ban` | Thiết lập user active | admin | `Không có` | `AdminUserResponse` | 200 |
 | `PUT` | `/api/v1/admin/users/{user_id}/ban` | Thiết lập user bị ban | admin | `BanUserRequest` | `AdminUserResponse` | 200 |
 | `POST` | `/api/v1/ai/drafts` | Tạo bản nháp bài viết bằng AI | active_user | `AIDraftRequest` | `AIDraftResponse` | 200 |
+| `POST` | `/api/v1/ai/posts/{post_id}/moderation-suggestions` | Nhờ AI xem trước bài chờ duyệt | admin | `AIModerationSuggestionRequest` | `AIModerationSuggestionResponse` | 200 |
 | `POST` | `/api/v1/auth/forgot-password` | Yêu cầu đặt lại password | public | `ForgotPasswordRequest` | `MessageResponse` | 202 |
 | `GET` | `/api/v1/auth/google/callback` | Nhận Google OAuth callback | public | `Không có` | `Redirect + Location` | 307 |
 | `GET` | `/api/v1/auth/google/login` | Bắt đầu Google OAuth | public | `Không có` | `Redirect + Location` | 307 |
@@ -2635,7 +2636,7 @@ topic và từng key_points được trim trước khi kiểm tra; mỗi key_poi
 | `topic` | `string` | Có | Không | minLength=5; maxLength=200 | Chủ đề bài viết cần soạn nháp. |
 | `key_points` | `string[]` | Không | Không | maxItems=8 | Các ý chính muốn có trong bản nháp. |
 | `tone` | `string` | Không | Không | enum=["neutral", "friendly", "academic"]; mặc định="neutral" | Giọng văn của bản nháp. |
-| `language` | `string` | Không | Không | enum=["vi", "en"]; mặc định="vi" | Ngôn ngữ của bản nháp. |
+| `language` | `string` | Không | Không | enum=["vi", "en"]; mặc định="vi" | Ngôn ngữ của phần văn bản do AI viết. |
 
 ### `AIDraftResponse`
 
@@ -2644,6 +2645,31 @@ topic và từng key_points được trim trước khi kiểm tra; mỗi key_poi
 | `title` | `string` | Có | Không | minLength=5; maxLength=255 | Văn bản do AI sinh, chưa lưu; user cần kiểm tra và sửa trước khi đăng. |
 | `content` | `string` | Có | Không | minLength=1; maxLength=3000 | Văn bản do AI sinh, chưa lưu; user cần kiểm tra và sửa trước khi đăng. |
 | `suggested_tags` | `SuggestedTag[]` | Có | Không | maxItems=5 | Tag đang tồn tại được gợi ý cho bản nháp; có thể rỗng. |
+| `prompt_version` | `string` | Có | Không | — | Phiên bản prompt đã dùng, để đối chiếu khi đánh giá chất lượng. |
+
+### `AIModerationFlag`
+
+| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `category` | `string` | Có | Không | enum=["spam", "harassment", "hate_speech", "violence", "misinformation", "other"] | Nhãn nghi vấn, cùng tập giá trị với reason của report. |
+| `quote` | `string / null` | Có | Có | maxLength=500 | Đoạn trích có trong bài; null nếu AI không trích hoặc trích sai. |
+| `explanation` | `string` | Có | Không | minLength=1; maxLength=500 | Lý do AI gắn nhãn. |
+
+### `AIModerationSuggestionRequest`
+
+`additionalProperties=false`: không chấp nhận field lạ.
+
+| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `language` | `string` | Không | Không | enum=["vi", "en"]; mặc định="vi" | Ngôn ngữ của phần văn bản do AI viết. |
+
+### `AIModerationSuggestionResponse`
+
+| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `summary` | `string` | Có | Không | minLength=1; maxLength=1000 | AI tóm tắt trung lập nội dung bài. |
+| `flags` | `AIModerationFlag[]` | Có | Không | maxItems=10 | Những chỗ AI đề nghị admin chú ý; có thể rỗng. |
+| `truncated` | `boolean` | Có | Không | — | true nếu AI chỉ được đọc một phần nội dung hoặc tag của bài. |
 | `prompt_version` | `string` | Có | Không | — | Phiên bản prompt đã dùng, để đối chiếu khi đánh giá chất lượng. |
 
 ### `AdminAnalyticsResponse`
@@ -3296,11 +3322,12 @@ Tất cả lỗi HTTP được handler chuẩn hóa về RFC 9457 `application/p
 | `NOT_FOUND` | 404 | Resource thiếu/deleted, notification không thuộc recipient, parent/comment sai post; login với tài khoản thiếu hiện cũng dùng 404. |
 | `CONFLICT` | 409 | Report trùng, update tag trùng hoặc xung đột nghiệp vụ không có code riêng. |
 | `CONCURRENT_MODIFICATION` | 409 | Không lấy được SQL Server aggregate lock trong thời gian chờ; cân nhắc retry theo tính idempotent. |
-| `POST_ALREADY_MODERATED` | 409 | Post đã có trạng thái terminal khác quyết định yêu cầu. |
+| `POST_ALREADY_MODERATED` | 409 | Post đã có trạng thái terminal khác quyết định yêu cầu, hoặc không còn pending khi nhờ AI xem trước. |
 | `REPORT_ALREADY_MODERATED` | 409 | Report đã rời pending và status/action khác quyết định cũ. |
+| `AI_CONTEXT_CHANGED` | 409 | Bài bị sửa trong lúc chờ AI nên kết quả bị bỏ; có thể thử lại. |
 | `PAYLOAD_TOO_LARGE` | 413 | File ảnh >5 MiB hoặc request multipart >6 MiB. |
 | `VALIDATION_ERROR` | 422 | Sai kiểu, thiếu field, giới hạn/pattern/enum sai, empty PATCH, null/extra bị cấm. |
-| `AI_CONTENT_BLOCKED` | 422 | Nhà cung cấp AI từ chối nội dung đã nhập; không có `errors`. |
+| `AI_CONTENT_BLOCKED` | 422 | Nhà cung cấp AI từ chối nội dung được gửi; không có `errors`. |
 | `RATE_LIMITED` | 429 | Dự phòng hợp đồng; chưa có limiter chung. |
 | `AI_QUOTA_EXCEEDED` | 429 | User hết lượt AI trong ngày UTC; `Retry-After` là số giây tới lần đặt lại. |
 | `METHOD_NOT_ALLOWED` | 405 | Dùng method chưa đăng ký. |
@@ -3368,7 +3395,7 @@ Ví dụ thiếu Bearer token:
 | public | `auth_forgot_password`, `auth_google_callback`, `auth_google_login`, `auth_login`, `auth_logout`, `auth_refresh`, `auth_register`, `auth_resend_verification`, `auth_reset_password`, `auth_verify_email`, `system_root`, `system_health` | Public: không yêu cầu Authorization. |
 | authenticated | `auth_me`, `media_upload_image`, `users_complete_profile`, `users_get_by_id` | Bearer access JWT hợp lệ; user tồn tại, không deleted/banned. Cho phép profile chưa hoàn thành; không yêu cầu role cụ thể. |
 | active_user | `ai_generate_draft`, `feed_list`, `notifications_list`, `notifications_delete`, `notifications_mark_read`, `posts_create`, `posts_delete`, `posts_get_by_id`, `posts_update`, `posts_unbookmark`, `posts_bookmark`, `comments_list`, `comments_create`, `comments_create_report`, `posts_unlike`, `posts_like`, `posts_create_report`, `posts_share`, `posts_record_view`, `recommendations_list_collaborative`, `recommendations_list_similar`, `recommendations_list_profile`, `recommendations_get_profile_analysis`, `recommendations_get_profile_summary`, `recommendations_list_trending`, `tags_list`, `recommendations_list_trending_tags`, `users_get_profile`, `users_list_comments`, `users_list_posts`, `users_get_current`, `users_update_current`, `users_list_bookmarks`, `users_unfollow`, `users_follow`, `comments_update`, `comments_delete`, `comments_like`, `comments_unlike` | Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. |
-| admin | `admin_get_analytics`, `admin_list_pending_posts`, `admin_moderate_post`, `admin_list_reports`, `admin_moderate_report`, `admin_list_tags`, `admin_create_tag`, `admin_delete_tag`, `admin_update_tag`, `admin_list_users`, `admin_unban_user`, `admin_ban_user` | Bearer access JWT; user active, profile đã hoàn thành và role=admin (không phân biệt hoa thường). |
+| admin | `admin_get_analytics`, `admin_list_pending_posts`, `admin_moderate_post`, `admin_list_reports`, `admin_moderate_report`, `admin_list_tags`, `admin_create_tag`, `admin_delete_tag`, `admin_update_tag`, `admin_list_users`, `admin_unban_user`, `admin_ban_user`, `ai_suggest_post_moderation` | Bearer access JWT; user active, profile đã hoàn thành và role=admin (không phân biệt hoa thường). |
 
 Ownership bổ sung: users/me và bookmarks chỉ chính mình; notification chỉ recipient; post update chỉ tác giả; post delete tác giả/admin; membership me chỉ người gọi; post visibility V áp dụng interaction/comment; similar chỉ dùng nguồn active và trả rỗng nếu không đủ điều kiện. Profile công khai/author DTO không có email; auth/me/current profile chỉ chính mình; AdminUserResponse có email dành riêng admin. Role kiểm tra server-side, client ẩn nút không thay quyền.
 
@@ -3477,11 +3504,11 @@ Kiểm tra tích hợp cần SQL Server/migration/provider/email thật phải c
 | `PUT /api/posts/{post_id}` | `PATCH /api/v1/posts/{post_id}` | Chuyển prefix/path/method theo bảng; DTO/error/status chuẩn hóa ở contract chi tiết. |
 | `PUT /users/me` | `PATCH /api/v1/users/me` | Chuyển prefix/path/method theo bảng; DTO/error/status chuẩn hóa ở contract chi tiết. |
 
-Operation mới `POST /api/v1/posts/{post_id}/views` thay side effect cũ của GET, không làm mất capability. Phép đếm: 58 + 2 do tách hai toggle + 1 do tách view − 1 do gộp approve/reject = **60 business**. Tính cả `GET /` và `GET /health` giữ nguyên: **60 tổng legacy → 62 tổng v1**; chỉ tính nghiệp vụ: **58 → 60**. Sau migration, AI-01 thêm `POST /api/v1/ai/drafts` không có route legacy tương ứng: **61 business, 63 tổng v1**. Các capability legacy còn lại được giữ; thay đổi ownership/schema bảo vệ dữ liệu riêng tư là thay đổi có chủ ý, không alias.
+Operation mới `POST /api/v1/posts/{post_id}/views` thay side effect cũ của GET, không làm mất capability. Phép đếm: 58 + 2 do tách hai toggle + 1 do tách view − 1 do gộp approve/reject = **60 business**. Tính cả `GET /` và `GET /health` giữ nguyên: **60 tổng legacy → 62 tổng v1**; chỉ tính nghiệp vụ: **58 → 60**. Các operation thêm sau migration không có route legacy tương ứng: `POST /api/v1/ai/drafts`, bốn operation sửa/xóa/thích/bỏ thích bình luận và `POST /api/v1/ai/posts/{post_id}/moderation-suggestions`. Hiện có **66 business, 68 tổng v1**. Các capability legacy còn lại được giữ; thay đổi ownership/schema bảo vệ dữ liệu riêng tư là thay đổi có chủ ý, không alias.
 
 ## 18. Inventory frontend sử dụng API (Frontend API Consumption Inventory)
 
-Bao phủ **67 operations**: **51 Integrated**, **0 Mocked**, **4 Planned**, **12 No Consumer**.
+Bao phủ **68 operations**: **52 Integrated**, **0 Mocked**, **4 Planned**, **12 No Consumer**.
 
 Integrated xác nhận call site trong luồng ứng dụng đang được mount/import từ page; không đồng nghĩa đã chạy browser hoặc production smoke. Chỉ có helper chưa được gọi là No Consumer. Planned cần ý định rõ ràng; Google Deferred thuộc nhóm này. Mocked nghĩa là luồng thay response API bằng mock; các card mẫu độc lập không biến analytics API thật thành Mocked.
 
@@ -3503,6 +3530,7 @@ Bảng ghi call site và các page tới được qua local import/re-export/dyn
 | `DELETE /api/v1/admin/users/{user_id}/ban` | `admin_unban_user` | [features/admin/api.ts :: unbanUser](../frontend/features/admin/api.ts) | [features/admin/screens/DashboardPage.tsx :: unbanUser](../frontend/features/admin/screens/DashboardPage.tsx)<br>Pages: [app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx) | Integrated | Đông (QuangDong-2006) | Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment. |
 | `PUT /api/v1/admin/users/{user_id}/ban` | `admin_ban_user` | [features/admin/api.ts :: banUser](../frontend/features/admin/api.ts) | [features/admin/screens/DashboardPage.tsx :: banUser](../frontend/features/admin/screens/DashboardPage.tsx)<br>Pages: [app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx) | Integrated | Đông (QuangDong-2006) | Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment. |
 | `POST /api/v1/ai/drafts` | `ai_generate_draft` | [features/ai/api.ts :: generateDraft](../frontend/features/ai/api.ts) | [features/ai/AiDraftPanel.tsx :: generateDraft](../frontend/features/ai/AiDraftPanel.tsx)<br>Pages: [app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx) | Integrated | Duy (DuyNgBa) | Chỉ hiện ở trang tạo bài khi build với NEXT_PUBLIC_AI_DRAFT_ENABLED=true; mặc định ẩn. User xem trước rồi mới đưa bản nháp vào form. |
+| `POST /api/v1/ai/posts/{post_id}/moderation-suggestions` | `ai_suggest_post_moderation` | [features/ai/api.ts :: suggestModeration](../frontend/features/ai/api.ts) | [features/ai/AiModerationPanel.tsx :: suggestModeration](../frontend/features/ai/AiModerationPanel.tsx)<br>Pages: [app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx) | Integrated | Duy (DuyNgBa) | Chỉ hiện ở danh sách bài chờ duyệt khi build với NEXT_PUBLIC_AI_MODERATION_ENABLED=true; mặc định ẩn. Chỉ là gợi ý, admin tự duyệt hoặc từ chối. |
 | `POST /api/v1/auth/forgot-password` | `auth_forgot_password` | [features/auth/api.ts :: requestPasswordReset](../frontend/features/auth/api.ts) | [features/auth/screens/ForgotPasswordPage.tsx :: requestPasswordReset](../frontend/features/auth/screens/ForgotPasswordPage.tsx)<br>Pages: [app/forgot-password/page.tsx](../frontend/app/forgot-password/page.tsx) | Integrated | Thiện (Thien-create) | Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment. |
 | `GET /api/v1/auth/google/callback` | `auth_google_callback` | — | — | Planned | Thiện (Thien-create) | Deferred — Future Phase. Backend callback cũ còn đăng ký, provider là caller nếu bật lại OAuth. features/auth/screens/AuthCallbackPage.tsx chỉ nhận redirect/token, không gọi callback backend. Không là blocker release. |
 | `GET /api/v1/auth/google/login` | `auth_google_login` | [features/auth/RegisterForm.tsx :: googleLoginUrl](../frontend/features/auth/RegisterForm.tsx) | — | Planned | Thiện (Thien-create) | Deferred — Future Phase. URL tồn tại nhưng nút Google bị JSX comment; không có luồng web đang bật. |
@@ -3641,16 +3669,16 @@ Trạng thái deployment checklist: **1 Passed**, **0 Failed**, **23 Pending**, 
 
 ## 22. Hợp đồng API AI (AI API Contracts)
 
-Chỉ có AI Draft. Discussion Assistant chưa triển khai. CoreAPI là nơi duy nhất gọi AI Service; frontend không gọi AI Service hoặc Gemini. Quota mặc định: 5 lượt mỗi user và 50 lượt toàn hệ thống mỗi ngày UTC, cấu hình bằng `AI_DRAFT_DAILY_LIMIT` và `AI_GLOBAL_DAILY_LIMIT`.
+Có AI Draft và AI xem trước bài chờ duyệt (chỉ admin). Discussion Assistant chưa triển khai. CoreAPI là nơi duy nhất gọi AI Service; frontend không gọi AI Service hoặc Gemini. Quota mặc định mỗi ngày UTC: 5 bản nháp mỗi user (`AI_DRAFT_DAILY_LIMIT`), 20 lần xem trước mỗi admin (`AI_MODERATION_DAILY_LIMIT`) và 50 lượt chung cho cả hai tính năng (`AI_GLOBAL_DAILY_LIMIT`).
 
 | Kết quả gọi AI | Tính lượt |
 |---|---|
-| Có bản nháp | Có |
+| Có kết quả hợp lệ, kể cả khi bị bỏ vì `AI_CONTEXT_CHANGED` | Có |
 | Timeout hoặc mất kết nối sau khi đã gửi, AI Service trả 5xx khác 503, kết quả không hợp lệ, `AI_CONTENT_BLOCKED` | Có, vì có thể đã tốn token |
 | Không kết nối được AI Service, AI Service trả 429 (bận), 503 (chưa sẵn sàng) hoặc từ chối request trước khi sinh nội dung | Không, hoàn lại cả lượt của user và lượt chung |
 | CoreAPI chưa gửi request: input sai, tính năng tắt, hết slot, đang cooldown | Không |
 
-Bộ đếm hiện nằm trong bộ nhớ của một process và chỉ dùng ở development/test. Ở staging/production endpoint trả 503 cho tới khi có bộ đếm Redis dùng chung, kể cả khi `AI_DRAFT_ENABLED=true`. Giai đoạn thử nghiệm chỉ dùng dữ liệu giả, không bật cho người dùng thật.
+Bộ đếm hiện nằm trong bộ nhớ của một process và chỉ dùng ở development/test. Ở staging/production endpoint trả 503 cho tới khi có bộ đếm Redis dùng chung, kể cả khi đã bật `AI_DRAFT_ENABLED` hoặc `AI_MODERATION_ENABLED`. Giai đoạn thử nghiệm chỉ dùng dữ liệu giả, không bật cho người dùng thật.
 
 ### `POST /api/v1/ai/drafts` — Tạo bản nháp bài viết bằng AI
 
@@ -3698,3 +3726,46 @@ Ví dụ JSON request:
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 422 AI_CONTENT_BLOCKED: nhà cung cấp AI từ chối nội dung; 429 AI_QUOTA_EXCEEDED: user hết lượt trong ngày, kèm Retry-After tính bằng giây tới 00:00 UTC; 503 AI_UNAVAILABLE: tính năng tắt, quá tải, timeout, hết ngân sách chung, không đếm được quota hoặc AI Service trả kết quả không hợp lệ. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Trả bản nháp để người dùng tự sửa rồi đăng qua POST /api/v1/posts; không tạo bài, không ghi DB và không lưu nội dung. Mặc định tắt bằng AI_DRAFT_ENABLED. CoreAPI chỉ gửi topic, key_points, tone, language và tối đa 100 tên tag công khai; không gửi thông tin user. suggested_tags chỉ gồm tag đang tồn tại, tối đa 5, có thể rỗng. Chờ tối đa 20 giây theo cấu hình mặc định và không tự retry. Mỗi bản nháp tính một lượt trong ngày UTC. Lỗi có thể đã tốn token vẫn tính lượt, lỗi khi AI Service chưa xử lý thì không (mục 22). POST lặp tạo bản nháp khác và tính lượt mới. Frontend hiển thị title/content như văn bản thường, không render HTML.
+
+### `POST /api/v1/ai/posts/{post_id}/moderation-suggestions` — Nhờ AI xem trước bài chờ duyệt
+
+**Định danh:** operation_id `ai_suggest_post_moderation`; module `ai`. Nhờ AI xem trước bài chờ duyệt.
+
+**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+
+**Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. `Content-Type: application/json` nếu có body JSON.
+
+| Vị trí | Trường | Kiểu | Bắt buộc | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| path | `post_id` | `integer` | Có | — | ID post, phải tồn tại và thỏa quyền hiển thị nếu endpoint yêu cầu. |
+
+Body bắt buộc: `AIModerationSuggestionRequest`; toàn bộ field/type/nullability/validation ở mục 12.
+
+Ví dụ JSON request:
+
+```json
+{
+  "language": "vi"
+}
+```
+
+**Response:** `200`, `application/json`, `AIModerationSuggestionResponse`; mỗi field được định nghĩa ở mục 12. Mọi response có `X-Request-ID` do server tạo.
+
+```json
+{
+  "summary": "Bài viết rao bán đề thi cuối kỳ.",
+  "flags": [
+    {
+      "category": "other",
+      "quote": "bán đề thi cuối kỳ",
+      "explanation": "Có dấu hiệu mua bán đề thi."
+    }
+  ],
+  "truncated": false,
+  "prompt_version": "moderation.v1"
+}
+```
+
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 NOT_FOUND: bài thiếu/deleted; 409 POST_ALREADY_MODERATED: bài không còn pending; 409 AI_CONTEXT_CHANGED: title, content hoặc tag bị sửa trong lúc chờ AI; 422 AI_CONTENT_BLOCKED: nhà cung cấp AI từ chối đọc bài; 429 AI_QUOTA_EXCEEDED: admin hết lượt trong ngày, kèm Retry-After; 503 AI_UNAVAILABLE: như ai_generate_draft. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+
+**Hành vi, side effect và retry:** Gợi ý cho admin về một bài đang pending. Không có kết luận duyệt hay từ chối, không đổi trạng thái bài, không ghi DB, không thông báo tác giả; admin vẫn quyết định qua PUT /api/v1/admin/posts/{post_id}/moderation. Mặc định tắt bằng AI_MODERATION_ENABLED. CoreAPI chỉ gửi title, tối đa 8000 ký tự đầu của content và tối đa 20 tên tag (gồm tag đang đề nghị); không gửi thông tin tác giả, không gửi ảnh, và bỏ dòng ghi nguồn chứa username ở bài share. truncated=true khi có phần chưa được gửi. quote=null khi đoạn trích không có trong phần đã gửi. flags rỗng nghĩa là AI không thấy dấu hiệu rõ ràng, không phải bài chắc chắn hợp lệ. Sau khi AI trả lời, CoreAPI đọc lại bài và bỏ kết quả nếu bài đã đổi. Chờ tối đa 20 giây theo cấu hình mặc định, không tự retry; cách tính lượt ở mục 22. Frontend hiển thị kết quả như văn bản thường, không render HTML.

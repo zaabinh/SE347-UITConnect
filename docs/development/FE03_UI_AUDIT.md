@@ -51,6 +51,7 @@
 | Dashboard | Khóa, mở khóa | PUT, DELETE `/admin/users/{id}/ban` | Có, Admin | ID và lý do tùy chọn → AdminUserResponse | Keep |
 | Dashboard | Lọc, phân trang và xử lý report | GET `/admin/reports`, PUT `/admin/reports/{id}/moderation` | Có, Admin | Lọc trạng thái, trang → AdminReportsListResponse. status, action → ReportResponse | Keep Reviewed, Dismiss, Resolve, ẩn nội dung hoặc khóa tác giả |
 | Dashboard | Phân trang, duyệt hoặc từ chối bài | GET `/admin/posts/pending`, PUT `/admin/posts/{id}/moderation` | Có, Admin | Trang → AdminPostsListResponse. active/rejected → AdminPostModerationResponse | Keep |
+| Dashboard | Nhờ AI xem trước bài chờ duyệt | POST `/ai/posts/{id}/moderation-suggestions` | Có, Admin, mặc định tắt | Ngôn ngữ → tóm tắt và các chỗ cần chú ý | Ẩn mặc định. Chỉ hiện khi build với `NEXT_PUBLIC_AI_MODERATION_ENABLED=true`. Chỉ là gợi ý, admin tự quyết định |
 
 ## Kiểm tra hồi quy
 

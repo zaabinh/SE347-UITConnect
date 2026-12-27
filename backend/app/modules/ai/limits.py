@@ -78,7 +78,10 @@ class FakeUsageLimiter:
 def create_limiter(settings: Settings) -> UsageLimiter | None:
     """Return None, which keeps generation off, until a shared Redis limiter exists."""
     if settings.app_env in {"development", "test"}:
-        return FakeUsageLimiter({"draft": settings.ai_draft_daily_limit}, settings.ai_global_daily_limit)
-    if settings.ai_draft_enabled:
-        logger.warning("AI draft stays unavailable: no shared usage limiter for this environment")
+        return FakeUsageLimiter({
+            "draft": settings.ai_draft_daily_limit,
+            "moderation": settings.ai_moderation_daily_limit,
+        }, settings.ai_global_daily_limit)
+    if settings.ai_draft_enabled or settings.ai_moderation_enabled:
+        logger.warning("AI generation stays unavailable: no shared usage limiter for this environment")
     return None
