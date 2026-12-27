@@ -452,6 +452,48 @@
       ]
     },
     {
+      "operation_id": "auth_change_password",
+      "method": "POST",
+      "path": "/api/v1/auth/change-password",
+      "status": "No Consumer",
+      "clients": [],
+      "consumers": [],
+      "notes": "Backend sẵn sàng. Trang cài đặt chưa có giao diện cho chức năng này.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication APIs",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/13"
+      ]
+    },
+    {
+      "operation_id": "auth_list_sessions",
+      "method": "GET",
+      "path": "/api/v1/auth/sessions",
+      "status": "No Consumer",
+      "clients": [],
+      "consumers": [],
+      "notes": "Backend sẵn sàng. Trang cài đặt chưa có giao diện cho chức năng này.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication APIs",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/13"
+      ]
+    },
+    {
+      "operation_id": "auth_revoke_session",
+      "method": "DELETE",
+      "path": "/api/v1/auth/sessions/{session_id}",
+      "status": "No Consumer",
+      "clients": [],
+      "consumers": [],
+      "notes": "Backend sẵn sàng. Trang cài đặt chưa có giao diện cho chức năng này.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication APIs",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/13"
+      ]
+    },
+    {
       "operation_id": "auth_refresh",
       "method": "POST",
       "path": "/api/v1/auth/refresh",
@@ -503,10 +545,20 @@
       "operation_id": "auth_resend_verification",
       "method": "POST",
       "path": "/api/v1/auth/resend-verification",
-      "status": "Planned",
-      "clients": [],
-      "consumers": [],
-      "notes": "Backend chỉ trả thông báo tạm tắt. Trang verify-email giải thích trạng thái và dẫn về đăng nhập, không gửi yêu cầu.",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/auth/api.ts",
+          "symbol": "resendVerification"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/auth/VerifyEmailForm.tsx",
+          "symbol": "resendVerification"
+        }
+      ],
+      "notes": "Trang verify-email cho phép gửi lại liên kết sau khi đăng ký hoặc khi liên kết hết hạn.",
       "maintainer": "Thiện (Thien-create)",
       "maintainer_evidence": [
         "user-assignment: Authentication APIs",
@@ -541,10 +593,20 @@
       "operation_id": "auth_verify_email",
       "method": "POST",
       "path": "/api/v1/auth/verify-email",
-      "status": "Planned",
-      "clients": [],
-      "consumers": [],
-      "notes": "Backend chỉ trả thông báo tạm tắt. Trang verify-email giải thích trạng thái và dẫn về đăng nhập, không gửi yêu cầu.",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/auth/api.ts",
+          "symbol": "verifyEmail"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/auth/VerifyEmailForm.tsx",
+          "symbol": "verifyEmail"
+        }
+      ],
+      "notes": "Trang verify-email gửi token từ liên kết trong email, mỗi lần mở trang một lần.",
       "maintainer": "Thiện (Thien-create)",
       "maintainer_evidence": [
         "user-assignment: Authentication APIs",

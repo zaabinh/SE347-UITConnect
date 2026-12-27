@@ -7,8 +7,8 @@ from sqlalchemy.dialects.mssql import UNIQUEIDENTIFIER
 from scripts.migration_policy import require_phase
 
 
-revision = '20261226_05'
-down_revision = '20261221_03'
+revision = '20261227_06'
+down_revision = '20261227_05'
 branch_labels = depends_on = None
 migration_phase = 'expand'
 

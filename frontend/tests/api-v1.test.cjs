@@ -1163,14 +1163,84 @@ test('a transient refresh failure preserves the session for retry', async () => 
   assert.equal(auth.getAccessToken(), tokens.access_token);
 });
 
-test('verification links show disabled status and cannot submit a token or resend', () => {
+function verifyForm(query) {
+  return componentHarness('features/auth/VerifyEmailForm.tsx', [], {
+    'next/navigation': { useSearchParams: () => new URLSearchParams(query) },
+  });
+}
+
+test('a verification link submits its token once and then offers sign-in', async () => {
   reset();
-  const page = componentHarness('features/auth/screens/VerifyEmailPage.tsx', []);
-  const tree = page.render();
-  assert.ok(findProps(tree, (p) => p.children === 'verificationDisabled'));
+  const form = verifyForm('token=emailed-token-123');
+  form.render();
+  const [effect] = form.effects;
+  effect();
+  effect(); // React repeats effects in development.
+  await new Promise(setImmediate);
+  assert.deepEqual(requests.map((r) => [r.method, r.url, body(r)]), [
+    ['post', '/auth/verify-email', { token: 'emailed-token-123' }],
+  ]);
+  const tree = form.render();
+  assert.ok(findProps(tree, (p) => p.children === 'verifyDone'));
   assert.ok(findProps(tree, (p) => p.href === '/login'));
-  assert.equal(findProps(tree, (p) => p.onSubmit || p.onClick), undefined);
-  assert.equal(page.effects.length, 0);
+  assert.equal(findProps(tree, (p) => p.onSubmit), undefined);
+});
+
+test('an expired link offers a new one; an outage offers a retry of the same link', async () => {
+  for (const [status, message, action] of [[400, 'verifyInvalid', 'onSubmit'], [503, 'verifyFailed', 'onClick']]) {
+    reset();
+    reply = (config) => { throw problem(config, status); };
+    const form = verifyForm('token=emailed-token-123');
+    form.render();
+    form.effects[0]();
+    await new Promise(setImmediate);
+    const tree = form.render();
+    assert.ok(findProps(tree, (p) => p.children === message));
+    assert.deepEqual(['onSubmit', 'onClick'].filter((name) => findProps(tree, (p) => p[name])), [action]);
+  }
+});
+
+test('after registration the page resends to the given address and explains a refusal', async () => {
+  reset();
+  const form = verifyForm('email=new%40example.test');
+  const submit = () => findProps(form.render(), (p) => p.onSubmit).onSubmit({ preventDefault() {} });
+  await submit();
+  assert.equal(form.effects[0](), undefined);
+  assert.deepEqual(requests.map((r) => [r.url, body(r)]), [['/auth/resend-verification', { email: 'new@example.test' }]]);
+  assert.ok(findProps(form.render(), (p) => p.children === 'verifyResent'));
+  reply = (config) => { throw problem(config, 429); };
+  await submit();
+  assert.ok(findProps(form.render(), (p) => p.children === 'verifyTooMany'));
+  assert.equal(findProps(form.render(), (p) => p.children === 'verifyResent'), undefined);
+});
+
+test('an unverified sign-in points to the verification page', async () => {
+  reset();
+  reply = (config) => {
+    const error = problem(config, 403);
+    error.response.data.code = 'EMAIL_NOT_VERIFIED';
+    throw error;
+  };
+  const form = componentHarness('features/auth/LoginForm.tsx', ['new@example.test', 'password123']);
+  const link = () => findProps(form.render(), (p) => p.href?.startsWith('/verify-email'));
+  assert.equal(link(), undefined);
+  findProps(form.render(), (p) => p.onSubmit).onSubmit({ preventDefault() {} });
+  await new Promise(setImmediate);
+  assert.equal(link().href, '/verify-email?email=new%40example.test');
+});
+
+test('a tab that waited for another tab to refresh uses the new tokens without a second request', async (t) => {
+  reset();
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  t.after(() => (original ? Object.defineProperty(globalThis, 'navigator', original) : delete globalThis.navigator));
+  let otherTab = () => auth.saveAuthSession({ ...tokens, access_token: 'access-new', refresh_token: 'refresh-new' });
+  const locks = { request: async (_name, run) => { otherTab(); return run(); } };
+  Object.defineProperty(globalThis, 'navigator', { value: { locks }, configurable: true });
+  assert.equal(await auth.refreshAccessToken(), 'access-new');
+  assert.equal(requests.length, 0);
+  assert.equal(auth.getRefreshToken(), 'refresh-new');
+  otherTab = () => auth.clearAuthSession(); // It signed out instead.
+  assert.equal(await auth.refreshAccessToken(), null);
   assert.equal(requests.length, 0);
 });
 
@@ -1263,7 +1333,6 @@ test('production API consumers use frozen resources without legacy mock imports'
           const method = node.expression.name.text.toUpperCase();
           assert.ok(contract.endpoints.some((entry) => entry.method === method
             && new RegExp(`^${entry.path.replace(/\{[^}]+\}/g, '[^/]+')}$`).test(`/api/v1${url}`)), `${file}: ${method} ${url} absent from frozen contract`);
-          assert.ok(!['/auth/verify-email', '/auth/resend-verification'].includes(url), file + ': disabled verification');
           checked++;
         }
         ts.forEachChild(node, visit);

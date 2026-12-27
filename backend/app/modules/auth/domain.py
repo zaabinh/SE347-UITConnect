@@ -1,4 +1,6 @@
 
+"""Auth rules, independent of HTTP and persistence. Each `require_*` raises when its rule fails."""
+
 from datetime import datetime, timezone
 
 from app.core.exceptions import ApplicationError
@@ -6,25 +8,43 @@ from app.core.security import decode_token, hash_password, password_needs_rehash
 
 
 def utc_now():
+    """Current time in UTC without time zone, the form the database stores."""
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def require_available_user(user, *, missing_status=404):
+    """Only an active account may sign in, refresh or change its credentials."""
     if not user or user.status.lower() == "deleted":
         raise ApplicationError(missing_status, "User not found.")
 
     if user.status.lower() == "banned":
         raise ApplicationError(403, "User is banned")
 
+    if user.status.lower() != "active":
+        raise ApplicationError(403, "User account is inactive.")
 
-def require_password(user, password):
+
+def require_credentials(user, password):
+    """Sign-in rules. The account's state is revealed only to someone who knows the password.
+
+    A missing account and a wrong password get the same answer after the same amount of work, so
+    a caller cannot find out which emails are registered.
+    """
+    exists = user is not None and user.status.lower() != "deleted"
+
+    if not verify_password(password, user.password_hash if exists else None):
+        raise ApplicationError(401, "Incorrect email, username or password.")
+
     require_available_user(user)
 
-    if not verify_password(password, user.password_hash):
-        raise ApplicationError(401, "Invalid password.")
-
     if not user.is_verified:
-        raise ApplicationError(403, "Email address is not verified.")
+        raise ApplicationError(403, "Email address is not verified.", "EMAIL_NOT_VERIFIED")
+
+
+def require_current_password(user, password):
+    """Confirm a signed-in user. Not 401: clients answer that by refreshing and trying again."""
+    if not verify_password(password, user.password_hash):
+        raise ApplicationError(400, "Current password is incorrect.")
 
 
 def upgraded_password_hash(user, password):
@@ -33,11 +53,8 @@ def upgraded_password_hash(user, password):
 
 
 def should_reset_password(user):
-    if not user or user.status.lower() == "deleted":
-        return False
-
-    require_available_user(user)
-    return True
+    """Decide silently: an error here would tell the caller that the account exists."""
+    return user is not None and user.status.lower() == "active"
 
 
 def require_public_user(user):
@@ -73,18 +90,6 @@ def require_callback_code(record, now):
         raise ApplicationError(
             401,
             "OAuth callback code is invalid or expired.",
-        )
-
-
-def require_reset_token(record):
-    if (
-        not record
-        or record.used_at is not None
-        or record.expires_at < utc_now()
-    ):
-        raise ApplicationError(
-            400,
-            "Reset token is invalid or expired.",
         )
 
 

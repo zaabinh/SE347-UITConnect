@@ -1,4 +1,6 @@
 
+"""Auth use cases. Each one owns its transaction and works with rules from domain.py."""
+
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from secrets import token_urlsafe
@@ -11,16 +13,18 @@ from app.core.exceptions import ApplicationError
 from app.core.security import (
     create_access_token,
     create_refresh_token,
+    decode_token,
     hash_password,
+    hash_token,
 )
 from app.db.uow import UnitOfWork
 from app.modules.auth.domain import (
     require_available_user,
     require_callback_code,
-    require_password,
+    require_credentials,
+    require_current_password,
     require_public_user,
     require_refresh_session,
-    require_reset_token,
     require_session,
     require_verification_token,
     should_reset_password,
@@ -36,7 +40,6 @@ from app.modules.auth.repository import AuthRepository
 from app.modules.auth.schemas import (
     AuthSessionResponse,
     OAuthExchangeResponse,
-    PreferencesResponse,
     TokenResponse,
 )
 from app.modules.auth.service import (
@@ -47,8 +50,11 @@ from app.modules.auth.service import (
     send_password_reset_email,
     send_verification_email,
 )
-from app.modules.users.domain import parse_preferences, serialize_preferences
 from app.modules.users.models import User
+
+# Two browser tabs may refresh with the same token at the same moment. Within this time after a
+# rotation the late one is only rejected; later, reuse means that the token was copied.
+REUSE_GRACE = timedelta(seconds=30)
 
 
 class AuthApplicationService:
@@ -60,42 +66,37 @@ class AuthApplicationService:
     def _utc_now():
         return datetime.now(timezone.utc).replace(tzinfo=None)
 
-    def _session_tokens(self, user, ip_address, user_agent):
-        refresh_token, expires_at = create_refresh_token(user.id)
-        session = AuthSession(
-            id=str(uuid4()),
+    def _create_session(self, user, ip_address, user_agent):
+        """Store a new session. Return its ID and its refresh token, which cannot be read back."""
+        session_id = str(uuid4())
+        refresh_token, expires_at = create_refresh_token(user.id, session_id)
+        self.repository.add(AuthSession(
+            id=session_id,
             user_id=user.id,
-            refresh_token=refresh_token,
+            refresh_token=hash_token(refresh_token),
             ip_address=ip_address,
             user_agent=user_agent,
             expires_at=expires_at.replace(tzinfo=None),
-        )
-        self.repository.add(session)
+        ))
         self.repository.flush()
-
-        access_token = create_access_token(
-            user.id,
-            user.email,
-            user.role,
-            session_id=session.id,
-        )
-
-        return self._token_response(access_token, refresh_token)
+        return session_id, refresh_token
 
     @staticmethod
-    def _token_response(access_token, refresh_token):
+    def _tokens(user, session_id, refresh_token):
+        """The answer to every successful sign-in or refresh."""
         return TokenResponse(
-            access_token=access_token,
+            access_token=create_access_token(user.id, user.email, user.role, session_id),
             refresh_token=refresh_token,
             expires_in=settings.access_token_expire_minutes * 60,
         )
 
     def create_session_tokens(self, user, ip_address=None, user_agent=None):
         with UnitOfWork(self.db):
-            tokens = self._session_tokens(user, ip_address, user_agent)
+            tokens = self._tokens(user, *self._create_session(user, ip_address, user_agent))
         return tokens
 
     def register(self, payload):
+        """[OUTBOX 5/7: producer] Save the unverified user, the token and its email in one commit."""
         email = payload.email.lower().strip()
         username = payload.username.strip().lower()
 
@@ -130,8 +131,7 @@ class AuthApplicationService:
                 self.repository.flush()
                 user = self.repository.find_email(email)
 
-                token = create_email_verification_token(self.db, user)
-                send_verification_email(self.db, user, token.token)
+                send_verification_email(self.db, user, create_email_verification_token(self.db, user))
 
         except IntegrityError as exc:
             raise ApplicationError(
@@ -149,11 +149,11 @@ class AuthApplicationService:
             user = self.repository.find_identifier(
                 payload.identifier.lower().strip()
             )
-            require_password(user, payload.password)
+            require_credentials(user, payload.password)
             new_hash = upgraded_password_hash(user, payload.password)
             if new_hash:
                 self.repository.replace_password_hash(user.id, user.password_hash, new_hash)
-            tokens = self._session_tokens(user, ip_address, user_agent)
+            tokens = self._tokens(user, *self._create_session(user, ip_address, user_agent))
 
         return tokens
 
@@ -192,22 +192,18 @@ class AuthApplicationService:
 
             require_available_user(user)
 
-            tokens = self._session_tokens(
-                user,
-                ip_address,
-                user_agent,
-            )
+            # The URL carries only a one-time code. The exchange issues the first usable tokens.
+            session_id, _ = self._create_session(user, ip_address, user_agent)
 
             completed = is_profile_completed(user)
             callback_code = token_urlsafe(32)
-            session = self.repository.find_session(tokens.refresh_token)
 
             self.repository.add(
                 AuthCallbackCode(
                     code_hash=sha256(
                         callback_code.encode()
                     ).hexdigest(),
-                    session_id=session.id,
+                    session_id=session_id,
                     user_id=user.id,
                     next_path=(
                         "/feed"
@@ -249,15 +245,10 @@ class AuthApplicationService:
             user = self.repository.find_user(record.user_id)
             require_available_user(user, missing_status=401)
 
-            tokens = self._token_response(
-                create_access_token(
-                    user.id,
-                    user.email,
-                    user.role,
-                    session_id=session.id,
-                ),
-                session.refresh_token,
-            )
+            refresh_token, expires_at = create_refresh_token(user.id, session.id)
+            session.refresh_token = hash_token(refresh_token)
+            session.expires_at = expires_at.replace(tzinfo=None)
+            tokens = self._tokens(user, session.id, refresh_token)
 
             response = OAuthExchangeResponse(
                 **tokens.model_dump(),
@@ -267,6 +258,8 @@ class AuthApplicationService:
         return response
 
     def refresh(self, token):
+        """Exchange a refresh token for a new pair. Each refresh token works once."""
+        # Raised after the `with` block, so that deleting a rejected session is still committed.
         rejection = None
 
         with UnitOfWork(self.db):
@@ -282,9 +275,11 @@ class AuthApplicationService:
 
                 if session:
                     self.repository.delete(session)
+                else:
+                    self._revoke_reused(token)
 
             else:
-                new_token, expires_at = create_refresh_token(user.id)
+                new_token, expires_at = create_refresh_token(user.id, session.id)
 
                 if not self.repository.rotate_session(
                     session.id,
@@ -298,20 +293,32 @@ class AuthApplicationService:
                         "Refresh token was already used.",
                     )
                 else:
-                    tokens = self._token_response(
-                        create_access_token(
-                            user.id,
-                            user.email,
-                            user.role,
-                            session_id=session.id,
-                        ),
-                        new_token,
-                    )
+                    tokens = self._tokens(user, session.id, new_token)
 
         if rejection:
             raise rejection
 
         return tokens
+
+    def _revoke_reused(self, token):
+        """End the session of a refresh token that was already exchanged.
+
+        Either the user or a thief holds the newer token. They cannot be told apart, so both must
+        sign in again. The signature check stops anyone from ending a session with a made-up token.
+        """
+        try:
+            payload = decode_token(token)
+        except ValueError:
+            return
+        if payload.get("type") != "refresh" or not payload.get("sid"):
+            return
+        session = self.repository.find_session_by_id(payload["sid"], payload.get("sub"))
+        if not session:
+            return
+        # Every rotation sets the expiry to "now + lifetime", so this is when it last happened.
+        rotated_at = session.expires_at - timedelta(days=settings.refresh_token_expire_days)
+        if self._utc_now() - rotated_at > REUSE_GRACE:
+            self.repository.delete(session)
 
     def logout(self, token):
         with UnitOfWork(self.db):
@@ -321,6 +328,7 @@ class AuthApplicationService:
                 self.repository.delete(session)
 
     def list_sessions(self, user_id, current_session_id):
+        """Devices where the user is signed in, newest first."""
         sessions = self.repository.list_user_sessions(
             user_id,
             self._utc_now(),
@@ -328,17 +336,18 @@ class AuthApplicationService:
 
         return [
             AuthSessionResponse(
-                id=session.id,
+                id=session.id.lower(),  # SQL Server may return upper case.
                 ip_address=session.ip_address,
                 user_agent=session.user_agent,
                 created_at=session.created_at,
                 expires_at=session.expires_at,
-                is_current=session.id == current_session_id,
+                is_current=session.id.lower() == current_session_id,
             )
             for session in sessions
         ]
 
     def revoke_session(self, user_id, session_id):
+        """Sign out one device of this user. Its access token stops working at once."""
         with UnitOfWork(self.db):
             session = self.repository.find_session_by_id(
                 session_id,
@@ -348,34 +357,19 @@ class AuthApplicationService:
             self.repository.delete(session)
 
     def change_password(self, user, payload, current_session_id):
+        """Set a new password, sign out the other devices and cancel any pending reset link."""
         with UnitOfWork(self.db):
-            require_password(user, payload.current_password)
+            require_current_password(user, payload.current_password)
             user.password_hash = hash_password(payload.new_password)
 
+            self.repository.delete_unused_reset_tokens(user.id)
             self.repository.delete_other_user_sessions(
                 user.id,
                 current_session_id,
             )
 
-    @staticmethod
-    def get_preferences(user):
-        return PreferencesResponse(
-            **parse_preferences(user.preferences)
-        )
-
-    def update_preferences(self, user, payload):
-        with UnitOfWork(self.db):
-            user.preferences = serialize_preferences(
-                payload.model_dump()
-            )
-            self.repository.flush()
-            self.repository.refresh(user)
-
-        return PreferencesResponse(
-            **parse_preferences(user.preferences)
-        )
-
     def verify_email(self, token):
+        """Confirm the address and delete the token, so the link works once."""
         with UnitOfWork(self.db):
             record = self.repository.find_verification_token(token)
             require_verification_token(record)
@@ -387,6 +381,7 @@ class AuthApplicationService:
             self.repository.delete_verification_tokens(user.id)
 
     def resend_verification(self, email):
+        """[OUTBOX 5/7: producer] Queue a new link, or do nothing without telling the caller."""
         with UnitOfWork(self.db):
             user = self.repository.find_email(email.lower().strip())
 
@@ -397,8 +392,7 @@ class AuthApplicationService:
             ):
                 return
 
-            token = create_email_verification_token(self.db, user)
-            send_verification_email(self.db, user, token.token)
+            send_verification_email(self.db, user, create_email_verification_token(self.db, user))
 
     def forgot_password(self, email):
         """[OUTBOX 5/7: producer] Save the reset token and its email event in one commit."""
@@ -408,20 +402,20 @@ class AuthApplicationService:
             if not should_reset_password(user):
                 return
 
-            token = create_password_reset_token(self.db, user)
-            send_password_reset_email(self.db, user, token.token)
+            send_password_reset_email(self.db, user, create_password_reset_token(self.db, user))
 
     def reset_password(self, payload):
+        """Set a new password with an emailed token and sign out every device."""
         with UnitOfWork(self.db):
-            record = self.repository.find_reset_token(payload.token)
-            require_reset_token(record)
+            user_id = self.repository.consume_reset_token(payload.token, self._utc_now())
+            if not user_id:
+                raise ApplicationError(400, "Reset token is invalid or expired.")
 
-            user = self.repository.find_user(record.user_id)
+            # A rejection below rolls back, so the token stays usable.
+            user = self.repository.find_user(user_id)
             require_available_user(user)
 
             user.password_hash = hash_password(payload.password)
-            record.used_at = self._utc_now()
-
             self.repository.delete_user_sessions(user.id)
 
     def complete_profile(self, user, payload):

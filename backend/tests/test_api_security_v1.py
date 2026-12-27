@@ -4,7 +4,7 @@ Only the database transport is substituted; authentication dependencies are inta
 SQL Server concurrency is verified separately against a disposable migrated database.
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -58,6 +58,9 @@ def http_api(tmp_path, monkeypatch):
         owner, viewer, admin = [make_user('owner'), make_user('viewer'), make_user('admin', 'admin')]
         db.add_all([owner, viewer, admin])
         db.flush()
+        # Each user is signed in once; auth() below makes the access token for that session.
+        db.add_all(AuthSession(id=user.id, user_id=user.id, refresh_token=f'unused-{user.username}',
+                               expires_at=datetime.utcnow() + timedelta(days=1)) for user in (owner, viewer, admin))
         post = Post(user_id=owner.id, title='Visible post', content='Visible content',
                     status='active', cover_image='https://example.test/cover.png')
         db.add(post)
@@ -82,8 +85,8 @@ def http_api(tmp_path, monkeypatch):
 
 
 def auth(user, **claims):
-    token = (create_access_token(user.id, user.email, user.role) if not claims else
-             _create_token({'sub': user.id, 'type': 'access', **claims}, timedelta(minutes=5)))
+    token = (create_access_token(user.id, user.email, user.role, user.id) if not claims else
+             _create_token({'sub': user.id, 'type': 'access', 'sid': user.id, **claims}, timedelta(minutes=5)))
     return {'Authorization': f'Bearer {token}'}
 
 
@@ -127,8 +130,8 @@ def test_invalid_jwt_never_authenticates(http_api, token_kind):
     token = {
         'malformed': 'secret-invalid-token',
         'expired': _create_token({'sub': viewer.id, 'type': 'access'}, timedelta(seconds=-1)),
-        'refresh': create_refresh_token(viewer.id)[0],
-        'missing-user': create_access_token(str(uuid4()), viewer.email, 'admin'),
+        'refresh': create_refresh_token(viewer.id, viewer.id)[0],
+        'missing-user': create_access_token(str(uuid4()), viewer.email, 'admin', viewer.id),
     }[token_kind]
     response = client.get('/api/v1/users/me', headers={'Authorization': f'Bearer {token}'})
     assert_problem(response, 401)
@@ -296,6 +299,7 @@ def test_actual_login_refresh_logout_lifecycle_and_bodyless_logout(http_api):
     client, db, _, viewer, *_ = http_api
     viewer.password_hash = hash_password('correct-password')
     db.commit()
+    signed_in = db.query(AuthSession).count()
     assert_problem(client.post('/api/v1/auth/login', json={
         'identifier': viewer.username, 'password': 'incorrect-password',
     }), 401)
@@ -305,7 +309,7 @@ def test_actual_login_refresh_logout_lifecycle_and_bodyless_logout(http_api):
     assert response.status_code == 200, response.text
     tokens = response.json()
     assert set(tokens) == {'access_token', 'refresh_token', 'token_type', 'expires_in'}
-    assert db.query(AuthSession).count() == 1
+    assert db.query(AuthSession).count() == signed_in + 1
     headers = {'Authorization': 'Bearer ' + tokens['access_token']}
     assert client.get('/api/v1/auth/me', headers=headers).json()['id'] == viewer.id
     refreshed = client.post('/api/v1/auth/refresh', json={
@@ -317,7 +321,7 @@ def test_actual_login_refresh_logout_lifecycle_and_bodyless_logout(http_api):
         response = client.post('/api/v1/auth/logout', json={'refresh_token': rotated_refresh_token})
         assert response.status_code == 204
         assert response.content == b''
-    assert db.query(AuthSession).count() == 0
+    assert db.query(AuthSession).count() == signed_in
     assert_problem(client.post('/api/v1/auth/refresh', json={
         'refresh_token': tokens['refresh_token'],
     }), 401)

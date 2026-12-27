@@ -20,6 +20,7 @@ from app.core.security import (
     create_refresh_token,
     decode_token,
     hash_password,
+    hash_token,
     verify_password,
 )
 from app.db.base import Base
@@ -40,10 +41,12 @@ from app.modules.auth.schemas import (
     LoginRequest,
     RegisterRequest,
     ResetPasswordRequest,
-    UpdatePreferencesRequest,
     VerifyEmailRequest,
 )
 from app.modules.users.models import User
+
+
+SESSION_ID = "99999999-9999-9999-9999-999999999999"
 
 
 @compiles(UNIQUEIDENTIFIER, "sqlite")
@@ -96,6 +99,11 @@ def add_user(db, **values):
     return user
 
 
+def link_token(message):
+    """The clear-text token, which exists only in the queued email."""
+    return message["body"].split("?token=")[1].split()[0]
+
+
 def count_commits(db):
     commits = []
     event.listen(
@@ -122,7 +130,7 @@ def test_password_reset_token_and_email_commit_together(db, monkeypatch):
     message = json.loads(db.query(OutboxEvent).one().payload)
 
     assert message["recipient"] == user.email
-    assert token.token in message["body"]
+    assert token.token == hash_token(link_token(message))
     assert commits == [True]
 
 
@@ -149,7 +157,7 @@ def test_registration_creates_unverified_user_and_verification_email(
     message = json.loads(db.query(OutboxEvent).one().payload)
 
     assert user.is_verified is False
-    assert token.token in message["body"]
+    assert token.token == hash_token(link_token(message))
     assert message["recipient"] == user.email
 
 
@@ -160,7 +168,7 @@ def test_verify_email_marks_user_verified_and_removes_tokens(db):
         db.add(
             EmailVerificationToken(
                 user_id=user.id,
-                token="verification-token",
+                token=hash_token("verification-token"),
                 expires_at=datetime.utcnow() + timedelta(hours=1),
             )
         )
@@ -180,7 +188,7 @@ def test_resend_verification_replaces_previous_token(db):
         db.add(
             EmailVerificationToken(
                 user_id=user.id,
-                token="previous-token",
+                token=hash_token("previous-token"),
                 expires_at=datetime.utcnow() + timedelta(hours=1),
             )
         )
@@ -189,10 +197,8 @@ def test_resend_verification_replaces_previous_token(db):
 
     token = db.query(EmailVerificationToken).one()
 
-    assert token.token != "previous-token"
-    assert token.token in json.loads(
-        db.query(OutboxEvent).one().payload
-    )["body"]
+    message = json.loads(db.query(OutboxEvent).one().payload)
+    assert token.token == hash_token(link_token(message))
 
 
 def test_reset_password_updates_hash_marks_token_used_and_revokes_sessions(db):
@@ -202,7 +208,7 @@ def test_reset_password_updates_hash_marks_token_used_and_revokes_sessions(db):
         db.add(
             PasswordResetToken(
                 user_id=user.id,
-                token="reset-token-123",
+                token=hash_token("reset-token-123"),
                 expires_at=datetime.utcnow() + timedelta(minutes=10),
             )
         )
@@ -236,7 +242,7 @@ def test_reset_password_rejects_expired_token(db):
         db.add(
             PasswordResetToken(
                 user_id=user.id,
-                token="expired-token-123",
+                token=hash_token("expired-token-123"),
                 expires_at=datetime.utcnow() - timedelta(seconds=1),
             )
         )
@@ -268,7 +274,7 @@ def test_password_reset_enqueue_failure_restores_previous_token(
         db.add(
             PasswordResetToken(
                 user_id=user.id,
-                token="previous-token",
+                token=hash_token("previous-token"),
                 expires_at=datetime.utcnow() + timedelta(minutes=10),
             )
         )
@@ -291,7 +297,7 @@ def test_password_reset_enqueue_failure_restores_previous_token(
     assert [
         record.token
         for record in db.query(PasswordResetToken).all()
-    ] == ["previous-token"]
+    ] == [hash_token("previous-token")]
 
     assert db.query(OutboxEvent).count() == 0
 
@@ -400,7 +406,7 @@ def test_login_persists_session_once(db):
         )
     )
 
-    assert db.query(AuthSession).one().refresh_token == tokens.refresh_token
+    assert db.query(AuthSession).one().refresh_token == hash_token(tokens.refresh_token)
     assert commits == [True]
 
 
@@ -422,8 +428,6 @@ def test_login_moves_an_older_password_hash_to_the_current_cost(db):
     assert "$m=19456,t=2,p=1$" in upgraded
     assert verify_password("password123", upgraded)
 
-    db.query(AuthSession).delete()  # Tokens made in the same second are identical.
-    db.commit()
     service.login(LoginRequest(identifier=user.email, password="password123"))
     db.expire_all()
     assert user.password_hash == upgraded
@@ -501,7 +505,7 @@ def test_change_password_rejects_wrong_current_password(db):
     expect_exception(
         ApplicationError,
         lambda: service.change_password(user, payload, None),
-        match="Invalid password",
+        match="Current password is incorrect",
     )
 
     assert verify_password(
@@ -590,30 +594,6 @@ def test_revoked_session_immediately_rejects_access_token(db):
     assert caught.value.status_code == 401
 
 
-def test_account_preferences_round_trip(db):
-    user = add_user(db)
-
-    preferences = AuthApplicationService(db).update_preferences(
-        user,
-        UpdatePreferencesRequest(
-            email_notifications=False,
-            post_notifications=True,
-            recommendation_notifications=False,
-        ),
-    )
-
-    assert preferences.model_dump() == {
-        "email_notifications": False,
-        "post_notifications": True,
-        "recommendation_notifications": False,
-    }
-
-    assert (
-        AuthApplicationService(db).get_preferences(user).model_dump()
-        == preferences.model_dump()
-    )
-
-
 def test_login_rejects_unverified_user(db):
     user = add_user(db, is_verified=False)
 
@@ -652,15 +632,15 @@ def test_invalid_refresh_removes_session_before_rejection(
         status=reason if reason in ("deleted", "banned") else "active",
     )
 
-    token, expires_at = create_refresh_token(user.id)
+    token, expires_at = create_refresh_token(user.id, SESSION_ID)
 
     if reason == "malformed":
         token = "malformed-refresh-token"
     elif reason == "wrong-type":
-        token = create_access_token(user.id, user.email, user.role)
+        token = create_access_token(user.id, user.email, user.role, SESSION_ID)
     elif reason == "wrong-user":
         token, expires_at = create_refresh_token(
-            "00000000-0000-0000-0000-000000000002"
+            "00000000-0000-0000-0000-000000000002", SESSION_ID
         )
 
     with UnitOfWork(db):
@@ -671,7 +651,7 @@ def test_invalid_refresh_removes_session_before_rejection(
                     if reason == "missing-user"
                     else user.id
                 ),
-                refresh_token=token,
+                refresh_token=hash_token(token),
                 expires_at=(
                     datetime.utcnow() - timedelta(seconds=1)
                     if reason == "expired"
@@ -684,8 +664,8 @@ def test_invalid_refresh_removes_session_before_rejection(
     if reason == "missing-user":
         with UnitOfWork(db):
             record = db.query(AuthSession).one()
-            token, _ = create_refresh_token(record.user_id)
-            record.refresh_token = token
+            token, _ = create_refresh_token(record.user_id, SESSION_ID)
+            record.refresh_token = hash_token(token)
 
     commits = count_commits(db)
     service = AuthApplicationService(db)
@@ -702,13 +682,13 @@ def test_invalid_refresh_removes_session_before_rejection(
 
 def test_refresh_rotation_rejects_reused_token(db):
     user = add_user(db)
-    token, expires_at = create_refresh_token(user.id)
+    token, expires_at = create_refresh_token(user.id, SESSION_ID)
 
     with UnitOfWork(db):
         db.add(
             AuthSession(
                 user_id=user.id,
-                refresh_token=token,
+                refresh_token=hash_token(token),
                 expires_at=expires_at.replace(tzinfo=None),
             )
         )
@@ -718,7 +698,7 @@ def test_refresh_rotation_rejects_reused_token(db):
     assert refreshed.refresh_token != token
     assert (
         db.query(AuthSession).one().refresh_token
-        == refreshed.refresh_token
+        == hash_token(refreshed.refresh_token)
     )
 
     caught = expect_exception(
@@ -729,7 +709,7 @@ def test_refresh_rotation_rejects_reused_token(db):
     assert caught.value.status_code == 401
     assert (
         db.query(AuthSession).one().refresh_token
-        == refreshed.refresh_token
+        == hash_token(refreshed.refresh_token)
     )
 
 
@@ -765,12 +745,12 @@ def test_concurrent_refresh_allows_only_one_rotation(tmp_path):
         session.add(user)
         session.flush()
 
-        token, expires_at = create_refresh_token(user.id)
+        token, expires_at = create_refresh_token(user.id, SESSION_ID)
 
         session.add(
             AuthSession(
                 user_id=user.id,
-                refresh_token=token,
+                refresh_token=hash_token(token),
                 expires_at=expires_at.replace(tzinfo=None),
             )
         )
@@ -817,7 +797,7 @@ def test_concurrent_refresh_allows_only_one_rotation(tmp_path):
     with Session(engine) as session:
         assert (
             session.query(AuthSession).one().refresh_token
-            == successful.refresh_token
+            == hash_token(successful.refresh_token)
         )
 
     engine.dispose()

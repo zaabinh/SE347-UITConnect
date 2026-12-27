@@ -35,18 +35,24 @@ quy tắc thông thường.
 Refresh token được xoay bằng một cập nhật compare-and-set nguyên tử: token cũ
 chỉ được thay bằng token mới một lần. Request refresh đồng thời dùng cùng token
 cũ chỉ có một request thành công; request còn lại bị từ chối và không xóa session
-đã được xoay. Các endpoint auth công khai được giới hạn theo IP và endpoint,
-trả `429` kèm `Retry-After`.
+đã được xoay. Nếu token cũ được dùng lại sau hơn 30 giây, session bị thu hồi vì
+token có thể đã lộ. Database chỉ lưu SHA-256 của refresh token, token xác minh
+và reset token.
+
+Mọi access token mang ID session (`sid`). Đăng xuất, thu hồi session, đổi hoặc
+đặt lại mật khẩu làm access token của session đó bị từ chối ngay.
 
 Google OAuth callback chỉ đưa một authorization code một lần, có thời hạn năm
 phút, vào URL frontend. Frontend trao đổi code tại `POST /auth/google/exchange`;
 code được consume bằng cập nhật nguyên tử nên chỉ một request có thể nhận
 session. Callback code được lưu dưới dạng SHA-256 hash, không lưu token trong URL.
 
-Rate limiter dùng bộ đếm trong tiến trình khi `REDIS_URL` không được cấu hình.
-Khi chạy nhiều worker/instance, cấu hình `REDIS_URL` để dùng Lua script trên Redis
-và chia sẻ bộ đếm giữa các instance. Redis outage không bị âm thầm fallback về
-in-memory; request sẽ trả lỗi hệ thống thay vì vượt giới hạn.
+Các endpoint auth công khai bị giới hạn theo IP (mặc định 100 lần/phút cho mỗi
+endpoint). Đăng nhập và đổi mật khẩu bị giới hạn thêm theo tài khoản (10 lần/phút),
+yêu cầu gửi email theo địa chỉ (3 lần/15 phút). Vượt giới hạn trả `429` kèm
+`Retry-After`. Bộ đếm dùng chung qua Redis khi có `REDIS_URL`. Khi không có hoặc
+Redis lỗi, mỗi tiến trình đếm riêng trong bộ nhớ: đăng nhập vẫn hoạt động nhưng
+giới hạn thực tế nhân với số tiến trình.
 
 ## Triển khai migration bổ sung schema trước
 
@@ -69,6 +75,22 @@ nhà cung cấp, việc gửi sẽ thất bại và được thử lại; nội 
 vào log hoặc âm thầm loại bỏ. API không gửi email qua mạng trong transaction.
 Nghiệp vụ đặt lại mật khẩu lưu token và sự kiện outbox `email.send` cùng nhau.
 Response chung của API được giữ nguyên; email thực tế được gửi bất đồng bộ.
+
+### Triển khai xác minh email và băm token
+
+User chưa xác minh email không đăng nhập được. Thực hiện theo thứ tự:
+
+1. Chạy outbox worker và gửi thử một email thật. Không có worker thì user mới
+   không nhận được liên kết xác minh.
+2. Kiểm tra tài khoản cũ sẽ bị chặn:
+   `SELECT COUNT(*) FROM users WHERE is_verified = 0 AND status = 'active'`.
+   Những user này phải dùng chức năng gửi lại email ở trang `/verify-email`.
+3. Chạy migration tới `20261227_07` ngay trước khi thay API. API cũ không đọc
+   được token đã băm, nên refresh và đặt lại mật khẩu lỗi trong khoảng giữa.
+4. Triển khai API, sau đó frontend.
+
+Migration `20261227_07` không đảo ngược được. Nếu quay về API cũ, user phải đăng
+nhập lại và các liên kết trong email đã gửi không còn dùng được.
 
 Với Docker Compose, lệnh `docker compose --profile outbox up --build` bật worker
 tùy chọn. Lệnh khởi động API mặc định vẫn là `python -m app`. Trên Render hoặc

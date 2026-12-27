@@ -149,6 +149,22 @@ export function clearAuthSession() {
   localStorage.removeItem(USER_KEY);
 }
 
+/** Exchange the refresh token, which works only once, and store the new pair. */
+async function rotateTokens(refreshToken: string) {
+  // While this tab waited for its turn, another one may have rotated the token or signed out.
+  if (getRefreshToken() !== refreshToken) {
+    return getAccessToken();
+  }
+
+  const response = await api.post<TokenResponse>(
+    '/auth/refresh',
+    { refresh_token: refreshToken },
+    { headers: { Authorization: undefined } }
+  );
+  saveAuthSession(response.data, getStoredUser());
+  return response.data.access_token;
+}
+
 export async function refreshAccessToken(): Promise<string | null> {
   const refreshToken = getRefreshToken();
   if (!refreshToken) {
@@ -157,16 +173,11 @@ export async function refreshAccessToken(): Promise<string | null> {
   }
 
   if (!refreshPromise) {
-    refreshPromise = api
-      .post<TokenResponse>(
-        '/auth/refresh',
-        { refresh_token: refreshToken },
-        { headers: { Authorization: undefined } }
-      )
-      .then((response) => {
-        saveAuthSession(response.data, getStoredUser());
-        return response.data.access_token;
-      })
+    // Tabs share one refresh token, so a browser-wide lock lets them refresh one after another.
+    // Browsers offer locks only on HTTPS and localhost.
+    const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+    const rotate = () => rotateTokens(refreshToken);
+    refreshPromise = (locks ? locks.request('uitconnect-auth-refresh', rotate) : rotate())
       .catch((error) => {
         const status = axios.isAxiosError(error) ? error.response?.status : undefined;
         if (!status || status >= 500 || status === 429) throw error;

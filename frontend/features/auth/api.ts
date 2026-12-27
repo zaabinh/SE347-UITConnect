@@ -11,12 +11,21 @@ export async function exchangeGoogleCallback(code: string) {
   const response = await api.post<OAuthExchangeResponse>('/auth/google/exchange', { code });
   return response.data;
 }
+
 export function login(identifier: string, password: string) {
   return api.post<TokenResponse>('/auth/login', { identifier, password });
 }
 
 export function register(payload: { username: string; email: string; full_name: string; password: string }) {
   return api.post<{ message?: string }>('/auth/register', payload);
+}
+
+export function verifyEmail(token: string) {
+  return api.post('/auth/verify-email', { token });
+}
+
+export function resendVerification(email: string) {
+  return api.post('/auth/resend-verification', { email });
 }
 
 export function requestPasswordReset(email: string) {

@@ -1,6 +1,6 @@
-from datetime import datetime
-
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+from app.core.schemas import UtcDateTime
 
 
 class AuthRequest(BaseModel):
@@ -93,22 +93,14 @@ class VerificationResponse(MessageResponse):
 
 
 class AuthSessionResponse(BaseModel):
+    """One signed-in device. It never includes a token."""
+
     id: str
     ip_address: str | None
     user_agent: str | None
-    created_at: datetime
-    expires_at: datetime
+    created_at: UtcDateTime
+    expires_at: UtcDateTime
     is_current: bool
-
-
-class PreferencesResponse(BaseModel):
-    email_notifications: bool = True
-    post_notifications: bool = True
-    recommendation_notifications: bool = True
-
-
-class UpdatePreferencesRequest(PreferencesResponse):
-    pass
 
 
 class UserResponse(BaseModel):

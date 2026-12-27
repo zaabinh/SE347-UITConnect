@@ -23,6 +23,11 @@ def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ) -> User:
+    """The user behind a valid access token whose session still exists.
+
+    Account state comes from the database on every request, never from the token, so a ban, a
+    logout or a revoked session takes effect at once.
+    """
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -65,15 +70,14 @@ def get_current_user(
             detail="User is banned",
         )
 
+    # Tokens from before sessions were checked have no "sid". Clients refresh after this 401.
     session_id = payload.get("sid")
-    if session_id:
-        session = repository.find_session_by_id(str(session_id), str(user_id))
-
-        if not session or session.expires_at < utc_now():
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Session is no longer active.",
-            )
+    session = repository.find_session_by_id(str(session_id), str(user_id)) if session_id else None
+    if not session or session.expires_at < utc_now():
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session is no longer active.",
+        )
 
     return user
 
@@ -81,6 +85,7 @@ def get_current_user(
 def get_current_session_id(
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
 ) -> str | None:
+    """The session of this request's token. Use it together with get_current_user, which validates it."""
     if credentials is None:
         return None
 

@@ -1,15 +1,18 @@
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.core.rate_limit import auth_rate_limit
+from app.core.rate_limit import auth_rate_limit, limit_account, limit_email
 from app.core.schemas import PublicUserSummary
 from app.modules.auth.application import AuthApplicationService
 from app.modules.auth.dependencies import (
-    get_current_user, require_active_user,
+    get_current_session_id, get_current_user, require_active_user,
 )
 from app.modules.auth.schemas import (
+    AuthSessionResponse, ChangePasswordRequest,
     CompleteProfileRequest, CurrentUserIdentityResponse, ForgotPasswordRequest,
     LoginRequest, LogoutRequest, MessageResponse, OAuthExchangeRequest,
     OAuthExchangeResponse, RefreshTokenRequest,
@@ -70,6 +73,7 @@ def login(
     db: Session = Depends(get_db),
     _rate_limit=Depends(auth_rate_limit("login")),
 ):
+    limit_account(request, "login", payload.identifier)
     return AuthApplicationService(db).login(payload, **request_metadata(request))
 
 
@@ -99,6 +103,7 @@ def exchange_google_callback(
     _rate_limit=Depends(auth_rate_limit("google-exchange")),
 ):
     return AuthApplicationService(db).exchange_google_callback(payload.code)
+
 
 @router.post("/refresh", response_model=TokenResponse, operation_id="auth_refresh")
 def refresh_token(
@@ -132,19 +137,23 @@ def verify_email(
 @router.post("/resend-verification", response_model=VerificationResponse, operation_id="auth_resend_verification")
 def resend_verification(
     payload: ResendVerificationRequest,
+    request: Request,
     db: Session = Depends(get_db),
     _rate_limit=Depends(auth_rate_limit("resend-verification")),
 ):
+    limit_email(request, "resend-verification", payload.email)
     AuthApplicationService(db).resend_verification(payload.email)
-    return VerificationResponse(message="If the account requires verification, a new email has been sent.")
+    return VerificationResponse(message="If the account requires verification, a new email has been queued.")
 
 
 @router.post("/forgot-password", response_model=MessageResponse, status_code=status.HTTP_202_ACCEPTED, operation_id="auth_forgot_password")
 def forgot_password(
     payload: ForgotPasswordRequest,
+    request: Request,
     db: Session = Depends(get_db),
     _rate_limit=Depends(auth_rate_limit("forgot-password")),
 ):
+    limit_email(request, "forgot-password", payload.email)
     AuthApplicationService(db).forgot_password(payload.email)
     return MessageResponse(message="If the email exists, a password reset email has been queued.")
 
@@ -157,6 +166,39 @@ def reset_password(
 ):
     AuthApplicationService(db).reset_password(payload)
     return MessageResponse(message="Password has been reset successfully.")
+
+
+@router.post("/change-password", response_model=MessageResponse, operation_id="auth_change_password")
+def change_password(
+    payload: ChangePasswordRequest,
+    request: Request,
+    current_user: User = Depends(require_active_user),
+    session_id: str | None = Depends(get_current_session_id),
+    db: Session = Depends(get_db),
+):
+    # A stolen access token must not allow unlimited guesses of the current password.
+    limit_account(request, "change-password", current_user.id)
+    AuthApplicationService(db).change_password(current_user, payload, session_id)
+    return MessageResponse(message="Password changed. Other devices have been signed out.")
+
+
+@router.get("/sessions", response_model=list[AuthSessionResponse], operation_id="auth_list_sessions")
+def list_sessions(
+    current_user: User = Depends(get_current_user),
+    session_id: str | None = Depends(get_current_session_id),
+    db: Session = Depends(get_db),
+):
+    return AuthApplicationService(db).list_sessions(current_user.id, session_id)
+
+
+@router.delete("/sessions/{session_id}", status_code=204, response_class=Response, operation_id="auth_revoke_session")
+def revoke_session(
+    session_id: UUID,  # SQL Server fails on a malformed ID, so reject it here with 422.
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    AuthApplicationService(db).revoke_session(current_user.id, str(session_id))
+    return Response(status_code=204)
 
 
 @profile_completion_router.put("/users/me/profile-completion", response_model=CurrentUserIdentityResponse, operation_id="users_complete_profile")

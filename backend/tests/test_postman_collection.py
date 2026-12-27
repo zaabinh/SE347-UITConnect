@@ -60,7 +60,7 @@ def test_postman_environment_exports_have_no_credentials_ids_or_remote_origins()
             if key in ('base_url', 'frontend_url'):
                 assert value == ({'base_url': 'http://localhost:8000',
                                   'frontend_url': 'http://localhost:3000'}[key] if name == 'Local' else '')
-            elif key in ('run_catalog', 'run_disabled', 'run_external', 'run_media'):
+            elif key in ('run_catalog', 'run_external', 'run_media'):
                 assert value == 'false'
             else:
                 assert value == '', (name, key)
@@ -89,7 +89,7 @@ def test_postman_unsupported_integrations_are_explicitly_opt_in():
     catalog = {item['name']: item for folder in document['item']
                if int(folder['name'][:2]) < 90 for item in folder['item']}
     for identifier, flag in (
-        ('auth_verify_email', 'run_disabled'), ('auth_resend_verification', 'run_disabled'),
+        ('auth_verify_email', 'run_external'), ('auth_resend_verification', 'run_external'),
         ('auth_google_login', 'run_external'), ('auth_google_callback', 'run_external'),
         ('auth_google_exchange', 'run_external'),
         ('auth_forgot_password', 'run_external'), ('auth_reset_password', 'run_external'),

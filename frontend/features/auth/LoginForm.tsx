@@ -23,6 +23,7 @@ export default function LoginForm() {
   const [loading, setLoading] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
   const [error, setError] = useState('');
+  const [needsVerification, setNeedsVerification] = useState(false);
 
   const bannedMessage = useMemo(
     () => (searchParams.get('status') === 'banned' ? t('loginBanned') : ''),
@@ -39,6 +40,7 @@ export default function LoginForm() {
 
   const signIn = async (loginIdentifier: string, loginPassword: string) => {
     setError('');
+    setNeedsVerification(false);
     setLoading(true);
     try {
       const tokenResponse = await login(loginIdentifier, loginPassword);
@@ -65,6 +67,7 @@ export default function LoginForm() {
       router.replace('/feed');
     } catch (submitError: any) {
       setError(submitError?.response?.data?.detail || t('loginFailed'));
+      setNeedsVerification(submitError?.response?.data?.code === 'EMAIL_NOT_VERIFIED');
       setLoading(false);
     }
   };
@@ -111,6 +114,14 @@ export default function LoginForm() {
       </Button>
       {bannedMessage ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-600">{bannedMessage}</p> : null}
       {error ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-600">{error}</p> : null}
+      {needsVerification ? (
+        <Link
+          href={`/verify-email${identifier.includes('@') ? `?email=${encodeURIComponent(identifier.trim())}` : ''}`}
+          className="block text-sm font-semibold text-forum-primary"
+        >
+          {t('verifyTitle')}
+        </Link>
+      ) : null}
       <p className="text-sm text-slate-600">
         {t('loginForgot')}{' '}
         <Link href="/forgot-password" className="font-semibold text-forum-primary">
