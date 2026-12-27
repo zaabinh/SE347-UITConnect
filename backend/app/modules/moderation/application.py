@@ -220,6 +220,7 @@ def reject_post(db, current_user, post_id):
 
 
 def _approve_post(db, repo, current_user, post):
+    republished = repo.was_published(post.id)
     approved_tags = []
     for name in domain.parse_requested_new_tags(post.requested_new_tags):
         slug = slugify(name)
@@ -237,6 +238,8 @@ def _approve_post(db, repo, current_user, post):
             title="Your post was approved", message=f'Your post "{post.title}" is now visible in the feed.',
             post_id=post.id,
         )
+    if republished:
+        return  # Only the first publication is news to the original author and followers.
     original = repo.post(post.original_post_id) if post.original_post_id else None
     original_author = original.author if original and original.user_id != post.user_id else None
     if original_author and original_author.status == "active":

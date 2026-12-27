@@ -454,6 +454,36 @@ def test_pending_share_notifies_admins_then_the_original_author_on_approval(clie
     assert len(notices(sessions)) == 4
 
 
+@pytest.mark.parametrize('author', ['viewer', 'admin'])
+def test_approving_an_edited_share_again_announces_it_only_once(client, sessions, data, author):
+    from app.modules.moderation import application
+
+    def approve():
+        with sessions() as db:
+            assert application.approve_post(db, db.get(User, data['admin']), shared)['status'] == 'active'
+
+    def announced():
+        return sorted((kind, user) for user, kind, *_ in notices(sessions) if kind in ('post_share', 'new_post'))
+
+    with sessions() as db:
+        db.add(Follow(follower_id=data['other'], following_id=data[author]))
+        db.commit()
+    shared = client.post(f"/api/v1/posts/{data['post']}/shares", headers=headers(data[author])).json()['post_id']
+    if author == 'viewer':
+        assert announced() == []
+        # A rejection is not a publication: the approval that follows is still the first one.
+        with sessions() as db:
+            application.reject_post(db, db.get(User, data['admin']), shared)
+        assert client.patch(f'/api/v1/posts/{shared}', json={'title': 'Fixed'}, headers=headers(data[author])).status_code == 200
+        approve()
+    expected = [('new_post', data['other']), ('post_share', data['owner'])]
+    assert announced() == expected
+    edit = {'title': 'Edited'} | ({'status': 'pending'} if author == 'admin' else {})
+    assert client.patch(f'/api/v1/posts/{shared}', json=edit, headers=headers(data[author])).json()['status'] == 'pending'
+    approve()
+    assert announced() == expected
+
+
 def test_resubmission_notifies_admins_once_and_inactive_followers_are_skipped(client, sessions, data):
     path = f"/api/v1/posts/{data['post']}"
     for title in ('First edit', 'Second edit'):
