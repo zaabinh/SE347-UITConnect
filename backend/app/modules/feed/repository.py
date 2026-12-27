@@ -50,19 +50,14 @@ def get_trending_tags(
     """
     time_threshold = datetime.utcnow() - timedelta(hours=hours)
 
-    # Aggregate each post first: SQL Server forbids SUM(COUNT(...)).
+    # Count per post first: SQL Server forbids SUM(COUNT(...)), and joining the three
+    # interaction tables together would multiply their rows.
     post_scores = (
         select(
             Post.id.label("post_id"),
-            (func.count(func.distinct(PostLike.user_id)) * 4
-             + func.count(func.distinct(Comment.id)) * 3
-             + func.count(func.distinct(PostView.id))).label("trend_score"),
+            (_count(PostLike) * 4 + _count(Comment) * 3 + _count(PostView)).label("trend_score"),
         )
-        .outerjoin(PostLike, PostLike.post_id == Post.id)
-        .outerjoin(Comment, Comment.post_id == Post.id)
-        .outerjoin(PostView, PostView.post_id == Post.id)
         .where(visible_post(), Post.created_at >= time_threshold)
-        .group_by(Post.id)
         .subquery()
     )
     score = func.sum(post_scores.c.trend_score)
