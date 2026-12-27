@@ -879,7 +879,7 @@
           "symbol": "reportComment"
         }
       ],
-      "notes": "Không có API like/edit/delete comment; like cục bộ UI không đại diện contract operation.",
+      "notes": "Báo cáo bình luận qua API và xử lý lỗi báo cáo trùng.",
       "maintainer": "Đông (QuangDong-2006)",
       "maintainer_evidence": [
         "user-assignment: Posts & Community Interaction; Admin, Moderation & Reporting"

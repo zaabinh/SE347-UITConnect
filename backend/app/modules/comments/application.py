@@ -4,6 +4,7 @@ from app.db.uow import UnitOfWork
 from app.db.outbox import enqueue_domain_event
 from app.modules.comments.repository import CommentRepository
 from app.modules.comments.models import Comment
+from app.modules.comments.schemas import CommentResponse
 from app.core.exceptions import ApplicationError
 from app.modules.moderation.models import Report
 from app.modules.notifications.service import create_notification, notify_admins
@@ -11,15 +12,31 @@ from app.modules.moderation.service import normalize_report_reason
 from app.modules.posts.domain import require_visible
 
 
-def build_comment_tree(comments) -> list[Comment]:
-    by_parent: dict[int | None, list[Comment]] = {}
-    for comment in comments:
-        by_parent.setdefault(comment.parent_id, []).append(comment)
-    for siblings in by_parent.values():
-        siblings.sort(key=lambda item: (item.created_at, item.id))
-    for comment in comments:
-        set_committed_value(comment, 'replies', by_parent.get(comment.id, []))
-    return by_parent.get(None, [])
+def build_comment_tree(rows, *, root_id=None) -> list[CommentResponse]:
+    # Build response objects without changing the persisted content or ORM relationships.
+    by_parent = {}
+    for comment, total, liked in rows:
+        parent = None if comment.id == root_id else comment.parent_id
+        if parent is None and root_id is not None and comment.id != root_id:
+            continue
+        by_parent.setdefault(parent, []).append((comment, total, liked))
+
+    def children(parent):
+        result = []
+        for comment, total, liked in by_parent.get(parent, []):
+            replies = children(comment.id)
+            if comment.status == 'deleted' and not replies:
+                continue
+            result.append(CommentResponse(
+                id=comment.id, post_id=comment.post_id, user_id=comment.user_id,
+                parent_id=comment.parent_id, status=comment.status,
+                content='[deleted]' if comment.status == 'deleted' else comment.content,
+                created_at=comment.created_at, author=comment.author, replies=replies,
+                likes_count=total or 0, is_liked=bool(liked),
+            ))
+        return result
+
+    return children(None)
 
 
 def create_comment(post_id, payload, db, current_user):
@@ -54,15 +71,7 @@ def get_comments(post_id, db, current_user):
     repo = CommentRepository(db)
     post = require_found(repo.post(post_id), 'Post')
     require_visible(post, current_user)
-    comments = repo.active_comments(post_id)
-    roots = build_comment_tree(comments)
-    def annotate(items):
-        for item in items:
-            item.likes_count = repo.likes_count(item.id)
-            item.is_liked = repo.like(item.id, current_user.id) is not None
-            annotate(item.replies)
-    annotate(roots)
-    return roots
+    return build_comment_tree(repo.thread(post_id, current_user.id))
 
 
 def _comment_for_owner(post_id, comment_id, db, current_user):
@@ -84,7 +93,8 @@ def update_comment(post_id, comment_id, payload, db, current_user):
         comment.content = payload.content.strip()
         enqueue_domain_event(db, 'domain.comment.updated', {'comment_id': comment.id, 'post_id': post_id, 'user_id': current_user.id})
         repo.flush()
-        return comment
+        updated, = build_comment_tree(repo.thread(post_id, current_user.id), root_id=comment.id)
+        return updated
 
 
 def delete_comment(post_id, comment_id, db, current_user):

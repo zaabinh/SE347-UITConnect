@@ -6,7 +6,6 @@ import PageLoading from '@/shared/ui/PageLoading';
 import Sidebar from '@/features/navigation/Sidebar';
 import Topbar from '@/features/navigation/Topbar';
 import PostEditor from '@/features/posts/components/PostEditor';
-import Modal from '@/shared/ui/Modal';
 import { useToast } from '@/shared/ui/Toast';
 import { fetchCurrentUser } from '@/features/auth/api';
 import { deletePost, getPost, updatePost } from '@/features/posts/api';
@@ -21,10 +20,9 @@ export default function EditPostPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const { pushToast } = useToast();
-  const { isCheckingAuth, userEmail, sessionError } = useAuthGuard();
+  const { isCheckingAuth, userId, userEmail, sessionError } = useAuthGuard();
   const { isSidebarCollapsed, isMobileSidebarOpen, setIsSidebarCollapsed, setIsMobileSidebarOpen } = useResponsiveSidebar();
   const [searchQuery, setSearchQuery] = useState('');
-  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [post, setPost] = useState<EditorPostDraft | null>(null);
   const [postId, setPostId] = useState<number | null>(null);
@@ -103,6 +101,8 @@ export default function EditPostPage() {
             <p className="mt-2 text-sm text-slate-600">{t('editDesc')}</p>
           </div>
           <PostEditor
+            key={`${userId}:${postId}`}
+            userId={userId}
             mode="edit"
             draftKey={`edit-${postId}`}
             initialValue={post}
@@ -116,30 +116,26 @@ export default function EditPostPage() {
                 });
                 pushToast(t('editUpdated'));
                 router.push(`/post/${postId}`);
+                return true;
               } catch {
                 pushToast(t('editFailed'));
+                return false;
               }
             }}
-            onDelete={() => setIsDeleteOpen(true)}
+            onDelete={async () => {
+              try {
+                await deletePost(postId);
+                pushToast(t('deleted'));
+                router.push('/feed');
+                return true;
+              } catch {
+                pushToast(t('deleteFailed'));
+                return false;
+              }
+            }}
           />
         </div>
       </div>
-      <Modal
-        open={isDeleteOpen}
-        title={t('deleteConfirmTitle')}
-        description={t('deleteConfirmDesc')}
-        confirmLabel={t('editorDeletePost')}
-        onCancel={() => setIsDeleteOpen(false)}
-        onConfirm={async () => {
-          try {
-            await deletePost(postId);
-            pushToast(t('deleted'));
-            router.push('/feed');
-          } catch {
-            pushToast(t('deleteFailed'));
-          }
-        }}
-      />
     </main>
   );
 }

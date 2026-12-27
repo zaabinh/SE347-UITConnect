@@ -18,7 +18,7 @@ export default function CreatePostPage() {
   const router = useRouter();
 
   const { pushToast } = useToast();
-  const { isCheckingAuth, userEmail, sessionError } = useAuthGuard();
+  const { isCheckingAuth, userId, userEmail, sessionError } = useAuthGuard();
   const { isSidebarCollapsed, isMobileSidebarOpen, setIsSidebarCollapsed, setIsMobileSidebarOpen } = useResponsiveSidebar();
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -51,6 +51,8 @@ export default function CreatePostPage() {
             <p className="mt-2 text-sm text-slate-600">{t('createDesc')}</p>
           </div>
           <PostEditor
+            key={userId}
+            userId={userId}
             mode="create"
             draftKey="create"
             onSubmit={async (draft) => {
@@ -63,8 +65,10 @@ export default function CreatePostPage() {
                 });
                 pushToast(newPost.status === 'pending' ? t('createPending') : t('createPublished'));
                 router.push(`/post/${newPost.id}`);
+                return true;
               } catch {
                 pushToast(t('createFailed'));
+                return false;
               }
             }}
           />

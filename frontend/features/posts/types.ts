@@ -32,6 +32,7 @@ export type ApiPost = {
 
 export type ApiComment = {
   id: number;
+  status: string;
   post_id: number;
   user_id: string;
   parent_id: number | null;
@@ -70,6 +71,7 @@ export type Comment = {
 };
 
 export type CommentNode = Comment & {
+  status: string;
   author: UserProfile;
   replies: CommentNode[];
   likesCount: number;

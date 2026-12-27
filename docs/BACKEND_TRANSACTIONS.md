@@ -22,6 +22,12 @@ thay đổi trạng thái, nhật ký quản trị, tag và notification vào c�
 Notification được lưu trực tiếp trong database ứng dụng, đồng bộ và nguyên tử
 với nghiệp vụ phát sinh: hoặc tất cả thay đổi được lưu, hoặc tất cả bị rollback.
 
+Các sự kiện `domain.*` của bài viết, bình luận và báo cáo được ghi vào
+`outbox_events` trong cùng transaction với thay đổi nghiệp vụ. Khi chưa có
+consumer, sự kiện mới có trạng thái `deferred`. Worker email bỏ qua cả các
+sự kiện `domain.*` đã ghi trước đó ở trạng thái `pending`, giữ nguyên payload
+và số lần thử. Việc xử lý lại các bản ghi này cần được chốt khi có consumer.
+
 Riêng luồng từ chối refresh token, session không hợp lệ được xóa và commit trong
 một Unit of Work **trước khi** trả lỗi từ chối. Các lỗi khác vẫn rollback theo
 quy tắc thông thường.

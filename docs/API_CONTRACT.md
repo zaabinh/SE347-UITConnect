@@ -1267,7 +1267,7 @@ Ví dụ request: `POST /api/v1/posts/42/views`; body không gửi.
 
 ## 7. Hợp đồng API bình luận (Comments API Contracts)
 
-Reply dùng CreateCommentRequest.parent_id trên chính endpoint tạo comment. Chưa triển khai edit/delete comment; không có route giả cho các chức năng này.
+Reply dùng CreateCommentRequest.parent_id trên chính endpoint tạo comment. Chỉ comment active mới cho phép trả lời, sửa, xóa, thích, bỏ thích hoặc báo cáo.
 
 ### `GET /api/v1/posts/{post_id}/comments` — Đọc cây bình luận
 
@@ -1291,7 +1291,7 @@ Ví dụ request: `GET /api/v1/posts/42/comments`; body không gửi.
 
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 NOT_FOUND: post thiếu/deleted; 403 FORBIDDEN: không có quyền xem post. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Quyền hiển thị V của post. Mảng gốc và replies đệ quy chỉ chứa comment active; mỗi nhóm anh em theo created_at ASC, id ASC. Không phân trang/filter; comment active có parent bị ẩn không tự được nâng thành gốc. GET không ghi dữ liệu.
+**Hành vi, side effect và retry:** Quyền hiển thị V của post. Trả comment active và giữ tổ tiên đã xóa nếu còn reply hiển thị ở bất kỳ cấp nào (status=deleted, content=`[deleted]`, likes_count=0, is_liked=false). Sắp xếp từng nhóm cùng cấp theo created_at ASC, id ASC. Không phân trang/filter; comment active có parent bị ẩn không tự được nâng thành gốc. GET không ghi dữ liệu.
 
 ### `POST /api/v1/posts/{post_id}/comments` — Tạo bình luận hoặc reply
 
@@ -1343,7 +1343,7 @@ Ví dụ JSON request:
 
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: post/parent thiếu hoặc parent không active/khác post; 403 FORBIDDEN: không có quyền xem post. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Quyền hiển thị V. parent_id=null/bỏ qua tạo gốc; parent_id có giá trị phải là comment active thuộc cùng post. Trim content trước validation minLength=1; nội dung chỉ có khoảng trắng bị 422 và không ghi comment/notification. Thông báo tác giả post và tác giả parent nếu khác người gọi; hai thông báo có thể cùng một người. Một Unit of Work. POST lặp tạo comment mới. Chưa có sửa/xóa comment.
+**Hành vi, side effect và retry:** Quyền hiển thị V. parent_id=null/bỏ qua tạo gốc; parent_id có giá trị phải là comment active thuộc cùng post. Trim content trước validation minLength=1; nội dung chỉ có khoảng trắng bị 422 và không ghi comment/notification. Thông báo tác giả post và tác giả parent nếu khác người gọi; hai thông báo có thể cùng một người. Một Unit of Work. POST lặp tạo comment mới.
 
 ### `POST /api/v1/posts/{post_id}/comments/{comment_id}/reports` — Báo cáo bình luận
 
@@ -1440,7 +1440,7 @@ Ví dụ JSON request:
 
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 403 FORBIDDEN: không phải tác giả; 404 NOT_FOUND: comment không tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Chỉ tác giả được sửa comment active, nội dung được trim và validate.
+**Hành vi, side effect và retry:** Chỉ tác giả được sửa comment active, nội dung được trim và validate. Trả về replies theo quy tắc comments_list, số lượt thích và trạng thái thích của người gọi.
 
 ### `DELETE /api/v1/posts/{post_id}/comments/{comment_id}` — Xóa bình luận
 
@@ -1461,7 +1461,7 @@ Ví dụ request: `DELETE /api/v1/posts/42/comments/42`; body không gửi.
 
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 403 FORBIDDEN: không có quyền; 404 NOT_FOUND: comment không tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Xóa mềm comment, giữ replies và ẩn khỏi cây bình luận.
+**Hành vi, side effect và retry:** Tác giả hoặc admin xóa mềm comment. Nếu còn reply hiển thị, giữ vị trí trong cây và che nội dung như comments_list.
 
 ### `PUT /api/v1/posts/{post_id}/comments/{comment_id}/likes/me` — Like bình luận
 
@@ -2620,7 +2620,7 @@ Content-Type: image/png
 
 Bảng sau được sinh từ components.schemas của OpenAPI. **Bắt buộc** nghĩa là key nằm trong required của JSON Schema, độc lập với **Nullable**. Trường response có default vẫn thường xuất hiện vì router không exclude_defaults; các ví dụ thể hiện đủ representation. `—` là không có ràng buộc bổ sung công bố ở schema, không tự suy ra max length từ cột DB. Trường response status/role là string trừ khi có enum/pattern rõ ràng.
 
-Quy ước status: user active/banned/deleted; post pending/active/rejected/deleted (post response nullable theo DTO lịch sử); comment active/hidden; report pending/reviewed/dismissed/resolved. Các trường đếm/scores là kiểu hiện có trong schema, không tự thêm minimum/maximum nếu DTO chưa khai báo. Các field refs liên kết tới định nghĩa DTO ngay trong phần này.
+Quy ước status: user active/banned/deleted; post pending/active/rejected/deleted (post response nullable theo DTO lịch sử); comment active/hidden/deleted; report pending/reviewed/dismissed/resolved. Các trường đếm/scores là kiểu hiện có trong schema, không tự thêm minimum/maximum nếu DTO chưa khai báo. Các field refs liên kết tới định nghĩa DTO ngay trong phần này.
 
 `UtcDateTime` là kiểu Python dùng chung, xuất thành `string (date-time)` trong OpenAPI; nullable datetime vẫn null khi chưa có sự kiện. `PublicUserSummary` chỉ có id, username, full_name, avatar_url, bio, role.
 
@@ -3527,7 +3527,7 @@ Bảng ghi call site và các page tới được qua local import/re-export/dyn
 | `PUT /api/v1/posts/{post_id}/bookmarks/me` | `posts_bookmark` | [features/posts/api.ts :: bookmarkPost](../frontend/features/posts/api.ts) | [features/feed/components/PostList.tsx :: bookmarkPost](../frontend/features/feed/components/PostList.tsx)<br>[features/posts/components/PostDetailView.tsx :: bookmarkPost](../frontend/features/posts/components/PostDetailView.tsx)<br>Pages: [app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đông (QuangDong-2006) | Callback truyền PurePostActions; PUT/DELETE chọn theo trạng thái đích, optimistic UI rollback khi request lỗi. |
 | `GET /api/v1/posts/{post_id}/comments` | `comments_list` | [features/posts/api.ts :: getComments](../frontend/features/posts/api.ts) | [features/posts/components/CommentSection.tsx :: getComments](../frontend/features/posts/components/CommentSection.tsx)<br>Pages: [app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đông (QuangDong-2006) | Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment. |
 | `POST /api/v1/posts/{post_id}/comments` | `comments_create` | [features/posts/api.ts :: createComment](../frontend/features/posts/api.ts) | [features/posts/components/CommentSection.tsx :: createComment](../frontend/features/posts/components/CommentSection.tsx)<br>Pages: [app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đông (QuangDong-2006) | Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment. |
-| `POST /api/v1/posts/{post_id}/comments/{comment_id}/reports` | `comments_create_report` | [features/posts/api.ts :: reportComment](../frontend/features/posts/api.ts) | [features/posts/components/CommentItem.tsx :: reportComment](../frontend/features/posts/components/CommentItem.tsx)<br>Pages: [app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đông (QuangDong-2006) | Không có API like/edit/delete comment; like cục bộ UI không đại diện contract operation. |
+| `POST /api/v1/posts/{post_id}/comments/{comment_id}/reports` | `comments_create_report` | [features/posts/api.ts :: reportComment](../frontend/features/posts/api.ts) | [features/posts/components/CommentItem.tsx :: reportComment](../frontend/features/posts/components/CommentItem.tsx)<br>Pages: [app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đông (QuangDong-2006) | Báo cáo bình luận qua API và xử lý lỗi báo cáo trùng. |
 | `DELETE /api/v1/posts/{post_id}/likes/me` | `posts_unlike` | [features/posts/api.ts :: unlikePost](../frontend/features/posts/api.ts) | [features/feed/components/PostList.tsx :: unlikePost](../frontend/features/feed/components/PostList.tsx)<br>[features/posts/components/PostDetailView.tsx :: unlikePost](../frontend/features/posts/components/PostDetailView.tsx)<br>Pages: [app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đông (QuangDong-2006) | Callback truyền PurePostActions; PUT/DELETE chọn theo trạng thái đích, optimistic UI rollback khi request lỗi. |
 | `PUT /api/v1/posts/{post_id}/likes/me` | `posts_like` | [features/posts/api.ts :: likePost](../frontend/features/posts/api.ts) | [features/feed/components/PostList.tsx :: likePost](../frontend/features/feed/components/PostList.tsx)<br>[features/posts/components/PostDetailView.tsx :: likePost](../frontend/features/posts/components/PostDetailView.tsx)<br>Pages: [app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đông (QuangDong-2006) | Callback truyền PurePostActions; PUT/DELETE chọn theo trạng thái đích, optimistic UI rollback khi request lỗi. |
 | `POST /api/v1/posts/{post_id}/reports` | `posts_create_report` | [features/posts/api.ts :: reportPost](../frontend/features/posts/api.ts) | [features/posts/components/PostActions.tsx :: reportPost](../frontend/features/posts/components/PostActions.tsx)<br>Pages: [app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đông (QuangDong-2006) | Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment. |

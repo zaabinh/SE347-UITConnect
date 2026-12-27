@@ -50,6 +50,8 @@ def enqueue_domain_event(db, event_type: str, payload: dict) -> OutboxEvent:
         raise ValueError('Domain event types must use the domain. namespace.')
     return Repository(db).add(OutboxEvent(
         event_type=event_type,
+        # No consumer yet. Keep these records out of the email delivery backlog.
+        status='deferred',
         payload=json.dumps(payload, ensure_ascii=False, sort_keys=True),
     ))
 
@@ -63,6 +65,8 @@ class OutboxRepository(Repository):
 
     def claim(self, now):
         ids = self.execute(select(OutboxEvent.id).where(self.eligible(now))
+                           # Older producers may already have queued domain events as pending.
+                           .where(~OutboxEvent.event_type.like('domain.%'))
                            .order_by(OutboxEvent.available_at, OutboxEvent.id).limit(20)).scalars().all()
         for event_id in ids:
             token = str(uuid4())
@@ -103,14 +107,9 @@ def dispatch_one(session_factory, send_email=None) -> bool:
     event_id, token, event_type, payload, attempts = claimed
     error = None
     try:
-        if event_type == 'email.send':
-            send_email(**json.loads(payload), idempotency_key=event_id)
-        elif event_type.startswith('domain.'):
-            # Domain events are durable records for registered consumers. The
-            # current worker acknowledges the record until a consumer is enabled.
-            pass
-        else:
+        if event_type != 'email.send':
             raise ValueError('Unsupported outbox event type.')
+        send_email(**json.loads(payload), idempotency_key=event_id)
     except Exception as exc:
         error = exc
     with session_factory() as db:

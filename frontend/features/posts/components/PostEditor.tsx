@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Button from '@/shared/ui/Button';
 import Input from '@/shared/ui/Input';
+import Modal from '@/shared/ui/Modal';
 import Tag from '@/shared/ui/Tag';
 import { getErrorDetail, getStoredUser } from '@/shared/api/axios';
 import { uploadImage } from '@/features/media/api';
@@ -15,9 +16,10 @@ import { useI18n } from '@/shared/i18n';
 type PostEditorProps = {
   mode: 'create' | 'edit';
   initialValue?: EditorPostDraft;
-  draftKey?: string;
-  onSubmit: (draft: EditorPostDraft) => void;
-  onDelete?: () => void;
+  userId: string;
+  draftKey: string;
+  onSubmit: (draft: EditorPostDraft) => Promise<boolean>;
+  onDelete?: () => Promise<boolean>;
 };
 
 const emptyDraft: EditorPostDraft = {
@@ -33,11 +35,6 @@ function isEditorPostDraft(value: unknown): value is EditorPostDraft {
   return typeof draft.title === 'string' && typeof draft.content === 'string' &&
     typeof draft.image === 'string' && Array.isArray(draft.tags) &&
     draft.tags.every((tag) => typeof tag === 'string');
-}
-
-function getDraftStorage(): Storage | null {
-  if (typeof window === 'undefined' || !window.localStorage) return null;
-  return window.localStorage;
 }
 
 type TagPickerProps = {
@@ -205,31 +202,59 @@ function TagPicker({ title, content, selected, onAdd, onRemove }: Readonly<TagPi
   );
 }
 
-export default function PostEditor({ mode, initialValue = emptyDraft, draftKey, onSubmit, onDelete }: Readonly<PostEditorProps>) {
+export default function PostEditor({ mode, initialValue = emptyDraft, userId, draftKey, onSubmit, onDelete }: Readonly<PostEditorProps>) {
   const { t } = useI18n();
-  const draftStorageKey = `uitconnect:post-draft:${draftKey ?? mode}`;
-  const draftSaveTimer = useRef<number | null>(null);
+  const draftStorageKey = userId ? `uitconnect:post-draft:${userId}:${draftKey}` : null;
+  const [saving, setSaving] = useState(false);
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [draft, setDraft] = useState<EditorPostDraft>(() => {
     const fallback = { ...initialValue, tags: uniqueTagNames(initialValue.tags) };
-    const storage = getDraftStorage();
-    const saved = storage?.getItem(draftStorageKey);
-    if (!saved) return fallback;
     try {
+      const saved = draftStorageKey && localStorage.getItem(draftStorageKey);
+      if (!saved) return fallback;
       const parsed: unknown = JSON.parse(saved);
       return isEditorPostDraft(parsed) ? { ...parsed, tags: uniqueTagNames(parsed.tags) } : fallback;
     } catch { return fallback; }
   });
-  const updateDraft = (updater: (previous: EditorPostDraft) => EditorPostDraft) => {
-    setDraft((previous) => {
-      const next = updater(previous);
-      const storage = getDraftStorage();
-      if (storage) {
-        if (draftSaveTimer.current !== null) window.clearTimeout(draftSaveTimer.current);
-        draftSaveTimer.current = window.setTimeout(() => storage.setItem(draftStorageKey, JSON.stringify(next)), 500);
+  const latest = useRef(draft);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flushDraft = useCallback(() => {
+    if (timer.current === null || !draftStorageKey) return;
+    clearTimeout(timer.current);
+    timer.current = null;
+    try {
+      localStorage.setItem(draftStorageKey, JSON.stringify(latest.current));
+    } catch {
+      // Storage may be disabled or full. Keep the editor usable.
+    }
+  }, [draftStorageKey]);
+
+  useEffect(() => flushDraft, [flushDraft]);
+
+  function updateDraft(updater: (previous: EditorPostDraft) => EditorPostDraft) {
+    latest.current = updater(latest.current);
+    setDraft(latest.current);
+    if (!draftStorageKey) return;
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = setTimeout(flushDraft, 500);
+  }
+
+  async function submit(action: () => Promise<boolean>) {
+    if (saving || uploading) return;
+    setSaving(true);
+    flushDraft();
+    try {
+      if (await action() && draftStorageKey) {
+        try {
+          localStorage.removeItem(draftStorageKey);
+        } catch {
+          // Storage access can be revoked during the request.
+        }
       }
-      return next;
-    });
-  };
+    } finally {
+      setSaving(false);
+    }
+  }
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -241,7 +266,7 @@ export default function PostEditor({ mode, initialValue = emptyDraft, draftKey, 
 
   return (
     <div className="grid grid-cols-1 gap-6 [overflow-wrap:anywhere] xl:grid-cols-[minmax(0,1fr)_380px]">
-      <section className="card-surface p-6">
+      <fieldset disabled={saving} className="card-surface min-w-0 p-6">
         <div className="space-y-5">
           <Input id="post-title" label={t('editorTitle')} value={draft.title} onChange={(event) => updateDraft((prev) => ({ ...prev, title: event.target.value }))} placeholder={t('editorTitlePlaceholder')} className="text-lg font-semibold text-ink-900" />
           {titleError ? <p className="text-xs font-medium text-rose-600">{titleError}</p> : null}
@@ -296,19 +321,34 @@ export default function PostEditor({ mode, initialValue = emptyDraft, draftKey, 
         </div>
         <div className="mt-6 flex flex-wrap justify-end gap-3 pt-5">
           {mode === 'edit' && onDelete ? (
-            <Button type="button" variant="outline" className="!bg-rose-500/10 text-rose-500 hover:!bg-rose-500/20 hover:text-rose-600" onClick={() => { getDraftStorage()?.removeItem(draftStorageKey); onDelete(); }}>
+            <Button type="button" variant="outline" disabled={uploading || saving}
+              className="!bg-rose-500/10 text-rose-500 hover:!bg-rose-500/20 hover:text-rose-600"
+              onClick={() => setIsDeleteOpen(true)}>
               {t('editorDeletePost')}
             </Button>
           ) : null}
           <Button
             type="button"
-            onClick={() => { getDraftStorage()?.removeItem(draftStorageKey); onSubmit(draft); }}
-            disabled={uploading || !draft.title.trim() || draft.title.trim().length < 5 || !draft.content.trim()}
+            onClick={() => submit(() => onSubmit(draft))}
+            disabled={saving || uploading || draft.title.trim().length < 5 || !draft.content.trim()}
           >
             {mode === 'create' ? t('editorPublish') : t('profileSaveChanges')}
           </Button>
         </div>
-      </section>
+      </fieldset>
+      {onDelete && (
+        <Modal
+          open={isDeleteOpen}
+          title={t('deleteConfirmTitle')}
+          description={t('deleteConfirmDesc')}
+          confirmLabel={t('editorDeletePost')}
+          onCancel={() => setIsDeleteOpen(false)}
+          onConfirm={() => {
+            setIsDeleteOpen(false);
+            return submit(onDelete);
+          }}
+        />
+      )}
 
       <aside className="card-surface p-6">
         <div className="flex items-center justify-between gap-3">

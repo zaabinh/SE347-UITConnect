@@ -65,6 +65,27 @@ def test_auth_autobegin_supported_and_nested_uow_rejected(sessions):
         assert len(db.scalars(select(OutboxEvent)).all()) == 1
 
 
+def test_worker_skips_domain_events_before_limiting_email_batch(sessions):
+    from app.db.outbox import enqueue_domain_event
+
+    with sessions() as db, UnitOfWork(db):
+        for i in range(21):
+            record = enqueue_domain_event(db, 'domain.post.created', {'post_id': i})
+            if i < 20:
+                record.status = 'pending'  # Previously queued records.
+            record.available_at = utcnow() - timedelta(minutes=1)
+    email_id = enqueue(sessions)
+    sent = []
+    assert dispatch_one(sessions, lambda **kwargs: sent.append(kwargs['idempotency_key']))
+    assert sent == [email_id]
+    assert not dispatch_one(sessions, lambda **kwargs: pytest.fail('unexpected delivery'))
+    with sessions() as db:
+        events = db.query(OutboxEvent).filter_by(event_type='domain.post.created').all()
+        assert {json.loads(item.payload)['post_id'] for item in events} == set(range(21))
+        assert sorted(item.status for item in events) == ['deferred'] + ['pending'] * 20
+        assert all(item.attempts == 0 and item.processed_at is None for item in events)
+
+
 def test_dispatch_observes_committed_event_and_acknowledges_once(sessions):
     event_id = enqueue(sessions)
     sent = []
