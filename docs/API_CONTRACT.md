@@ -118,7 +118,7 @@ Success: 200 đọc/cập nhật có representation, 201 tạo, 202 đã tiếp 
 | `DELETE` | `/api/v1/auth/sessions/{session_id}` | Thu hồi một session | authenticated | `Không có` | `Không body` | 204 |
 | `POST` | `/api/v1/auth/verify-email` | Xác minh email | public | `VerifyEmailRequest` | `MessageResponse` | 200 |
 | `GET` | `/api/v1/feed` | Đọc feed và tìm kiếm | active_user | `Không có` | `PostListResponse` | 200 |
-| `POST` | `/api/v1/media/images` | Upload ảnh lên filesystem | authenticated | `multipart:file` | `UploadImageResponse` | 201 |
+| `POST` | `/api/v1/media/images` | Upload avatar | authenticated | `multipart:file` | `UploadImageResponse` | 201 |
 | `POST` | `/api/v1/media/upload-intents` | Khởi tạo upload ảnh bìa | active_user | `CreateUploadIntentRequest` | `UploadIntentResponse` | 201 |
 | `DELETE` | `/api/v1/media/{media_id}` | Hủy ảnh chưa sử dụng | active_user | `Không có` | `MediaDeletionResponse` | 202 |
 | `GET` | `/api/v1/media/{media_id}/access-url` | Cấp URL đọc ảnh bìa | active_user | `Không có` | `MediaAccessUrlResponse` | 200 |
@@ -2765,11 +2765,13 @@ Ví dụ JSON request:
 
 ## 11. Hợp đồng API media (Media API Contracts)
 
-Ảnh bìa dùng R2 riêng tư. Client tạo intent, PUT trực tiếp vào bucket tạm và gọi completion. Backend kiểm tra JPEG/PNG một frame, tối đa 5 MiB, 4096 px mỗi chiều, 8 triệu pixel, rồi mã hóa lại vào bucket media. Gắn cover_media_id khi tạo hoặc sửa bài. Cấp URL đọc theo quyền và không lưu URL có chữ ký. API multipart cũ vẫn dùng cho avatar, file cũ trong /uploads được giữ nguyên. Không tự chuyển về ổ đĩa khi R2 lỗi.
+Ảnh bìa dùng R2 riêng tư. Client tạo intent, PUT trực tiếp vào bucket tạm và gọi completion. Backend kiểm tra JPEG/PNG một frame, tối đa 5 MiB, 4096 px mỗi chiều, 8 triệu pixel, rồi mã hóa lại vào bucket media. Gắn cover_media_id khi tạo hoặc sửa bài. Cấp URL đọc theo quyền và không lưu URL có chữ ký. Không tự chuyển về ổ đĩa khi R2 lỗi.
 
-### `POST /api/v1/media/images` — Upload ảnh lên filesystem
+Avatar dùng API multipart `POST /api/v1/media/images`, cùng bộ kiểm tra ảnh và cùng bucket media với ảnh bìa, dưới prefix `avatars/`. `GET` và `HEAD /uploads/{filename}` không cần đăng nhập: trả file cũ trên ổ đĩa nếu còn, nếu không thì đọc avatar từ R2. Chỉ nhận tên dạng uuid4.jpg hoặc uuid4.png nên không đọc được ảnh bìa. Ảnh có Cache-Control `public, max-age=31536000, immutable`. Tên sai hoặc thiếu ảnh trả 404, R2 lỗi trả 503 và không được cache. Ai có địa chỉ đều xem được avatar.
 
-**Định danh:** operation_id `media_upload_image`; module `media`. Upload ảnh lên filesystem.
+### `POST /api/v1/media/images` — Upload avatar
+
+**Định danh:** operation_id `media_upload_image`; module `media`. Upload avatar.
 
 **Xác thực và quyền:** Bearer access JWT hợp lệ của một session còn hoạt động; user tồn tại, không deleted/banned. Cho phép profile chưa hoàn thành; không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
@@ -2802,9 +2804,9 @@ Content-Type: image/png
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 400 BAD_REQUEST: MIME không hỗ trợ hoặc signature sai; 413 PAYLOAD_TOO_LARGE: file >5 MiB hoặc request >6 MiB; 500 INTERNAL_ERROR: không lưu được ảnh. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 400 BAD_REQUEST: MIME không hỗ trợ hoặc signature sai; 413 PAYLOAD_TOO_LARGE: file >5 MiB hoặc request >6 MiB; 422 MEDIA_INVALID_IMAGE: ảnh hỏng hoặc vượt giới hạn pixel; 500 INTERNAL_ERROR: không lưu được ảnh; 503 MEDIA_VERIFICATION_BUSY: chờ khoảng 10 giây vẫn chưa đến lượt kiểm tra hoặc kiểm tra quá thời gian; 503 MEDIA_STORAGE_UNAVAILABLE: thiếu cấu hình hoặc R2 lỗi. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Transitional v1: nhận multipart field file bắt buộc. Yêu cầu tài khoản active nhưng không yêu cầu profile đã hoàn thành, để trang complete-profile upload được avatar. Content-Type của file phải image/jpeg hoặc image/png và magic bytes phải khớp (JPEG FF D8 FF; PNG 89 50 4E 47 0D 0A 1A 0A). File tối đa 5 MiB (5,242,880 byte); toàn request tối đa 6 MiB (6,291,456 byte) kể cả multipart, có chặn cả body streaming. Lưu UUID.jpg/png dưới UPLOAD_DIR, trả URL PUBLIC_API_URL hoặc request base URL + /uploads/{filename}. Xóa file ghi dở nếu upload lỗi. POST lặp tạo file mới. Không transaction DB, không ownership reservation/attach/confirm/visibility lifecycle.
+**Hành vi, side effect và retry:** Nhận multipart field file bắt buộc. Yêu cầu tài khoản active nhưng không yêu cầu profile đã hoàn thành, để trang complete-profile upload được avatar. Content-Type của file phải image/jpeg hoặc image/png và magic bytes phải khớp (JPEG FF D8 FF; PNG 89 50 4E 47 0D 0A 1A 0A). File tối đa 5 MiB (5,242,880 byte); toàn request tối đa 6 MiB (6,291,456 byte) kể cả multipart, có chặn cả body streaming. Khi có cấu hình R2: kiểm tra và mã hóa lại ảnh theo giới hạn ở mục 11, rồi lưu vào bucket media tại avatars/{uuid4}.jpg hoặc .png. Khi không có cấu hình R2: development và test lưu ảnh gốc dưới UPLOAD_DIR, staging và production trả 503. R2 lỗi thì trả 503, không ghi ra ổ đĩa. Trả URL PUBLIC_API_URL hoặc request base URL + /uploads/{filename}. POST lặp tạo file mới. Không ghi DB nên avatar bị thay hoặc không lưu vẫn còn trong R2.
 
 ### `POST /api/v1/media/upload-intents` — Khởi tạo upload ảnh bìa
 
@@ -3647,7 +3649,7 @@ Ràng buộc ngoài JSON Schema: ít nhất một key; full_name/interest_tags k
 
 | Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
 |---|---|---|---|---|---|
-| `url` | `string` | Có | Không | — | URL công khai của file đã lưu dưới /uploads. |
+| `url` | `string` | Có | Không | — | URL công khai của ảnh, dạng /uploads/{filename}. |
 
 ### `UploadIntentResponse`
 

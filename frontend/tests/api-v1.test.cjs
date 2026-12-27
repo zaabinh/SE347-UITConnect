@@ -996,6 +996,97 @@ test('image upload sends authenticated multipart file and returns server URL', a
   assert.equal(requests.length, 1);
 });
 
+// Stands in for the browser's decoder and canvas, which Node does not have.
+async function withCanvas({ width, height, blob = (type) => new Blob(['small'], { type }), decode }, run) {
+  const calls = {};
+  global.createImageBitmap = async (file, options) => {
+    if (decode) return decode();
+    calls.options = options;
+    return { width, height, close() { calls.closed = true; } };
+  };
+  global.document = {
+    createElement: () => (calls.canvas = {
+      getContext: () => ({ drawImage: (_bitmap, ...box) => { calls.box = box; } }),
+      toBlob(done, type) { calls.type = type; done(blob(type)); },
+    }),
+  };
+  try {
+    await run(calls);
+  } finally {
+    delete global.createImageBitmap;
+    delete global.document;
+  }
+}
+
+test('avatars are shrunk to 512 px before the size check, keeping proportions, orientation and type', async () => {
+  reset();
+  reply = () => ({ data: { url: 'https://api.example.test/uploads/image.png' } });
+  for (const [width, height, box, type] of [
+    [4000, 3000, [0, 0, 512, 384], 'image/jpeg'], [3000, 4000, [0, 0, 384, 512], 'image/png'],
+  ]) {
+    await withCanvas({ width, height }, async (calls) => {
+      // Over 5 MiB on purpose: the shrunk copy is what must fit.
+      await media.uploadImage(new File([new Uint8Array(5242881)], 'phone', { type }));
+      const sent = requests.at(-1).data.get('file');
+      assert.equal(await sent.text(), 'small');
+      assert.equal(sent.type, type);
+      assert.equal(calls.type, type);
+      assert.deepEqual(calls.box, box);
+      assert.deepEqual([calls.canvas.width, calls.canvas.height], box.slice(2));
+      assert.equal(calls.options.imageOrientation, 'from-image');
+      assert.ok(calls.closed);
+    });
+  }
+});
+
+test('avatar shrinking falls back to the original file, and covers are never resized', async () => {
+  reset();
+  reply = () => ({ data: { url: 'https://api.example.test/uploads/image.png' } });
+  const file = new File(['original'], 'image.png', { type: 'image/png' });
+  for (const browser of [
+    { width: 512, height: 100 },
+    { width: 4000, height: 3000, blob: () => null },
+    { width: 4000, height: 3000, blob: () => new Blob(['other'], { type: 'image/webp' }) },
+    { decode() { throw new Error('cannot decode'); } },
+  ]) {
+    await withCanvas(browser, async () => {
+      await media.uploadImage(file);
+      assert.equal(await requests.at(-1).data.get('file').text(), 'original');
+    });
+  }
+  await withCanvas({ width: 4000, height: 3000 }, async (calls) => {
+    reply = () => { throw new Error('stop after the intent'); };
+    await assert.rejects(media.uploadPostCover(file, () => {}));
+    assert.equal(JSON.parse(requests.at(-1).data).size_bytes, file.size);
+    assert.equal(calls.canvas, undefined);
+  });
+});
+
+test('all avatar screens translate upload errors', async () => {
+  const file = new File(['x'], 'x.png', { type: 'image/png' });
+  const failure = (code) => new axios.AxiosError('failed', 'ERR', {}, {}, { data: { code, detail: 'English detail' } });
+  const screens = {
+    'features/media/AvatarPicker.tsx': 'coverBusy',
+    'features/users/screens/EditProfilePage.tsx': 'coverStorageUnavailable',
+    'features/users/screens/CompleteProfilePage.tsx': 'coverInvalid',
+  };
+  const codes = { coverBusy: 'MEDIA_VERIFICATION_BUSY', coverStorageUnavailable: 'MEDIA_STORAGE_UNAVAILABLE', coverInvalid: 'MEDIA_INVALID_IMAGE' };
+  for (const [screen, key] of Object.entries(screens)) {
+    const source = fs.readFileSync(path.resolve(root, screen), 'utf8');
+    assert.match(source, /t\(coverErrorKey\(error\)\)/, screen);
+    assert.doesNotMatch(source, /profileUploadFailed/, screen);
+    assert.equal(media.coverErrorKey(failure(codes[key])), key);
+  }
+  // The avatar endpoint answers 400 when the content is not the declared type.
+  assert.equal(media.coverErrorKey(failure('BAD_REQUEST')), 'coverMismatch');
+  const picker = componentHarness('features/media/AvatarPicker.tsx', [], {
+    '@/features/media/api': { ...media, uploadImage: async () => { throw failure('MEDIA_VERIFICATION_BUSY'); } },
+  });
+  const props = { value: '', onChange() {} };
+  await findProps(picker.render(props), (p) => p.type === 'file').onChange({ target: { files: [file] } });
+  assert.ok(JSON.stringify(picker.render(props)).includes('coverBusy'));
+});
+
 function componentHarness(file, initialState, additionalMocks = {}) {
   const states = [...initialState];
   let index = 0;

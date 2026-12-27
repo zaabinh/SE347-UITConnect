@@ -2,8 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { FiUpload, FiX, FiCamera } from 'react-icons/fi';
-import { getErrorDetail } from '@/shared/api/axios';
-import { uploadImage } from '@/features/media/api';
+import { coverErrorKey, uploadImage } from '@/features/media/api';
 import { useI18n } from '@/shared/i18n';
 
 interface AvatarPickerProps {
@@ -43,7 +42,7 @@ export default function AvatarPicker({ value, onChange, onUploadingChange }: Rea
         setCustomUrl(url);
         setShowPresets(false);
       } catch (error) {
-        setUploadError(getErrorDetail(error, t('profileUploadFailed')));
+        setUploadError(t(coverErrorKey(error)));
       } finally {
         setUploading(false);
         onUploadingChange?.(false);
