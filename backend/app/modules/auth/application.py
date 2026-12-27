@@ -132,6 +132,7 @@ class AuthApplicationService:
                 self.repository.delete(session)
 
     def forgot_password(self, email):
+        """[OUTBOX 5/7: producer] Save the reset token and its email event in one commit."""
         with UnitOfWork(self.db):
             user = self.repository.find_email(email.lower().strip())
             if not should_reset_password(user):
