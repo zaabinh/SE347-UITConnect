@@ -75,7 +75,7 @@ def test_inventory_covers_every_operation_with_truthful_status(schema):
         'auth_google_callback', 'auth_google_login',
     }
     assert Counter(row['status'] for row in rows) == {
-        'Integrated': 53, 'Planned': 2, 'No Consumer': 16,
+        'Integrated': 54, 'Planned': 2, 'No Consumer': 15,
     }
 
 
