@@ -12,6 +12,7 @@ from app.modules.notifications import router as notifications
 from app.modules.posts import router as posts
 from app.modules.users import router as users, follow_router as follows
 from app.modules.media import router as media
+from app.api.v1 import realtime
 
 ERROR_RESPONSES = {
     status: {'model': ProblemDetails, 'description': description}
@@ -37,3 +38,4 @@ router.include_router(comments.router)
 router.include_router(notifications.router)
 router.include_router(moderation.router)
 router.include_router(media.router)
+router.include_router(realtime.router)

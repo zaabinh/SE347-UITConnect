@@ -1,6 +1,6 @@
 # UITConnect V2 — REST API Contract v1
 
-<!-- OPENAPI_CONTRACT_SHA256: 6d9bdd807c1f77a679d0c6de6a5ef423dc1da9fd8098e36faaf46fef453a3ebd -->
+<!-- OPENAPI_CONTRACT_SHA256: 7903034471e5f95c975501883f08205ca3191f9e0934b38c6bfadc32d4e14c87 -->
 
 > Tài liệu REST API có thẩm quyền duy nhất, viết theo router đã đăng ký, DTO và application/domain service. OpenAPI 3.1 được sinh từ ứng dụng tại `/openapi.json`; không có bản OpenAPI viết tay cạnh tranh. Giá trị ID/token trong ví dụ chỉ minh họa, không phải credential dùng được.
 
@@ -8,7 +8,7 @@
 
 UITConnect V2 dùng Modular Monolith: FastAPI/Pydantic v2 → application service → domain/repository → SQLAlchemy/SQL Server, Unit of Work và Transactional Outbox. Central router chỉ ghép module; router không sở hữu commit. Unified entrypoint vẫn là `python -m app`.
 
-Base URL local: `http://localhost:8000`; API nghiệp vụ: `{BASE_URL}/api/v1`. Frontend dùng cấu hình API origin tương ứng. Có **65 endpoint nghiệp vụ**, **67 REST operations** nếu tính `GET /` và `GET /health`. Swagger `/docs`, ReDoc `/redoc`, OpenAPI `/openapi.json` và static `/uploads/{filename}` là hạ tầng do framework phục vụ, không được tính thành operation REST trong bảng OpenAPI. Không có alias endpoint cũ hoặc route business ngoài `/api/v1`.
+Base URL local: `http://localhost:8000`; API nghiệp vụ: `{BASE_URL}/api/v1`. Frontend dùng cấu hình API origin tương ứng. Có **71 endpoint nghiệp vụ**, **73 REST operations** nếu tính `GET /` và `GET /health`. Swagger `/docs`, ReDoc `/redoc`, OpenAPI `/openapi.json` và static `/uploads/{filename}` là hạ tầng do framework phục vụ, không được tính thành operation REST trong bảng OpenAPI. Không có alias endpoint cũ hoặc route business ngoài `/api/v1`.
 
 Request/response thường là `application/json`; avatar dùng `multipart/form-data`, ảnh bìa dùng PUT binary tới R2; lỗi là `application/problem+json`; redirect OAuth là 307; 204 không có body. Bearer access JWT được gửi qua `Authorization`; refresh token trong JSON chỉ dùng cho refresh/logout. Không đổi kiến trúc JWT/session/OAuth trong đợt chuẩn hóa này.
 
@@ -120,6 +120,8 @@ Success: 200 đọc/cập nhật có representation, 201 tạo, 202 đã tiếp 
 | `GET` | `/api/v1/media/{media_id}/access-url` | Cấp URL đọc ảnh bìa | active_user | `Không có` | `MediaAccessUrlResponse` | 200 |
 | `PUT` | `/api/v1/media/{media_id}/completion` | Xác minh ảnh bìa | active_user | `Không có` | `MediaReadyResponse` | 200 |
 | `GET` | `/api/v1/notifications` | Đọc thông báo của mình | active_user | `Không có` | `NotificationResponse[]` | 200 |
+| `PUT` | `/api/v1/notifications/read-all` | Đánh dấu tất cả đã đọc | active_user | `Không có` | `MarkAllReadResponse` | 200 |
+| `GET` | `/api/v1/notifications/unread-count` | Đếm thông báo chưa đọc | active_user | `Không có` | `UnreadCountResponse` | 200 |
 | `DELETE` | `/api/v1/notifications/{notification_id}` | Xóa thông báo đã đọc | active_user | `Không có` | `Không body` | 204 |
 | `PUT` | `/api/v1/notifications/{notification_id}/read` | Đánh dấu thông báo đã đọc | active_user | `Không có` | `NotificationResponse` | 200 |
 | `POST` | `/api/v1/posts` | Tạo bài viết | active_user | `CreatePostRequest` | `PostResponse` | 201 |
@@ -2056,7 +2058,7 @@ Ví dụ request: `GET /api/v1/tags/trending?limit=10&hours=24`; body không g�
 
 ## 9. Hợp đồng API thông báo (Notifications API Contracts)
 
-Recipient ownership được kiểm tra ở server. Notification của người khác được xem như không tồn tại (404). REST dưới đây không định nghĩa giao thức WebSocket; không có mark-all-read/unread hay phân trang giả.
+Recipient ownership được kiểm tra ở server. Notification của người khác được xem như không tồn tại (404). REST dưới đây không định nghĩa giao thức WebSocket; limit và before_id là tùy chọn, không truyền thì trả toàn bộ như trước.
 
 ### `GET /api/v1/notifications` — Đọc thông báo của mình
 
@@ -2069,6 +2071,8 @@ Recipient ownership được kiểm tra ở server. Notification của người 
 | Vị trí | Trường | Kiểu | Bắt buộc | Ràng buộc / mặc định | Ý nghĩa |
 |---|---|---|---|---|---|
 | query | `unread_only` | `boolean` | Không | mặc định=false | true để chỉ lấy notification chưa đọc. |
+| query | `limit` | `integer / null` | Không | minimum=1; maximum=100 | Số kết quả tối đa, không phải page_size/cursor. |
+| query | `before_id` | `integer / null` | Không | minimum=1 | Chỉ lấy notification có id nhỏ hơn giá trị này. |
 
 Ví dụ request: `GET /api/v1/notifications?unread_only=false`; body không gửi.
 
@@ -2080,7 +2084,55 @@ Ví dụ request: `GET /api/v1/notifications?unread_only=false`; body không g�
 
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Chỉ recipient user hiện tại. unread_only=true chỉ chưa đọc, false trả tất cả; created_at DESC, id DESC. Mảng không phân trang, không tự đánh dấu đã đọc. Đây là REST, không định nghĩa WebSocket event.
+**Hành vi, side effect và retry:** Chỉ recipient user hiện tại. unread_only=true chỉ chưa đọc, false trả tất cả; created_at DESC, id DESC. Khi có limit hoặc before_id thì sắp theo id DESC; lấy trang kế bằng id nhỏ nhất đã nhận. Không tự đánh dấu đã đọc. Tín hiệu WebSocket chỉ báo client đọc lại REST, xem docs/NOTIFICATION_REALTIME_SPEC.md.
+
+### `PUT /api/v1/notifications/read-all` — Đánh dấu tất cả đã đọc
+
+**Định danh:** operation_id `notifications_mark_all_read`; module `notifications`. Đánh dấu tất cả đã đọc.
+
+**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+
+**Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
+
+Không có path/query parameter.
+
+Ví dụ request: `PUT /api/v1/notifications/read-all`; body không gửi.
+
+**Response:** `200`, `application/json`, `MarkAllReadResponse`; mỗi field được định nghĩa ở mục 12. Mọi response có `X-Request-ID` do server tạo.
+
+```json
+{
+  "updated_count": 0
+}
+```
+
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+
+**Hành vi, side effect và retry:** Chỉ recipient. Cập nhật mọi notification chưa đọc trong một Unit of Work; gọi lặp trả updated_count=0.
+
+### `GET /api/v1/notifications/unread-count` — Đếm thông báo chưa đọc
+
+**Định danh:** operation_id `notifications_unread_count`; module `notifications`. Đếm thông báo chưa đọc.
+
+**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+
+**Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
+
+Không có path/query parameter.
+
+Ví dụ request: `GET /api/v1/notifications/unread-count`; body không gửi.
+
+**Response:** `200`, `application/json`, `UnreadCountResponse`; mỗi field được định nghĩa ở mục 12. Mọi response có `X-Request-ID` do server tạo.
+
+```json
+{
+  "unread_count": 0
+}
+```
+
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+
+**Hành vi, side effect và retry:** Chỉ recipient user hiện tại; chỉ đọc.
 
 ### `DELETE /api/v1/notifications/{notification_id}` — Xóa thông báo đã đọc
 
@@ -2136,7 +2188,7 @@ Ví dụ request: `PUT /api/v1/notifications/42/read`; body không gửi.
 
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 NOT_FOUND: notification thiếu hoặc thuộc recipient khác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Chỉ recipient. Đặt is_read=true trong Unit of Work; PUT lặp giữ true, không thêm notification. Không có unread API.
+**Hành vi, side effect và retry:** Chỉ recipient. Đặt is_read=true trong Unit of Work; PUT lặp giữ true, không thêm notification.
 
 ## 10. Hợp đồng API quản trị và kiểm duyệt (Admin & Moderation API Contracts)
 
@@ -3045,6 +3097,12 @@ title được strip trước minLength=5/maxLength=255; title quá ngắn sau t
 |---|---|---|---|---|---|
 | `refresh_token` | `string` | Có | Không | minLength=10 | JWT refresh gắn AuthSession; chỉ gửi tới luồng auth thích hợp. |
 
+### `MarkAllReadResponse`
+
+| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `updated_count` | `integer` | Có | Không | — | Số notification vừa chuyển sang đã đọc. |
+
 ### `MediaAccessUrlResponse`
 
 | Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
@@ -3367,6 +3425,12 @@ title được strip trước minLength=5/maxLength=255; title quá ngắn sau t
 | `post_count` | `integer` | Có | Không | — | Số post active đủ điều kiện chứa tag. |
 | `trend_score` | `number` | Có | Không | — | Tổng điểm xu hướng của tag. |
 
+### `UnreadCountResponse`
+
+| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `unread_count` | `integer` | Có | Không | — | Số notification chưa đọc của user hiện tại. |
+
 ### `UpdateCommentRequest`
 
 | Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
@@ -3576,7 +3640,7 @@ Ví dụ thiếu Bearer token:
 |---|---|---|
 | public | `auth_forgot_password`, `auth_google_callback`, `auth_google_login`, `auth_login`, `auth_logout`, `auth_refresh`, `auth_register`, `auth_resend_verification`, `auth_reset_password`, `auth_verify_email`, `system_root`, `system_health` | Public: không yêu cầu Authorization. |
 | authenticated | `auth_me`, `media_upload_image`, `users_complete_profile`, `users_get_by_id` | Bearer access JWT hợp lệ; user tồn tại, không deleted/banned. Cho phép profile chưa hoàn thành; không yêu cầu role cụ thể. |
-| active_user | `ai_generate_draft`, `feed_list`, `notifications_list`, `notifications_delete`, `notifications_mark_read`, `posts_create`, `posts_delete`, `posts_get_by_id`, `posts_update`, `posts_unbookmark`, `posts_bookmark`, `comments_list`, `comments_create`, `comments_create_report`, `posts_unlike`, `posts_like`, `posts_create_report`, `posts_share`, `posts_record_view`, `recommendations_list_collaborative`, `recommendations_list_similar`, `recommendations_list_profile`, `recommendations_get_profile_analysis`, `recommendations_get_profile_summary`, `recommendations_list_trending`, `tags_list`, `recommendations_list_trending_tags`, `users_get_profile`, `users_list_comments`, `users_list_posts`, `users_get_current`, `users_update_current`, `users_list_bookmarks`, `users_unfollow`, `users_follow`, `comments_update`, `comments_delete`, `comments_like`, `comments_unlike`, `media_create_upload_intent`, `media_complete_upload`, `media_get_access_url`, `media_delete` | Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. |
+| active_user | `ai_generate_draft`, `feed_list`, `notifications_list`, `notifications_mark_all_read`, `notifications_unread_count`, `notifications_delete`, `notifications_mark_read`, `posts_create`, `posts_delete`, `posts_get_by_id`, `posts_update`, `posts_unbookmark`, `posts_bookmark`, `comments_list`, `comments_create`, `comments_create_report`, `posts_unlike`, `posts_like`, `posts_create_report`, `posts_share`, `posts_record_view`, `recommendations_list_collaborative`, `recommendations_list_similar`, `recommendations_list_profile`, `recommendations_get_profile_analysis`, `recommendations_get_profile_summary`, `recommendations_list_trending`, `tags_list`, `recommendations_list_trending_tags`, `users_get_profile`, `users_list_comments`, `users_list_posts`, `users_get_current`, `users_update_current`, `users_list_bookmarks`, `users_unfollow`, `users_follow`, `comments_update`, `comments_delete`, `comments_like`, `comments_unlike`, `media_create_upload_intent`, `media_complete_upload`, `media_get_access_url`, `media_delete` | Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. |
 | admin | `admin_get_analytics`, `admin_list_pending_posts`, `admin_moderate_post`, `admin_list_reports`, `admin_moderate_report`, `admin_list_tags`, `admin_create_tag`, `admin_delete_tag`, `admin_update_tag`, `admin_list_users`, `admin_unban_user`, `admin_ban_user` | Bearer access JWT; user active, profile đã hoàn thành và role=admin (không phân biệt hoa thường). |
 
 Ownership bổ sung: users/me và bookmarks chỉ chính mình; notification chỉ recipient; post update chỉ tác giả; post delete tác giả/admin; membership me chỉ người gọi; post visibility V áp dụng interaction/comment; similar chỉ dùng nguồn active và trả rỗng nếu không đủ điều kiện. Profile công khai/author DTO không có email; auth/me/current profile chỉ chính mình; AdminUserResponse có email dành riêng admin. Role kiểm tra server-side, client ẩn nút không thay quyền.
@@ -3595,7 +3659,7 @@ Code helper/DTO alias nội bộ không phải HTTP compatibility route. File ta
 
 ## 16. Kiểm chứng hợp đồng API (API Contract Verification)
 
-Nguồn sự thật: `app.factory.create_app().openapi()` và route đăng ký thực tế; `/openapi.json` dùng cùng schema. Không mở DB để export OpenAPI. Frozen migration inventory: `backend/tests/api_v1_contract.json` (58 legacy business → 68 v1 business, cộng 1 endpoint AI mới); hạ tầng thêm 2, tổng 71. FastAPI/Pydantic dùng dependencies đã pin của backend; tránh export bằng môi trường Python khác version.
+Nguồn sự thật: `app.factory.create_app().openapi()` và route đăng ký thực tế; `/openapi.json` dùng cùng schema. Không mở DB để export OpenAPI. Frozen migration inventory: `backend/tests/api_v1_contract.json` (58 legacy business → 70 v1 business, cộng 1 endpoint AI mới); hạ tầng thêm 2, tổng 73. FastAPI/Pydantic dùng dependencies đã pin của backend; tránh export bằng môi trường Python khác version.
 
 Từ thư mục backend, dùng interpreter `.venv/Scripts/python.exe` trên Windows (hoặc `.venv/bin/python` trên POSIX) tương ứng cài requirements:
 
@@ -3686,11 +3750,11 @@ Kiểm tra tích hợp cần SQL Server/migration/provider/email thật phải c
 | `PUT /api/posts/{post_id}` | `PATCH /api/v1/posts/{post_id}` | Chuyển prefix/path/method theo bảng; DTO/error/status chuẩn hóa ở contract chi tiết. |
 | `PUT /users/me` | `PATCH /api/v1/users/me` | Chuyển prefix/path/method theo bảng; DTO/error/status chuẩn hóa ở contract chi tiết. |
 
-Operation mới `POST /api/v1/posts/{post_id}/views` thay side effect cũ của GET, không làm mất capability. Phép đếm: 58 + 2 do tách hai toggle + 1 do tách view − 1 do gộp approve/reject + 4 cho R2 = **64 business**. Tính cả `GET /` và `GET /health` giữ nguyên: **60 tổng legacy → 66 tổng v1**; chỉ tính nghiệp vụ: **58 → 64**. Sau migration, AI-01 thêm `POST /api/v1/ai/drafts` không có route legacy tương ứng: **65 business, 67 tổng v1**. Các capability legacy còn lại được giữ; thay đổi ownership/schema bảo vệ dữ liệu riêng tư là thay đổi có chủ ý, không alias.
+Operation mới `POST /api/v1/posts/{post_id}/views` thay side effect cũ của GET, không làm mất capability. Phép đếm: 58 + 2 do tách hai toggle + 1 do tách view − 1 do gộp approve/reject = **60 business**. Tính cả `GET /` và `GET /health` giữ nguyên: **60 tổng legacy → 62 tổng v1**; chỉ tính nghiệp vụ: **58 → 60**. Sau migration, AI-01 thêm `POST /api/v1/ai/drafts` không có route legacy tương ứng: **61 business, 63 tổng v1**. Đợt CRUD bình luận thêm 4 operation, realtime thêm `GET /api/v1/notifications/unread-count` và `PUT /api/v1/notifications/read-all`: **67 business, 69 tổng v1**. Upload ảnh bìa R2 thêm 4 operation: **71 business, 73 tổng v1**. Các capability legacy còn lại được giữ; thay đổi ownership/schema bảo vệ dữ liệu riêng tư là thay đổi có chủ ý, không alias.
 
 ## 18. Inventory frontend sử dụng API (Frontend API Consumption Inventory)
 
-Bao phủ **71 operations**: **55 Integrated**, **0 Mocked**, **4 Planned**, **12 No Consumer**.
+Bao phủ **73 operations**: **57 Integrated**, **0 Mocked**, **4 Planned**, **12 No Consumer**.
 
 Integrated xác nhận call site trong luồng ứng dụng đang được mount/import từ page; không đồng nghĩa đã chạy browser hoặc production smoke. Chỉ có helper chưa được gọi là No Consumer. Planned cần ý định rõ ràng; Google Deferred thuộc nhóm này. Mocked nghĩa là luồng thay response API bằng mock; các card mẫu độc lập không biến analytics API thật thành Mocked.
 
@@ -3725,7 +3789,9 @@ Bảng ghi call site và các page tới được qua local import/re-export/dyn
 | `POST /api/v1/auth/verify-email` | `auth_verify_email` | — | — | Planned | Thiện (Thien-create) | Backend chỉ trả thông báo tạm tắt. Trang verify-email giải thích trạng thái và dẫn về đăng nhập, không gửi yêu cầu. |
 | `GET /api/v1/feed` | `feed_list` | [features/feed/api.ts :: getFeed](../frontend/features/feed/api.ts) | [features/feed/components/PostList.tsx :: getFeed](../frontend/features/feed/components/PostList.tsx)<br>Pages: [app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Chiều (hoaichieu-eng), Duy (DuyNgBa) | Feed dùng search/tag/mode/sort. Không thay thế kết quả similar bằng bài từ feed. |
 | `POST /api/v1/media/images` | `media_upload_image` | [features/media/api.ts :: uploadImage](../frontend/features/media/api.ts) | [features/media/AvatarPicker.tsx :: uploadImage](../frontend/features/media/AvatarPicker.tsx)<br>[features/users/screens/CompleteProfilePage.tsx :: uploadImage](../frontend/features/users/screens/CompleteProfilePage.tsx)<br>[features/users/screens/EditProfilePage.tsx :: uploadImage](../frontend/features/users/screens/EditProfilePage.tsx)<br>Pages: [app/complete-profile/page.tsx](../frontend/app/complete-profile/page.tsx)<br>[app/profile/edit/page.tsx](../frontend/app/profile/edit/page.tsx) | Integrated | Đông (QuangDong-2006) | Upload multipart cho avatar và các client cũ. |
-| `GET /api/v1/notifications` | `notifications_list` | [features/notifications/api.ts :: getMyNotifications](../frontend/features/notifications/api.ts) | [features/notifications/NotificationMenu.tsx :: getMyNotifications](../frontend/features/notifications/NotificationMenu.tsx)<br>Pages: [app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/post/[id]/share/page.tsx](../frontend/app/post/[id]/share/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx)<br>[app/profile/[id]/page.tsx](../frontend/app/profile/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đăng (hmhdang) | Topbar polling/list, đọc và xóa notification đã đọc; không có websocket consumer. |
+| `GET /api/v1/notifications` | `notifications_list` | [features/notifications/api.ts :: getMyNotifications](../frontend/features/notifications/api.ts) | [features/notifications/NotificationMenu.tsx :: getMyNotifications](../frontend/features/notifications/NotificationMenu.tsx)<br>Pages: [app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/post/[id]/share/page.tsx](../frontend/app/post/[id]/share/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx)<br>[app/profile/[id]/page.tsx](../frontend/app/profile/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đăng (hmhdang) | NotificationMenu tải trang đầu khi mở, tải thêm bằng before_id; tín hiệu WebSocket chỉ kích hoạt đọc lại REST. |
+| `PUT /api/v1/notifications/read-all` | `notifications_mark_all_read` | [features/notifications/api.ts :: markAllNotificationsRead](../frontend/features/notifications/api.ts) | [features/notifications/NotificationMenu.tsx :: markAllNotificationsRead](../frontend/features/notifications/NotificationMenu.tsx)<br>Pages: [app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/post/[id]/share/page.tsx](../frontend/app/post/[id]/share/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx)<br>[app/profile/[id]/page.tsx](../frontend/app/profile/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đăng (hmhdang) | Nút đánh dấu tất cả đã đọc trong NotificationMenu. |
+| `GET /api/v1/notifications/unread-count` | `notifications_unread_count` | [features/notifications/api.ts :: getUnreadCount](../frontend/features/notifications/api.ts) | [features/notifications/NotificationMenu.tsx :: getUnreadCount](../frontend/features/notifications/NotificationMenu.tsx)<br>Pages: [app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/post/[id]/share/page.tsx](../frontend/app/post/[id]/share/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx)<br>[app/profile/[id]/page.tsx](../frontend/app/profile/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đăng (hmhdang) | Badge của NotificationMenu, tải khi mount và khi có tín hiệu realtime. |
 | `DELETE /api/v1/notifications/{notification_id}` | `notifications_delete` | [features/notifications/api.ts :: deleteReadNotification](../frontend/features/notifications/api.ts) | [features/notifications/NotificationMenu.tsx :: deleteReadNotification](../frontend/features/notifications/NotificationMenu.tsx)<br>Pages: [app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/post/[id]/share/page.tsx](../frontend/app/post/[id]/share/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx)<br>[app/profile/[id]/page.tsx](../frontend/app/profile/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đăng (hmhdang) | Topbar polling/list, đọc và xóa notification đã đọc; không có websocket consumer. |
 | `PUT /api/v1/notifications/{notification_id}/read` | `notifications_mark_read` | [features/notifications/api.ts :: markNotificationRead](../frontend/features/notifications/api.ts) | [features/notifications/NotificationMenu.tsx :: markNotificationRead](../frontend/features/notifications/NotificationMenu.tsx)<br>Pages: [app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/post/[id]/share/page.tsx](../frontend/app/post/[id]/share/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx)<br>[app/profile/[id]/page.tsx](../frontend/app/profile/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đăng (hmhdang) | Topbar polling/list, đọc và xóa notification đã đọc; không có websocket consumer. |
 | `POST /api/v1/posts` | `posts_create` | [features/posts/api.ts :: createPost](../frontend/features/posts/api.ts) | [features/feed/components/QuickComposer.tsx :: createPost](../frontend/features/feed/components/QuickComposer.tsx)<br>[features/posts/screens/CreatePostPage.tsx :: createPost](../frontend/features/posts/screens/CreatePostPage.tsx)<br>Pages: [app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đông (QuangDong-2006) | Tạo nhanh Feed và editor /create; /post/create re-export cùng page. |

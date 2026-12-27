@@ -20,6 +20,7 @@ import {
 } from '@/features/admin/api';
 import Skeleton from '@/shared/ui/Skeleton';
 import { useI18n } from '@/shared/i18n';
+import { useRealtime } from '@/shared/realtime/useRealtime';
 
 // API values -> translation keys; unknown values are shown as-is.
 const valueKeys = {
@@ -68,10 +69,13 @@ function AdminOperations() {
   const request = useRef(0);
   const [error, setError] = useState<'' | 'adminLoadFailed' | 'adminSaveFailed'>('');
 
-  const loadData = useCallback(async () => {
-    const current = ++request.current;
-    setLoading(true);
-    setError('');
+  const loadData = useCallback(async (silent = false) => {
+    // A silent reload yields to one the admin started and never disables the form.
+    const current = silent ? request.current : ++request.current;
+    if (!silent) {
+      setLoading(true);
+      setError('');
+    }
     try {
       const [overviewData, usersData, reportsData, postsData] = await Promise.all([
         getAdminOverview(),
@@ -85,14 +89,22 @@ function AdminOperations() {
       setUsers(usersData.items);
       setReports(reportsData.items);
       setPendingPosts(postsData.items);
-    } catch {
+    } catch (loadError) {
       if (current !== request.current) return;
+      if (silent) throw loadError;
       setOverview(null);
       setError('adminLoadFailed');
     } finally {
-      if (current === request.current) setLoading(false);
+      if (!silent && current === request.current) setLoading(false);
     }
   }, [usersPage, reportsPage, postsPage, filters]);
+
+  useRealtime('admin:moderation', {
+    delay: 1000,
+    jitter: 1000,
+    refresh: () => loadData(true),
+    onEvent: ({ type }) => type !== 'moderation.queue_changed' && type !== 'sync',
+  });
 
   const saveChange = async (action: () => Promise<unknown>) => {
     if (saving || loading) return;

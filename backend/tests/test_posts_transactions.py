@@ -116,16 +116,16 @@ def test_share_success_commits_once_with_tags_and_both_notifications(posts_db):
     assert count(db, PostShare) == 1
     notifications = db.query(Notification).all()
     assert {(notification.type, notification.user_id, notification.post_id) for notification in notifications} == {
-        ("new_post", follower.id, shared.id), ("post_share", author.id, post.id),
+        ("new_post", follower.id, shared.id), ("post_share", author.id, shared.id),
     }
 
 
-def test_student_share_stays_pending_and_notifies_original_author(posts_db):
-    db, author, _, follower, post = posts_db
+def test_student_share_stays_pending_and_only_notifies_admins(posts_db):
+    db, _, sharer, follower, post = posts_db
     response = application.share_post(db, follower, post.id)
     shared = db.get(Post, response.post_id)
     assert shared.status == "pending"
-    assert [(notice.type, notice.user_id) for notice in db.query(Notification).all()] == [("post_share", author.id)]
+    assert [(notice.type, notice.user_id) for notice in db.query(Notification).all()] == [("post_pending", sharer.id)]
 
 
 def test_owner_update_returns_pending_post_and_requests_unknown_tags(posts_db):

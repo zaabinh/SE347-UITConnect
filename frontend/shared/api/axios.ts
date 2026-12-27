@@ -75,6 +75,13 @@ type RetryableRequestConfig = InternalAxiosRequestConfig & {
   _retry?: boolean;
 };
 
+const authListeners = new Set<() => void>();
+
+/** Runs after this tab saves or clears its session; other tabs get a storage event. */
+export function onAuthChange(listener: () => void) {
+  authListeners.add(listener);
+}
+
 let refreshPromise: Promise<string | null> | null = null;
 
 function isAnonymousAuthRequest(url?: string) {
@@ -124,6 +131,7 @@ export function saveAuthSession(tokens: TokenResponse, user?: AuthUser | null) {
   if (user) {
     localStorage.setItem(USER_KEY, JSON.stringify(user));
   }
+  authListeners.forEach((listener) => listener());
 }
 
 export function saveStoredUser(user: AuthUser | null) {
@@ -147,6 +155,7 @@ export function clearAuthSession() {
   localStorage.removeItem(ACCESS_TOKEN_KEY);
   localStorage.removeItem(REFRESH_TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
+  authListeners.forEach((listener) => listener());
 }
 
 export async function refreshAccessToken(): Promise<string | null> {

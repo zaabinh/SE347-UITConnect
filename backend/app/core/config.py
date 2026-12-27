@@ -50,6 +50,7 @@ class Settings(BaseSettings):
     semantic_recent_limit: int = Field(default=200, ge=1, le=400)
     semantic_lexical_limit: int = Field(default=200, ge=1, le=400)
     semantic_result_limit: int = Field(default=200, ge=1, le=400)
+    realtime_enabled: bool = False
     database_url: str = Field(min_length=1, repr=False)
     # Empty turns Redis off.
     redis_url: SecretStr = SecretStr("")

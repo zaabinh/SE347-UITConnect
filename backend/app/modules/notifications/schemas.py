@@ -16,3 +16,11 @@ class NotificationResponse(BaseModel):
     comment_id: int | None
     report_id: int | None
     created_at: UtcDateTime
+
+
+class UnreadCountResponse(BaseModel):
+    unread_count: int
+
+
+class MarkAllReadResponse(BaseModel):
+    updated_count: int
