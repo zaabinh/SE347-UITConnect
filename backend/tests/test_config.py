@@ -81,11 +81,13 @@ def test_production_accepts_custom_secret_and_redacts_secrets(config_env, monkey
     monkeypatch.setenv("APP_ENV", " PROD ")
     monkeypatch.setenv("JWT_SECRET_KEY", secret)
     monkeypatch.setenv("DATABASE_URL", database_url)
+    monkeypatch.setenv("RESEND_API_KEY", "private-resend-key")
     config = Settings(_env_file=None)
     assert config.app_env == "production"
     assert config.jwt_secret_key.get_secret_value() == secret
     assert secret not in repr(config)
     assert database_url not in repr(config)
+    assert "private-resend-key" not in repr(config)
     monkeypatch.setenv("PORT", "invalid")
     with pytest.raises(ValidationError) as error:
         Settings(_env_file=None)

@@ -70,7 +70,7 @@ class Settings(BaseSettings):
     seed_admin_username: str = "admin"
     seed_admin_password: SecretStr = SecretStr("admin12345")
     seed_admin_full_name: str = "Administrator"
-    resend_api_key: str = ""
+    resend_api_key: SecretStr = SecretStr("")
     mail_from: str = "UITConnect <uitconnect@zaabinh.id.vn>"
     mail_logo_example: str = ""
 

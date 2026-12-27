@@ -1,17 +1,23 @@
-"""Exercise migrations on a disposable SQL Server database, never on application tables."""
+"""[OUTBOX 7/7] Exercise migrations on a disposable SQL Server database, never on application tables.
+
+Also checks the outbox on real SQL Server, whose row locking SQLite tests cannot reproduce.
+"""
 
 import shutil
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Barrier
 from uuid import uuid4
 
 from alembic import command
 from alembic.script import ScriptDirectory
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import Update, create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker
 
 from app.db.session import engine as configured_engine
-from app.db.outbox import OutboxEvent, dispatch_one, enqueue_email
+from app.db.outbox import LEASE, MAX_ATTEMPTS, OutboxEvent, OutboxRepository, dispatch_one, enqueue_email, utcnow
 from app.db.uow import UnitOfWork
 from scripts.db_schema import collation_name, inventory, quote
 from scripts.migrate import alembic_config
@@ -22,6 +28,7 @@ PROBE_USER_COUNT_SQL = "SELECT COUNT(*) FROM dbo.users WHERE username='migration
 
 
 def apply(engine, config, operation, *args) -> None:
+    """Run one Alembic operation in its own transaction on the disposable database."""
     with engine.begin() as connection:
         config.attributes['connection'] = connection
         operation(config, *args)
@@ -29,6 +36,7 @@ def apply(engine, config, operation, *args) -> None:
 
 
 def expect_rejection(call, message: str) -> None:
+    """Require that `call` is refused with the expected reason."""
     try:
         call()
     except RuntimeError as exc:
@@ -38,7 +46,47 @@ def expect_rejection(call, message: str) -> None:
         raise AssertionError(f'Expected migration rejection: {message}')
 
 
+def verify_outbox_workers(sessions) -> None:
+    """Two workers race for one event, then its lease expires after the last attempt."""
+    with sessions() as db:
+        with UnitOfWork(db):
+            event = enqueue_email(db, 'probe@example.test', 'Race probe', 'body')
+            db.flush()
+            event_id = event.id
+
+    # Each worker waits here just before its claiming UPDATE. Both have therefore already read
+    # the same candidate ID, which makes the dangerous interleaving happen on every run.
+    both_selected = Barrier(2, timeout=30)
+
+    class RacingRepository(OutboxRepository):
+        def execute(self, statement, *args, **kwargs):
+            if isinstance(statement, Update):
+                both_selected.wait()
+            return super().execute(statement, *args, **kwargs)
+
+    def claim(_):
+        with sessions() as db:
+            with UnitOfWork(db):
+                return RacingRepository(db).claim(utcnow())
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        claims = [claimed for claimed in pool.map(claim, range(2)) if claimed]
+    assert [claimed[0] for claimed in claims] == [event_id], 'Exactly one worker must own the event.'
+
+    with sessions() as db:
+        with UnitOfWork(db):
+            event = db.get(OutboxEvent, event_id)
+            event.attempts = MAX_ATTEMPTS
+            event.locked_at = utcnow() - 2 * LEASE
+    assert not dispatch_one(sessions, lambda **kwargs: None)
+    with sessions() as db:
+        assert db.get(OutboxEvent, event_id).status == 'failed'
+        health = OutboxRepository(db).health(utcnow() + timedelta(seconds=1))
+    assert health == {'pending': 0, 'processing': 0, 'failed': 1, 'overdue': 0, 'healthy': False}
+
+
 def main() -> None:
+    """Create the disposable database, run every check in order, and always drop it."""
     if configured_engine.dialect.name != 'mssql':
         raise RuntimeError('Integration verification requires SQL Server and CREATE ANY DATABASE permission.')
     name = 'UITConnect_Alembic_Verify_' + uuid4().hex[:12]
@@ -97,6 +145,8 @@ def main() -> None:
             assert db.get(OutboxEvent, event_id).status == 'processed'
         assert sent[0]['idempotency_key'] == event_id and sent[0]['body'] == 'Unicode: tiếng Việt'
         print('PASS: SQL Server outbox claim/dispatch/ack and ORM schema comparison; no external email sent.')
+        verify_outbox_workers(sessions)
+        print('PASS: two concurrent workers get one claim; crashed final attempt is failed and reported.')
         from scripts.api_sqlserver_checks import verify_api
         verify_api(test_engine)
 
