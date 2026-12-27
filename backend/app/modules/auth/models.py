@@ -43,7 +43,7 @@ class AuthCallbackCode(Base):
     )
     user_id: Mapped[str] = mapped_column(
         UNIQUEIDENTIFIER(as_uuid=False),
-        ForeignKey("users.id", ondelete="CASCADE"),
+        ForeignKey("users.id"),
         nullable=False,
         index=True,
     )

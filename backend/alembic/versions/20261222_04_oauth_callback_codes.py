@@ -30,7 +30,7 @@ def upgrade():
             server_default=sa.func.now(),
         ),
         sa.ForeignKeyConstraint(['session_id'], ['auth_sessions.id'], ondelete='CASCADE'),
-        sa.ForeignKeyConstraint(['user_id'], ['users.id'], ondelete='CASCADE'),
+        sa.ForeignKeyConstraint(['user_id'], ['users.id']),
         sa.PrimaryKeyConstraint('code_hash'),
     )
     op.create_index(
