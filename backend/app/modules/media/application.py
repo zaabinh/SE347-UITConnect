@@ -1,6 +1,7 @@
-"""Private post covers and the existing multipart upload for avatars."""
+"""Private post covers, and public avatars uploaded through the API."""
 
 import os
+import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from threading import BoundedSemaphore
@@ -21,9 +22,51 @@ UPLOAD_DIR = settings.upload_dir
 PUBLIC_API_URL = str(settings.public_api_url).rstrip('/') if settings.public_api_url else ''
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 CHUNK_BYTES = 64 * 1024
+AVATAR_SLOT_WAIT_SECONDS = 10
+# Exactly the names upload_image() creates, so no other key can be requested through /uploads.
+AVATAR_NAME = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(jpg|png)')
+
+
+def _avatar_storage():
+    """Return R2, or None when development and tests have no R2 values and may use the disk."""
+    configured = settings.r2_enabled and any((
+        settings.r2_uploads_bucket, settings.r2_media_bucket,
+        settings.r2_access_key_id.get_secret_value(), settings.r2_secret_access_key.get_secret_value()))
+    if not configured and settings.app_env in {'development', 'test'}:
+        return None
+    return configured_storage()
+
+
+def _store_avatar(storage, filename, content_type, file, first):
+    """Verify and re-encode an avatar, then save it to R2."""
+    # Wait before reading the rest: queued requests then hold 64 KiB each instead of 5 MiB.
+    if not _verification_slots.acquire(timeout=AVATAR_SLOT_WAIT_SECONDS):
+        raise MediaError('MEDIA_VERIFICATION_BUSY')
+    try:
+        data = first + file.read(MAX_IMAGE_BYTES + 1 - len(first))
+        if len(data) > MAX_IMAGE_BYTES:
+            raise MediaError('PAYLOAD_TOO_LARGE')
+        image = verify_isolated(data, 'avatar.' + filename.rsplit('.', 1)[1], content_type, len(data),
+                                timeout=settings.media_verification_timeout_seconds,
+                                memory_mib=settings.media_verification_memory_mib)
+    finally:
+        _verification_slots.release()
+    storage.write_avatar(f'avatars/{filename}', image)
+
+
+def read_avatar(filename):
+    """Return an avatar's bytes from R2. Unknown names and missing files are both 404."""
+    try:
+        storage = _avatar_storage() if AVATAR_NAME.fullmatch(filename) else None
+        if storage is None:
+            raise _error('NOT_FOUND')
+        return storage.read_avatar(f'avatars/{filename}')
+    except MediaError as exc:
+        raise _error('NOT_FOUND' if exc.code == 'MEDIA_NOT_UPLOADED' else 'MEDIA_STORAGE_UNAVAILABLE') from None
 
 
 def upload_image(file, request_base_url):
+    """Save an avatar to R2, or to the local disk in development, and return its public address."""
     extensions = {'image/jpeg': 'jpg', 'image/png': 'png'}
     extension = extensions.get(file.content_type)
     if extension is None:
@@ -38,8 +81,15 @@ def upload_image(file, request_base_url):
         if not signature_matches:
             raise ApplicationError(400, 'Image content does not match its declared type.')
 
-        os.makedirs(UPLOAD_DIR, exist_ok=True)
         filename = f'{uuid.uuid4()}.{extension}'
+        base_url = PUBLIC_API_URL or str(request_base_url).rstrip('/')
+        result = {'url': f'{base_url}/uploads/{filename}'}
+        storage = _avatar_storage()
+        if storage:
+            _store_avatar(storage, filename, file.content_type, file.file, first)
+            return result
+
+        os.makedirs(UPLOAD_DIR, exist_ok=True)
         path = os.path.join(UPLOAD_DIR, filename)
         total = 0
         with open(path, 'xb') as destination:
@@ -59,10 +109,10 @@ def upload_image(file, request_base_url):
                 pass
         if isinstance(exc, ApplicationError):
             raise
+        if isinstance(exc, MediaError):
+            raise _error(exc.code) from None
         raise ApplicationError(500, 'Unable to save image.') from exc
-
-    base_url = PUBLIC_API_URL or str(request_base_url).rstrip('/')
-    return {'url': f'{base_url}/uploads/{filename}'}
+    return result
 
 
 _verification_slots = BoundedSemaphore(settings.media_verification_concurrency)

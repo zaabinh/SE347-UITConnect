@@ -52,7 +52,7 @@ Assignees đã xác minh từ GitHub issue listing. Đông dùng đúng username
 | Posts/social | Models, routers/services cho create/edit/delete/share, likes/bookmarks, comments/reply, follow, reports/moderation | Ảnh bìa mới dùng `cover_media_id` trong PR #46. Xem mục 5 về quyền đọc và phạm vi đã kiểm thử |
 | Feed/search | Feed/recommendation routes, tags và search có code | Ranking, pagination correctness, performance và recommendation quality chưa đánh giá trong snapshot |
 | Frontend | Next.js routes auth, feed, post, create/edit, profile, dashboard, settings | Settings page chỉ có layout + text; editor tag suggestion có `Math.random()` và interests, không phải semantic. Audit cũ thấy mock store/demo/inert actions; Na phải xác minh từng mounted consumer mới nhất |
-| Media | PR #46 tích hợp ảnh bìa bài viết với R2 private | Còn kiểm thử trình duyệt và cấu hình triển khai. Avatar vẫn lưu local, xem mục 5 |
+| Media | PR #46 tích hợp ảnh bìa bài viết với R2 private | Còn kiểm thử trình duyệt và cấu hình triển khai. Avatar mới lưu trên R2 trong nhánh `feature/r2-avatar-upload`, xem mục 5 |
 | Notification | Persisted notifications, REST | Realtime/WebSocket, preferences, HTML email architecture chưa chứng minh đã hoàn thành |
 | DB | SQL Server + Alembic; baseline verification report | Feature migrations cần review; backup/restore exercise bị skip theo report |
 | Infra | Docker Compose với DB init/API/FE và optional outbox worker; GitHub Actions; Render blueprint | `render.yaml` tại develop chỉ cấu hình free web service, chưa chứng minh worker/cleanup/production deployment hoạt động. Secrets/CORS/staging phải xác minh |
@@ -75,7 +75,7 @@ Assignees đã xác minh từ GitHub issue listing. Đông dùng đúng username
 - Ảnh tĩnh JPEG/PNG tối đa 5 MiB, 4096 px mỗi chiều và 8 triệu pixel tổng cộng. Frontend gửi `cover.jpg` hoặc `cover.png` theo MIME và giải thích lỗi bằng tiếng Việt hoặc tiếng Anh. Khi gặp `503 MEDIA_VERIFICATION_BUSY`, frontend chỉ gọi lại completion sau mỗi 3 giây, tối đa 15 lần và dừng trước khi intent hết hạn (5 phút).
 - Bình đã kiểm tra trên SQL Server với R2 giả lập các luồng tạo, sửa, duyệt, chia sẻ, feed, profile, xóa bài và dọn ảnh sau 7 ngày. Kiểm tra PUT/GET trực tiếp với R2 từ môi trường local đã qua. Ngày 27/12, preflight PUT từ localhost:3000 và website UITConnect vẫn trả 403 trên bucket upload đã kiểm tra.
 - Trước khi merge, Bình cần cấu hình CORS cho cả hai bucket, xác nhận biến môi trường R2 trên Render và đặt lịch chạy `python -m scripts.cleanup_media --apply`. Sau khi CORS hoạt động, Đông kiểm tra upload và hiển thị ảnh bìa bằng trình duyệt thật.
-- Việc còn lại của #15 ngoài PR #46 là chuyển avatar khỏi ổ đĩa local. Avatar hiện có thể mất khi Render triển khai lại.
+- Nhánh `feature/r2-avatar-upload` chuyển avatar mới sang bucket media của R2, dưới `avatars/`, và vẫn trả địa chỉ `/uploads/{filename}`. Mới kiểm thử với R2 giả lập. Sau khi triển khai cần xác nhận avatar còn nguyên khi Render triển khai lại. Avatar đã mất trước đó phải tải lên lại.
 
 ## 6. Blockers / next decisions
 
