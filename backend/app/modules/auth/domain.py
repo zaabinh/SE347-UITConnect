@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from app.core.exceptions import ApplicationError
-from app.core.security import decode_token, verify_password
+from app.core.security import decode_token, hash_password, password_needs_rehash, verify_password
 
 
 def require_available_user(user, *, missing_status=404):
@@ -15,6 +15,9 @@ def require_password(user, password):
     require_available_user(user)
     if not verify_password(password, user.password_hash):
         raise ApplicationError(401, "Invalid password.")
+    # The plain password is only known here, so older hashes move to the current cost at login.
+    if password_needs_rehash(user.password_hash):
+        user.password_hash = hash_password(password)
 
 
 def should_reset_password(user):

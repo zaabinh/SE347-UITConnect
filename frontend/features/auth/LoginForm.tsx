@@ -2,11 +2,11 @@
 
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import Button from '@/shared/ui/Button';
 import Input from '@/shared/ui/Input';
-import { fetchCurrentUser, login } from '@/features/auth/api';
-import { saveAuthSession, saveStoredUser } from '@/shared/api/axios';
+import { fetchCurrentUser, handOffSignedInUser, login } from '@/features/auth/api';
+import { API_BASE_URL, saveAuthSession, saveStoredUser } from '@/shared/api/axios';
 import { useI18n } from '@/shared/i18n';
 
 // Public demo account, inlined at build time; the button is hidden when either value is unset.
@@ -28,6 +28,14 @@ export default function LoginForm() {
     () => (searchParams.get('status') === 'banned' ? t('loginBanned') : ''),
     [searchParams, t]
   );
+
+  // Use the time spent typing: load the feed page and wake the API, which sleeps when idle.
+  useEffect(() => {
+    router.prefetch('/feed');
+    if (API_BASE_URL) {
+      fetch(new URL('/health', API_BASE_URL), { mode: 'no-cors', credentials: 'omit' }).catch(() => {});
+    }
+  }, [router]);
 
   const signIn = async (loginIdentifier: string, loginPassword: string) => {
     setError('');
@@ -53,6 +61,7 @@ export default function LoginForm() {
         router.replace('/complete-profile?prompt=details');
         return;
       }
+      handOffSignedInUser(currentUser);
       router.replace('/feed');
     } catch (submitError: any) {
       setError(submitError?.response?.data?.detail || t('loginFailed'));
