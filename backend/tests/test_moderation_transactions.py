@@ -1,8 +1,10 @@
 """Real session tests for atomic moderation and domain permission failures."""
 
+import json
 import uuid
 
 import pytest
+from pydantic import ValidationError
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event
@@ -13,12 +15,15 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.exceptions import ApplicationError, application_exception_handler
 from app.db.base import Base
+from app.db.outbox import OutboxEvent
 from app.db.session import get_db
 from app.modules.auth.dependencies import get_current_user
+from app.modules.comments.models import Comment
 from app.modules.moderation import application, router
 from app.modules.moderation.models import AdminAuditLog, Report
-from app.modules.moderation.schemas import ReportModerate
+from app.modules.moderation.schemas import ModeratePostRequest, ReportModerate
 from app.modules.notifications.models import Notification
+from app.modules.posts.application import delete_post
 from app.modules.posts.models import Post, PostTag, Tag
 from app.modules.users.models import Follow, User
 
@@ -201,7 +206,7 @@ def test_invalid_report_actions_leave_no_writes(db, moderation_data, status, act
     ("PUT", "/admin/reports/1/moderation", {"status": "dismissed"}),
     ("GET", "/admin/posts/pending", None),
     ("PUT", "/admin/posts/1/moderation", {"status": "active"}),
-    ("PUT", "/admin/posts/1/moderation", {"status": "rejected"}),
+    ("PUT", "/admin/posts/1/moderation", {"status": "rejected", "reason": "Off topic"}),
     ("GET", "/admin/analytics/overview", None),
     ("GET", "/admin/tags", None),
     ("POST", "/admin/tags", {"name": "tag"}),
@@ -230,3 +235,113 @@ def test_pending_listing_and_analytics_read_through_repository(db, moderation_da
     assert reports["items"] == [report]
     assert application.analytics_overview(db)["pending_posts"] == 1
     assert application.analytics_overview(db)["pending_reports"] == 1
+
+
+def queued_emails(db):
+    return [json.loads(item.payload) for item in db.query(OutboxEvent).filter_by(event_type="email.send")
+            .order_by(OutboxEvent.created_at)]
+
+
+def test_approval_emails_the_author_a_link(db, moderation_data):
+    admin, author, _, post, _ = moderation_data
+    application.approve_post(db, admin, post.id)
+    application.approve_post(db, admin, post.id)
+    (email,) = queued_emails(db)
+    assert email["recipient"] == author.email
+    assert email["subject"] == "Bài viết của bạn đã được duyệt"
+    assert f"/post/{post.id}" in email["body"] and "Review me" in email["body"]
+
+
+def test_rejection_reason_reaches_author_in_app_by_email_and_audit(db, moderation_data):
+    admin, author, _, post, _ = moderation_data
+    application.reject_post(db, admin, post.id, "Nội dung chưa đúng chủ đề")
+    (email,) = queued_emails(db)
+    assert email["recipient"] == author.email
+    assert "Lý do: Nội dung chưa đúng chủ đề" in email["body"]
+    assert "Nội dung chưa đúng chủ đề" in db.query(Notification).one().message
+    assert db.query(AdminAuditLog).one().notes == "Nội dung chưa đúng chủ đề"
+
+
+def test_ban_and_unban_email_the_user_once_each(db, moderation_data):
+    admin, author, *_ = moderation_data
+    for _ in range(2):
+        application.ban_user(db, admin, author.id, "Đăng spam")
+    for _ in range(2):
+        application.unban_user(db, admin, author.id, "Internal appeal note")
+    banned, restored = queued_emails(db)
+    assert {banned["recipient"], restored["recipient"]} == {author.email}
+    assert "đã bị khóa" in banned["subject"] and "Lý do: Đăng spam" in banned["body"]
+    assert "mở khóa" in restored["subject"] and "Internal appeal note" not in restored["body"]
+
+
+def test_repeated_reports_tell_the_author_once_and_keep_notes_private(db, moderation_data):
+    admin, author, reporter, post, report = moderation_data
+    second = Report(reporter_id=reporter.id, post_id=post.id, reason="other", status="pending")
+    db.add(second)
+    db.commit()
+    for item in (report, second):
+        application.moderate_report(db, admin, item.id, ReportModerate(
+            status="resolved", action="hide_post", notes="internal note"))
+    assert db.query(Notification).filter_by(type="post_moderation").count() == 1
+    assert db.query(Notification).filter_by(type="report_update").count() == 2
+    (email,) = queued_emails(db)
+    assert email["recipient"] == author.email
+    assert "internal note" not in email["body"]
+
+
+def test_repeated_comment_reports_tell_the_author_once(db, moderation_data):
+    admin, author, reporter, post, _ = moderation_data
+    comment = Comment(post_id=post.id, user_id=author.id, content="private text")
+    db.add(comment)
+    db.flush()
+    reports = [Report(reporter_id=reporter.id, post_id=post.id, comment_id=comment.id, reason="spam") for _ in range(2)]
+    db.add_all(reports)
+    db.commit()
+    for item in reports:
+        application.moderate_report(db, admin, item.id, ReportModerate(status="resolved", action="hide_comment"))
+    assert db.query(Notification).filter_by(type="comment_moderation").count() == 1
+    (email,) = queued_emails(db)
+    assert "Bình luận" in email["subject"] and "private text" not in email["body"]
+
+
+def test_admin_deleting_a_post_emails_its_author_but_not_when_it_is_their_own(db, moderation_data):
+    admin, author, _, post, _ = moderation_data
+    own = Post(user_id=admin.id, title="Admin post", content="Body", status="active")
+    db.add(own)
+    db.commit()
+    delete_post(db, admin, own.id)
+    delete_post(db, admin, post.id)
+    (email,) = queued_emails(db)
+    assert email["recipient"] == author.email and "đã bị xóa" in email["subject"]
+
+
+def test_email_is_rolled_back_with_the_decision(db, moderation_data, monkeypatch):
+    admin, _, _, post, _ = moderation_data
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("late failure")
+
+    monkeypatch.setattr(application, "notify_followers", fail)
+    with pytest.raises(RuntimeError, match="late failure"):
+        application.approve_post(db, admin, post.id)
+    assert queued_emails(db) == []
+
+
+def test_user_text_cannot_add_lines_to_the_email_or_reach_its_subject(db, moderation_data):
+    admin, author, _, post, _ = moderation_data
+    author.full_name = "An\n\nMật khẩu của bạn"
+    post.title = "{reason}\r\nhttps://evil.example"
+    db.commit()
+    application.reject_post(db, admin, post.id, "Spam")
+    (email,) = queued_emails(db)
+    assert email["subject"] == "Bài viết của bạn không được duyệt"
+    assert "Chào An Mật khẩu của bạn," in email["body"]
+    assert '"{reason} https://evil.example"' in email["body"]
+
+
+@pytest.mark.parametrize("body", [{"status": "rejected"}, {"status": "rejected", "reason": "  "},
+                                  {"status": "rejected", "reason": "x" * 1001}])
+def test_rejection_without_a_usable_reason_is_invalid(body):
+    with pytest.raises(ValidationError):
+        ModeratePostRequest(**body)
+    assert ModeratePostRequest(status="active").reason is None

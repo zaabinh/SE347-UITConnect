@@ -18,6 +18,7 @@ import {
   rejectPost,
   unbanUser,
 } from '@/features/admin/api';
+import Modal from '@/shared/ui/Modal';
 import Skeleton from '@/shared/ui/Skeleton';
 import { useI18n } from '@/shared/i18n';
 import { useRealtime } from '@/shared/realtime/useRealtime';
@@ -29,6 +30,11 @@ const valueKeys = {
   spam: 'reportSpam', harassment: 'reportHarassment', hate_speech: 'reportHate', violence: 'reportViolence',
   misinformation: 'reportMisinformation', other: 'reportOther',
 } as const;
+
+// Decisions whose reason is shown to the affected user.
+type ReasonedDecision = { kind: 'reject'; post: PendingPost } | { kind: 'ban'; user: AdminUser };
+
+const MAX_REASON_LENGTH = 1000;
 
 const reportStatusClasses: Record<AdminReport['status'], string> = {
   pending: 'bg-amber-100 text-amber-700',
@@ -66,6 +72,8 @@ function AdminOperations() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [pages, setPages] = useState({ users: 0, reports: 0, posts: 0 });
+  const [decision, setDecision] = useState<ReasonedDecision | null>(null);
+  const [reason, setReason] = useState('');
   const request = useRef(0);
   const [error, setError] = useState<'' | 'adminLoadFailed' | 'adminSaveFailed'>('');
 
@@ -107,17 +115,35 @@ function AdminOperations() {
   });
 
   const saveChange = async (action: () => Promise<unknown>) => {
-    if (saving || loading) return;
+    if (saving || loading) return false;
     setSaving(true);
     setError('');
     try {
       await action();
       await loadData();
+      return true;
     } catch {
       setError('adminSaveFailed');
+      return false;
     } finally {
       setSaving(false);
     }
+  };
+
+  const openDecision = (next: ReasonedDecision) => {
+    setReason('');
+    setError('');
+    setDecision(next);
+  };
+
+  const confirmDecision = async () => {
+    if (!decision) return;
+    const text = reason.trim();
+    const saved = await saveChange(() => (decision.kind === 'reject'
+      ? rejectPost(decision.post.id, text)
+      : banUser(decision.user.id, text)));
+    // On failure the dialog stays open so the typed reason is not lost.
+    if (saved) setDecision(null);
   };
 
   const getDefaultReportAction = (report: AdminReport): ReportModerationAction => (report.comment_id ? 'hide_comment' : 'hide_post');
@@ -213,7 +239,7 @@ function AdminOperations() {
                           </button>
                         ) : (
                           <button
-                            onClick={() => saveChange(() => banUser(user.id))}
+                            onClick={() => openDecision({ kind: 'ban', user })}
                             className="rounded-lg bg-rose-600 px-2 py-1 text-xs text-white"
                           >
                             {t('adminBan')}
@@ -336,7 +362,7 @@ function AdminOperations() {
                       <td>{valueLabel(post.status)}</td>
                       <td className="space-x-2">
                         <button onClick={() => saveChange(() => approvePost(post.id))} className="rounded-lg bg-emerald-600 px-2 py-1 text-xs text-white">{t('adminApprove')}</button>
-                        <button onClick={() => saveChange(() => rejectPost(post.id))} className="rounded-lg bg-rose-600 px-2 py-1 text-xs text-white">{t('adminReject')}</button>
+                        <button onClick={() => openDecision({ kind: 'reject', post })} className="rounded-lg bg-rose-600 px-2 py-1 text-xs text-white">{t('adminReject')}</button>
                       </td>
                     </tr>
                   ))}
@@ -347,6 +373,29 @@ function AdminOperations() {
           </section>
         </fieldset>
       )}
+      <Modal
+        open={decision !== null}
+        title={t(decision?.kind === 'ban' ? 'adminBanTitle' : 'adminRejectTitle')}
+        description={decision?.kind === 'ban' ? decision.user.username || decision.user.email : decision?.post.title ?? ''}
+        confirmLabel={t(decision?.kind === 'ban' ? 'adminBan' : 'adminReject')}
+        confirmDisabled={saving || loading || (decision?.kind === 'reject' && !reason.trim())}
+        onConfirm={() => void confirmDecision()}
+        onCancel={() => { if (!saving) setDecision(null); }}
+      >
+        <label className="mt-4 block text-sm font-semibold text-ink-900">
+          {t('adminReason')}
+          <textarea
+            autoFocus
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            maxLength={MAX_REASON_LENGTH}
+            rows={4}
+            className="field mt-2 w-full rounded-xl px-3 py-2 text-sm font-normal"
+          />
+        </label>
+        <p className="mt-1 text-xs text-slate-500">{t(decision?.kind === 'ban' ? 'adminBanHint' : 'adminRejectHint')}</p>
+        {error && <p role="alert" className="mt-3 text-sm text-red-600">{t(error)}</p>}
+      </Modal>
     </>
   );
 }

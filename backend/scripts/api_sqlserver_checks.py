@@ -53,7 +53,7 @@ def verify_api(engine):
     # No lifespan is entered: every request session is explicitly bound to the scratch DB.
     with closing(TestClient(app, raise_server_exceptions=False)) as client:
         created = client.post('/api/v1/posts', headers=headers[1], json={
-            'title': 'SQL Server contract probe', 'content': 'Contract verification', 'tags': [],
+            'title': 'Bài viết kiểm tra SQL Server', 'content': 'Contract verification', 'tags': [],
         })
         assert created.status_code == 201, created.text
         post_id = created.json()['id']
@@ -62,10 +62,13 @@ def verify_api(engine):
         moderation = f'/api/v1/admin/posts/{post_id}/moderation'
         approved = client.put(moderation, headers=headers[0], json={'status': 'active'})
         assert approved.status_code == 200, approved.text
+        with sessions() as db:
+            notice = db.scalar(select(Notification).where(Notification.type == 'post_approved', Notification.post_id == post_id))
+            assert 'Bài viết kiểm tra SQL Server' in notice.message, 'Notification text must keep Vietnamese accents.'
         audit_count, notice_count = count(AdminAuditLog), count(Notification)
         assert client.put(moderation, headers=headers[0], json={'status': 'active'}).status_code == 200
         assert count(AdminAuditLog) == audit_count and count(Notification) == notice_count
-        assert client.put(moderation, headers=headers[0], json={'status': 'rejected'}).status_code == 409
+        assert client.put(moderation, headers=headers[0], json={'status': 'rejected', 'reason': 'Lạc chủ đề'}).status_code == 409
         before = count(PostView)
         detail = client.get(path, headers=headers[2])
         assert detail.status_code == 200, detail.text

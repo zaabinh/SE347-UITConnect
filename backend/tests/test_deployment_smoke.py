@@ -166,7 +166,7 @@ def test_post_visibility_across_feed_search_profile_and_bookmarks(http_api, tran
 
     if transition == 'edit':
         rejected = client.put(f'/api/v1/admin/posts/{post_id}/moderation', headers=moderator,
-                              json={'status': 'rejected'})
+                              json={'status': 'rejected', 'reason': 'Off topic'})
         assert rejected.status_code == 200, rejected.text
         visible_in_lists(False)
         assert client.get(path, headers=reader).status_code == 403

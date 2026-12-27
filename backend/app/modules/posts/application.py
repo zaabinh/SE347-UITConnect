@@ -11,6 +11,7 @@ from app.modules.media.application import retain_deleted_cover, set_post_cover
 from app.modules.moderation.models import Report
 from app.modules.moderation.schemas import ReportResponse
 from app.modules.moderation.service import normalize_report_reason
+from app.modules.notifications.moderation_emails import enqueue_moderation_email
 from app.modules.notifications.service import create_notification, notify_admins, notify_followers
 from app.modules.posts import domain
 from app.modules.posts.models import Bookmark, Post, PostLike, PostShare, PostView
@@ -141,6 +142,7 @@ def delete_post(db, current_user, post_id):
                 title="Your post was removed",
                 message=f'Your post "{post.title}" was removed by an administrator.', post_id=post.id,
             )
+            enqueue_moderation_email(db, post.author, "post_removed_v1", post=post)
         post.status = "deleted"
         retain_deleted_cover(uow, post)
         signal_post_status(db, post.id)

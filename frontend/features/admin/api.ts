@@ -152,6 +152,6 @@ export async function approvePost(postId: number) {
   await api.put(`/admin/posts/${postId}/moderation`, { status: 'active' });
 }
 
-export async function rejectPost(postId: number) {
-  await api.put(`/admin/posts/${postId}/moderation`, { status: 'rejected' });
+export async function rejectPost(postId: number, reason: string) {
+  await api.put(`/admin/posts/${postId}/moderation`, { status: 'rejected', reason });
 }

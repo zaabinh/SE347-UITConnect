@@ -35,7 +35,7 @@
 | `NotificationMenu` chỉ tải khi mở menu | Badge luôn trống cho tới khi mở menu; cần sửa |
 | `check_api_contract.py` so khớp chính xác danh sách endpoint với `tests/api_v1_contract.json` | REST mới phải cập nhật file này. Route WebSocket không nằm trong OpenAPI |
 | `shared/` không được import `features/` (có test kiểm tra) | Client WebSocket đặt trong `shared/`, xử lý nghiệp vụ đặt trong từng feature |
-| `notifications.title` và `message` là `varchar` CP1252 | Tiêu đề bài tiếng Việt trong message có thể mất dấu trên SQL Server (xem mục 11, Q4) |
+| `notifications.title` và `message` là `nvarchar` từ revision `20261227_08` | Giữ đúng dấu tiếng Việt; dấu đã mất trong record cũ không khôi phục được |
 
 ## 3. Kiến trúc
 
@@ -266,7 +266,7 @@ Cả bốn giai đoạn nằm trong PR #36 theo quyết định của Đăng; th
 | Q1 | Có tiếp tục báo tác giả ngay khi nội dung bị report không? | Bỏ, chỉ báo sau khi có quyết định | Đăng + Bình | Không; giữ như cũ nếu chưa chốt |
 | Q2 | Thư viện `redis` và client dùng chung với quota, auth rate limit | Dùng `redis==6.4.0`, `REDIS_URL` và namespace chung từ #48; relay giữ client Pub/Sub riêng | Bình duyệt | Không |
 | Q3 | Nhánh làm việc | Đã chốt: dùng nhánh của PR #36, `feature/notification-architecture` | Đăng | Không |
-| Q4 | `title` và `message` là `varchar` | Migration sang `nvarchar`, làm PR riêng | Bình duyệt | Không |
+| Q4 | `title` và `message` là `varchar` | Đã làm: migration `20261227_08` sang `nvarchar` (#53) | Bình duyệt | Không |
 
 **Bàn giao vận hành**
 

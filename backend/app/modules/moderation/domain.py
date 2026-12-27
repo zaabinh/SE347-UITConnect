@@ -71,14 +71,20 @@ def require_target_author(user_id: str | None) -> str:
     return user_id
 
 
-def hide_post(post) -> None:
+def hide_post(post) -> bool:
+    """Return whether the post was visible until now, so its author is told only once."""
     if post.status == "deleted":
         raise ApplicationError(404, "Reported post not found.")
+    changed = post.status != "rejected"
     post.status = "rejected"
+    return changed
 
 
-def hide_comment(comment) -> None:
+def hide_comment(comment) -> bool:
+    """Return whether the comment was visible until now, so its author is told only once."""
+    changed = comment.status != "hidden"
     comment.status = "hidden"
+    return changed
 
 
 def review_report(report, status: str, reviewer_id: str) -> None:

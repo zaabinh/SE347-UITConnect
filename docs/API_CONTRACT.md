@@ -1,6 +1,6 @@
 # UITConnect V2 — REST API Contract v1
 
-<!-- OPENAPI_CONTRACT_SHA256: a2c68c8f4450d6e8f805a93859aa53e9d37ca2321c7bb0cf729cde2b037b8aeb -->
+<!-- OPENAPI_CONTRACT_SHA256: 87f718a7ed49e1d16d8fc38e99e71e8630ab1bf0f008c97ae535ae4fbd5507dc -->
 
 > Tài liệu REST API có thẩm quyền duy nhất, viết theo router đã đăng ký, DTO và application/domain service. OpenAPI 3.1 được sinh từ ứng dụng tại `/openapi.json`; không có bản OpenAPI viết tay cạnh tranh. Giá trị ID/token trong ví dụ chỉ minh họa, không phải credential dùng được.
 
@@ -1091,7 +1091,7 @@ Ví dụ request: `DELETE /api/v1/posts/42`; body không gửi.
 
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 400 BAD_REQUEST: user thường xóa bài đã có comment active; 403 FORBIDDEN: không phải tác giả/admin; 404 NOT_FOUND: thiếu/deleted. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Tác giả hoặc admin đặt status=deleted. User thường không xóa bài đã có comment active; admin được phép và thông báo tác giả khi xóa bài người khác. Một transaction. Gọi lại khi đã deleted trả 404; không có body thành công.
+**Hành vi, side effect và retry:** Tác giả hoặc admin đặt status=deleted. User thường không xóa bài đã có comment active; admin được phép; khi xóa bài người khác, tác giả nhận notification và email outbox. Một transaction. Gọi lại khi đã deleted trả 404; không có body thành công.
 
 ### `GET /api/v1/posts/{post_id}` — Đọc chi tiết bài viết
 
@@ -2414,7 +2414,8 @@ Ví dụ JSON request:
 
 ```json
 {
-  "status": "active"
+  "status": "rejected",
+  "reason": "Bài viết chưa đúng chủ đề của diễn đàn."
 }
 ```
 
@@ -2433,7 +2434,7 @@ Ví dụ JSON request:
 
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: thiếu/deleted; 409 POST_ALREADY_MODERATED: đã có quyết định khác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Khóa post (và tags khi approve). Chỉ pending chuyển active/rejected; cùng trạng thái đích trả 200 không side effect; trạng thái terminal khác trả 409. active: tạo/liên kết requested_new_tags, xóa hàng đợi tag, audit approve, thông báo tác giả và followers; rejected: xóa requested_new_tags, audit reject, thông báo tác giả. Mọi thay đổi cùng Unit of Work.
+**Hành vi, side effect và retry:** Khóa post (và tags khi approve). Chỉ pending chuyển active/rejected; cùng trạng thái đích trả 200 không side effect; trạng thái terminal khác trả 409. active: tạo/liên kết requested_new_tags, xóa hàng đợi tag, audit approve, thông báo tác giả và followers; rejected: reason bắt buộc (thiếu/rỗng trả 422), xóa requested_new_tags, audit reject kèm reason, thông báo tác giả kèm reason. Cả hai quyết định đưa email cho tác giả vào outbox. Mọi thay đổi cùng Unit of Work.
 
 ### `GET /api/v1/admin/reports` — Quản trị danh sách report
 
@@ -2526,7 +2527,7 @@ Ví dụ JSON request:
 
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 400 BAD_REQUEST: cặp status/action sai, action không đúng target, ban bản thân/admin; 404 NOT_FOUND: report/target/user thiếu; 409 REPORT_ALREADY_MODERATED: quyết định terminal khác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Khóa report và post liên quan; action chỉ khác none khi status=resolved, resolved bắt buộc action cụ thể. Action phải đúng loại target. Có thể ẩn post (rejected), ẩn comment (hidden), ban tác giả; ghi audit và notification tác giả/reporter trong cùng transaction. Report đã rời pending: cùng status và action trả 200 không lặp side effect (notes khác không cập nhật); quyết định khác trả 409. pending→pending vẫn có thể ghi audit/notification; không quảng bá idempotency cho nhánh này.
+**Hành vi, side effect và retry:** Khóa report và post liên quan; action chỉ khác none khi status=resolved, resolved bắt buộc action cụ thể. Action phải đúng loại target. Có thể ẩn post (rejected), ẩn comment (hidden), ban tác giả; ghi audit, notification tác giả/reporter và email outbox cho tác giả trong cùng transaction. Tác giả chỉ được báo khi bài/bình luận thực sự chuyển sang ẩn; notes không gửi cho user. Report đã rời pending: cùng status và action trả 200 không lặp side effect (notes khác không cập nhật); quyết định khác trả 409. pending→pending vẫn có thể ghi audit/notification; không quảng bá idempotency cho nhánh này.
 
 ### `GET /api/v1/admin/tags` — Quản trị danh mục tag
 
@@ -2720,7 +2721,7 @@ Ví dụ request: `DELETE /api/v1/admin/users/11111111-1111-4111-8111-1111111111
 
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: user thiếu/deleted. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Khóa user; deleted như không tồn tại. Lần đổi sang active ghi audit với query reason và notification account_status cùng transaction; đã active trả 200 không side effect mới. Có JSON response dù method DELETE.
+**Hành vi, side effect và retry:** Khóa user; deleted như không tồn tại. Lần đổi sang active ghi audit với query reason, notification account_status và email outbox cùng transaction; đã active trả 200 không side effect mới. Có JSON response dù method DELETE.
 
 ### `PUT /api/v1/admin/users/{user_id}/ban` — Thiết lập user bị ban
 
@@ -2760,7 +2761,7 @@ Ví dụ JSON request:
 
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 400 BAD_REQUEST: tự ban hoặc ban admin; 404 NOT_FOUND: thiếu/deleted. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Khóa user trong Unit of Work. Không ban chính mình/admin; deleted như không tồn tại. Lần đổi sang banned ghi audit log và notification account_status cùng transaction. Đã banned trả 200 không ghi audit/notification mới; không tự xóa session.
+**Hành vi, side effect và retry:** Khóa user trong Unit of Work. Không ban chính mình/admin; deleted như không tồn tại. Lần đổi sang banned ghi audit log, notification account_status và email outbox kèm reason (nếu có) cùng transaction. Đã banned trả 200 không ghi audit/notification mới; không tự xóa session.
 
 ## 11. Hợp đồng API media (Media API Contracts)
 
@@ -3043,7 +3044,7 @@ topic và từng key_points được trim trước khi kiểm tra; mỗi key_poi
 
 | Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
 |---|---|---|---|---|---|
-| `reason` | `string / null` | Không | Có | maxLength=1000 | Lý do report hoặc lý do ban/unban tùy request. |
+| `reason` | `string / null` | Không | Có | maxLength=1000 | Lý do report, lý do từ chối bài hoặc lý do ban/unban tùy request. Lý do từ chối và lý do ban được gửi cho user. |
 
 ### `Body_media_upload_image`
 
@@ -3138,7 +3139,7 @@ title được strip trước minLength=5/maxLength=255; title quá ngắn sau t
 
 | Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
 |---|---|---|---|---|---|
-| `reason` | `string` | Có | Không | enum=["spam", "harassment", "hate_speech", "violence", "misinformation", "other"] | Lý do report hoặc lý do ban/unban tùy request. |
+| `reason` | `string` | Có | Không | enum=["spam", "harassment", "hate_speech", "violence", "misinformation", "other"] | Lý do report, lý do từ chối bài hoặc lý do ban/unban tùy request. Lý do từ chối và lý do ban được gửi cho user. |
 | `details` | `string / null` | Không | Có | maxLength=2000 | Mô tả bổ sung cho report. |
 
 ### `CreateTagRequest`
@@ -3297,6 +3298,7 @@ title được strip trước minLength=5/maxLength=255; title quá ngắn sau t
 | Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
 |---|---|---|---|---|---|
 | `status` | `string` | Có | Không | enum=["active", "rejected"] | Trạng thái theo loại tài nguyên; xem bảng quy ước bên dưới. |
+| `reason` | `string / null` | Không | Có | maxLength=1000 | Lý do report, lý do từ chối bài hoặc lý do ban/unban tùy request. Lý do từ chối và lý do ban được gửi cho user. |
 
 ### `ModerateReportRequest`
 
@@ -3474,7 +3476,7 @@ title được strip trước minLength=5/maxLength=255; title quá ngắn sau t
 | `reporter_id` | `string / null` | Có | Có | — | ID user tạo report. |
 | `post_id` | `integer / null` | Có | Có | — | ID post liên quan; SharePostResponse là bài chia sẻ mới. |
 | `comment_id` | `integer / null` | Có | Có | — | ID comment đích/liên quan. |
-| `reason` | `string` | Có | Không | — | Lý do report hoặc lý do ban/unban tùy request. |
+| `reason` | `string` | Có | Không | — | Lý do report, lý do từ chối bài hoặc lý do ban/unban tùy request. Lý do từ chối và lý do ban được gửi cho user. |
 | `details` | `string / null` | Có | Có | — | Mô tả bổ sung cho report. |
 | `status` | `string` | Có | Không | — | Trạng thái theo loại tài nguyên; xem bảng quy ước bên dưới. |
 | `reviewed_by` | `string / null` | Có | Có | — | ID admin xử lý report; null trước khi xử lý. |
@@ -3890,7 +3892,7 @@ Kiểm tra tích hợp cần SQL Server/migration/provider/email thật phải c
 | `GET /users/{username}/comments` | `GET /api/v1/users/by-username/{username}/comments` | Chuyển prefix/path/method theo bảng; DTO/error/status chuẩn hóa ở contract chi tiết. |
 | `GET /users/{username}/posts` | `GET /api/v1/users/by-username/{username}/posts` | Chuyển prefix/path/method theo bảng; DTO/error/status chuẩn hóa ở contract chi tiết. |
 | `POST /api/admin/posts/{post_id}/approve` | `PUT /api/v1/admin/posts/{post_id}/moderation` | Gộp moderation, body {"status":"active"}; terminal trùng 200/khác 409. |
-| `POST /api/admin/posts/{post_id}/reject` | `PUT /api/v1/admin/posts/{post_id}/moderation` | Gộp moderation, body {"status":"rejected"}; terminal trùng 200/khác 409. |
+| `POST /api/admin/posts/{post_id}/reject` | `PUT /api/v1/admin/posts/{post_id}/moderation` | Gộp moderation, body {"status":"rejected","reason":"..."}; terminal trùng 200/khác 409. |
 | `POST /api/admin/reports/{report_id}/moderate` | `PUT /api/v1/admin/reports/{report_id}/moderation` | Chuyển prefix/path/method theo bảng; DTO/error/status chuẩn hóa ở contract chi tiết. |
 | `POST /api/admin/tags` | `POST /api/v1/admin/tags` | Chuyển prefix/path/method theo bảng; DTO/error/status chuẩn hóa ở contract chi tiết. |
 | `POST /api/admin/users/{user_id}/ban` | `PUT /api/v1/admin/users/{user_id}/ban` | Chuyển prefix/path/method theo bảng; DTO/error/status chuẩn hóa ở contract chi tiết. |
