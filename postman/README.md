@@ -37,7 +37,7 @@ These values are empty in every checked-in export.
 ## What to run
 
 - **00 - System & Health:** root, health and framework OpenAPI smoke, no login.
-- **01–12:** the complete domain catalog, **67 unique REST operations** including
+- **01–12:** the complete domain catalog, **71 unique REST operations** including
   the two system operations. Catalog requests outside 00 skip unless
   `run_catalog=true`. Select individual requests after supplying their resource
   prerequisites; catalog order is a reference, not an integration workflow.
@@ -133,7 +133,7 @@ there is no database reset command in this collection.
 | Users & Profiles | 8 | 8 |
 | Posts | 6 | 6 |
 | Tags | 2 | 2 |
-| Comments | 3 | 3 |
+| Comments | 7 | 3 |
 | Social Interactions | 7 | 7 |
 | Feed & Search | 1 | 1 |
 | Recommendations | 6 | 6 |
@@ -141,9 +141,9 @@ there is no database reset command in this collection.
 | Notifications | 3 | 3 |
 | Moderation & Admin | 12 | 12 |
 | AI | 1 | 0 |
-| **Total** | **67** | **56** |
+| **Total** | **71** | **56** |
 
-The collection has **160 requests**: catalog plus workflow/negative/cleanup
+The collection has **164 requests**: catalog plus workflow/negative/cleanup
 variants and one framework `/openapi.json` request (not a REST operation).
 
 ### Historical audit before AI and R2

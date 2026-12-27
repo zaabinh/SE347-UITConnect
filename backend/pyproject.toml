@@ -21,6 +21,7 @@ dependencies = [
     "python-jose==3.5.0",
     "pydantic[email]==2.11.7",
     "pydantic-settings>=2.9,<3",
+    "redis==6.4.0",
     "python-slugify==8.0.4",
     "faker==37.5.3",
 ]
