@@ -8,7 +8,9 @@ from types import SimpleNamespace
 from sqlalchemy import Select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+from starlette.datastructures import State
 from app.core.ai_client import AIServiceClient, AIUnavailable, REVISION
+from app.core.cache import cached_json
 from app.core.config import Settings
 from app.db.session import release_read_session
 from app.modules.feed import domain, repository, search as retrieval
@@ -18,6 +20,7 @@ from app.modules.feed.schemas import (
     TrendingPostResponse, SimilarPostResponse, CollaborativePostResponse,
     ProfileBasedPostResponse, UserProfileSummary, ProfileAnalysisResponse,
 )
+from app.modules.posts.domain import slugify
 from app.modules.posts.service import serialize_post, Pagination
 from app.modules.feed.repository import (
     get_trending_tags, get_similar_posts,
@@ -130,7 +133,7 @@ def get_posts_feed(db: Session, current_user: User, page: int = 1, page_size: in
                    search: str | None = None, tag: str | None = None,
                    mode: str = "for-you", sort: str = "latest", *, hybrid: bool = False,
                    orders: FeedOrders | None = None, settings: Settings | None = None,
-                   client: AIServiceClient | None = None) -> dict:
+                   client: AIServiceClient | None = None, cache: State | None = None) -> dict:
     viewer = current_user.id
     search, tag = (search or "").strip(), (tag or "").strip()
     if (settings and settings.semantic_search_enabled and mode == "for-you"
@@ -143,7 +146,12 @@ def get_posts_feed(db: Session, current_user: User, page: int = 1, page_size: in
     key = (viewer, search, tag, mode, sort, hybrid)
     order = orders.get(key) if orders and page > 1 else None
     if order is None:
-        order = tuple(_rank(db, current_user, query, mode, sort, hybrid))
+        def rank():
+            return _rank(db, current_user, query, mode, sort, hybrid)
+
+        # Without search text or "following", every viewer gets the same trending order.
+        shared = sort == "trending" and not search and mode != "following"
+        order = tuple(cached_json(cache, "trending-feed", (slugify(tag) if tag else "",), rank) if shared else rank())
         if orders:
             orders.put(key, order)
     start = (page - 1) * page_size
@@ -156,7 +164,8 @@ def get_posts_feed(db: Session, current_user: User, page: int = 1, page_size: in
 
 def get_trending_posts(db: Session, current_user_id: str | None, page: int = 1, page_size: int = 10,
                        hours: int = 24, tag_filter: str | None = None, user_personalize: bool = True,
-                       *, orders: FeedOrders | None = None) -> tuple[list[dict], Pagination]:
+                       *, orders: FeedOrders | None = None,
+                       cache: State | None = None) -> tuple[list[dict], Pagination]:
     """Preserve the legacy service result and the hours-based suggestions formula."""
     page, page_size = max(1, page), max(1, min(50, page_size))
     viewer, tag = current_user_id or "", tag_filter
@@ -165,9 +174,12 @@ def get_trending_posts(db: Session, current_user_id: str | None, page: int = 1, 
     now = repository.database_time(db)
     query = repository.trending_ids(now, hours, tag)
     if order is None:
-        scores = {pid: domain.calculate_trending_score(**vars(stats), created_at=created, now=now)
-                  for pid, (created, stats) in repository.ranking_inputs(db, query).items()}
-        order = tuple(sorted(scores, key=lambda pid: (scores[pid], pid), reverse=True))
+        def rank():
+            scores = {pid: domain.calculate_trending_score(**vars(stats), created_at=created, now=now)
+                      for pid, (created, stats) in repository.ranking_inputs(db, query).items()}
+            return sorted(scores, key=lambda pid: (scores[pid], pid), reverse=True)
+
+        order = tuple(cached_json(cache, "trending-posts", (hours, tag or ""), rank))
         if orders:
             orders.put(key, order)
 
@@ -195,8 +207,9 @@ def get_trending_posts(db: Session, current_user_id: str | None, page: int = 1, 
 
 def get_trending_suggestions(db: Session, current_user: User, page: int = 1, page_size: int = 10,
                              hours: int = 24, tag: str | None = None, *,
-                             orders: FeedOrders | None = None) -> dict:
-    rows, pagination = get_trending_posts(db, current_user.id, page, page_size, hours, tag, orders=orders)
+                             orders: FeedOrders | None = None, cache: State | None = None) -> dict:
+    rows, pagination = get_trending_posts(db, current_user.id, page, page_size, hours, tag,
+                                          orders=orders, cache=cache)
     items = []
     for row in rows:
         stats = SimpleNamespace(
@@ -211,7 +224,7 @@ def get_trending_suggestions(db: Session, current_user: User, page: int = 1, pag
     return {"items": items, "meta": {**vars(pagination), "total_pages": pagination.total_pages}}
 
 
-def get_trending_tags_endpoint(db, current_user, limit=10, hours=24):
+def get_trending_tags_endpoint(db, current_user, limit=10, hours=24, *, cache: State | None = None):
     """
     Lấy danh sách tag đang xu hướng.
 
@@ -224,12 +237,13 @@ def get_trending_tags_endpoint(db, current_user, limit=10, hours=24):
     """
     _ = current_user  # Đảm bảo user đã xác thực
 
-    trending_tags = get_trending_tags(db, limit=limit, hours=hours)
+    def load():
+        # Cached together, so updated_at says when the tags were counted.
+        return {"items": get_trending_tags(db, limit=limit, hours=hours),
+                "updated_at": datetime.utcnow().isoformat()}
 
-    return {
-        "items": trending_tags,
-        "updated_at": datetime.utcnow()
-    }
+    result = cached_json(cache, "trending-tags", (limit, hours), load)
+    return {"items": result["items"], "updated_at": datetime.fromisoformat(result["updated_at"])}
 
 
 
