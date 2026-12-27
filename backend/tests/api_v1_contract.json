@@ -228,6 +228,16 @@
       "security": "public"
     },
     {
+      "legacy": [],
+      "method": "POST",
+      "path": "/api/v1/auth/google/exchange",
+      "operation_id": "auth_google_exchange",
+      "response": "OAuthExchangeResponse",
+      "status": 200,
+      "request": "OAuthExchangeRequest",
+      "security": "public"
+    },
+    {
       "legacy": [
         "GET /auth/google/login"
       ],
@@ -272,6 +282,36 @@
       "operation_id": "auth_me",
       "response": "CurrentUserIdentityResponse",
       "status": 200,
+      "request": null,
+      "security": "authenticated"
+    },
+    {
+      "legacy": [],
+      "method": "POST",
+      "path": "/api/v1/auth/change-password",
+      "operation_id": "auth_change_password",
+      "response": "MessageResponse",
+      "status": 200,
+      "request": "ChangePasswordRequest",
+      "security": "authenticated"
+    },
+    {
+      "legacy": [],
+      "method": "GET",
+      "path": "/api/v1/auth/sessions",
+      "operation_id": "auth_list_sessions",
+      "response": "AuthSessionResponse[]",
+      "status": 200,
+      "request": null,
+      "security": "authenticated"
+    },
+    {
+      "legacy": [],
+      "method": "DELETE",
+      "path": "/api/v1/auth/sessions/{session_id}",
+      "operation_id": "auth_revoke_session",
+      "response": null,
+      "status": 204,
       "request": null,
       "security": "authenticated"
     },

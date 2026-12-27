@@ -6,28 +6,29 @@ from app.modules.users.models import User
 from app.modules.auth.email_service import build_password_reset_link, build_verification_link
 from app.modules.auth.repository import AuthRepository
 from app.db.outbox import enqueue_email
-from app.core.security import hash_password
+from app.core.security import hash_password, hash_token
 
 
 def is_profile_completed(user: User) -> bool:
     return bool(user.username and user.username.strip())
 
 
-def create_email_verification_token(db: Session, user: User) -> EmailVerificationToken:
+def create_email_verification_token(db: Session, user: User) -> str:
+    """Replace the user's verification token. Return the new one; only its digest is stored."""
     repository = AuthRepository(db)
     repository.delete_verification_tokens(user.id)
-    token = EmailVerificationToken(
+    token = secrets.token_urlsafe(32)
+    repository.add(EmailVerificationToken(
         user_id=user.id,
-        token=secrets.token_urlsafe(32),
+        token=hash_token(token),
         expires_at=datetime.utcnow() + timedelta(hours=24),
-    )
-    repository.add(token)
+    ))
     repository.flush()
     return token
 
 
 def send_verification_email(db: Session, user: User, token: str) -> None:
-    """[OUTBOX 5/7: producer] Enqueue, not send. Currently no use case calls this."""
+    """[OUTBOX 5/7: producer] Enqueue, not send; the caller owns the UnitOfWork."""
     link = build_verification_link(token)
     enqueue_email(
         db,
@@ -37,15 +38,16 @@ def send_verification_email(db: Session, user: User, token: str) -> None:
     )
 
 
-def create_password_reset_token(db: Session, user: User) -> PasswordResetToken:
+def create_password_reset_token(db: Session, user: User) -> str:
+    """Replace the user's unused reset token. Return the new one; only its digest is stored."""
     repository = AuthRepository(db)
     repository.delete_unused_reset_tokens(user.id)
-    token = PasswordResetToken(
+    token = secrets.token_urlsafe(32)
+    repository.add(PasswordResetToken(
         user_id=user.id,
-        token=secrets.token_urlsafe(32),
+        token=hash_token(token),
         expires_at=datetime.utcnow() + timedelta(minutes=30),
-    )
-    repository.add(token)
+    ))
     repository.flush()
     return token
 

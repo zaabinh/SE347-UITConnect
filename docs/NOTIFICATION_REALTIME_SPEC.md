@@ -29,7 +29,7 @@
 | `UnitOfWork` (`backend/app/db/uow.py`) chưa có after-commit; `lock()` đã có | Bổ sung after-commit, giữ nguyên `lock()` |
 | Use case chạy trong threadpool (`def`), hub chạy trên event loop | Chuyển sự kiện qua `loop.call_soon_threadsafe` |
 | `get_db` giữ session đến khi request kết thúc | Không dùng `Depends(get_db)` cho WebSocket, vì mỗi kết nối sẽ giữ một DB session |
-| Access token chỉ có `sub`, `email`, `role`, `type`, `exp`; không gắn với `auth_sessions` | Server không biết access token nào thuộc phiên vừa logout (xem 4.4) |
+| Access token có `sid`, gắn với một dòng trong `auth_sessions` | Server kiểm tra được phiên của từng kết nối (xem 4.4) |
 | `GET /notifications` trả toàn bộ record, chưa có phân trang hoặc unread-count | Cần bổ sung REST để resync có giới hạn |
 | `ix_notifications_user_id` có sẵn và `id` là clustered PK | Phân trang theo `id` trong một user không cần migration |
 | `NotificationMenu` chỉ tải khi mở menu | Badge luôn trống cho tới khi mở menu; cần sửa |
@@ -112,7 +112,7 @@ Token đi trong message đầu tiên thay vì query string hoặc header subprot
 | 1001, 1012 | Server tắt hoặc khởi động lại | Reconnect có backoff |
 | 1013 | Quá tải hoặc client chậm | Reconnect có backoff, rồi resync |
 | 4400 | Sai giao thức | Dừng, không lặp |
-| 4401 | Thiếu, sai hoặc hết hạn token | Refresh một lần rồi kết nối lại; thất bại thì dừng |
+| 4401 | Thiếu, sai hoặc hết hạn token, hoặc phiên đã kết thúc | Refresh một lần rồi kết nối lại; thất bại thì dừng |
 | 4403 | Tài khoản không còn quyền | Dừng |
 | 4404 | Realtime đang tắt (`REALTIME_ENABLED=false`) | Dừng |
 | 4408 | Không gửi `auth` kịp | Reconnect có backoff |
@@ -122,7 +122,7 @@ Token đi trong message đầu tiên thay vì query string hoặc header subprot
 
 - **Hết hạn token:** timer riêng theo `exp`, độc lập với việc client có gửi message hay không.
 - **Trạng thái tài khoản:** task riêng kiểm tra lại user mỗi 60 giây. Ban và unban phát tín hiệu nội bộ sau commit để đóng kết nối ngay.
-- **Logout:** client tự đóng socket. Do access token không gắn với phiên, server không thể thu hồi riêng một token đã logout; giới hạn là `exp` (mặc định 60 phút), giống REST hiện tại. Muốn thu hồi thật cần thêm claim phiên, thuộc phần Auth của Thiện.
+- **Phiên đăng nhập:** kết nối chỉ được giữ khi phiên trong `sid` còn hiệu lực. Đăng xuất, thu hồi phiên, đổi hoặc đặt lại mật khẩu phát tín hiệu nội bộ sau commit để đóng ngay các kết nối của phiên đã kết thúc. Vòng kiểm tra 60 giây dự phòng khi mất tín hiệu.
 - **DB:** mỗi lần kiểm tra mở session ngắn trong threadpool rồi đóng ngay.
 
 ### 4.5 Giới hạn mặc định

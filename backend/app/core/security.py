@@ -1,5 +1,9 @@
+"""Password hashing, JWTs and the digests stored in place of tokens."""
+
 from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 from typing import Any
+from uuid import uuid4
 
 from jose import JWTError, jwt
 from passlib.context import CryptContext
@@ -19,9 +23,24 @@ def hash_password(password: str) -> str:
     return pwd_context.hash(password)
 
 
-def verify_password(password: str, hashed: str) -> bool:
-    """Verify password against argon2 hash."""
+def verify_password(password: str, hashed: str | None) -> bool:
+    """Verify password against argon2 hash.
+
+    Pass None when the account does not exist. The check then fails after the same amount of
+    work, so the response time does not reveal which accounts exist.
+    """
+    if hashed is None:
+        pwd_context.dummy_verify()
+        return False
     return pwd_context.verify(password, hashed)
+
+
+def hash_token(token: str) -> str:
+    """SHA-256 digest, stored instead of the token so that a leaked database holds no usable token.
+
+    A plain fast hash is enough: unlike passwords, these tokens are long random values.
+    """
+    return sha256(token.encode()).hexdigest()
 
 
 def password_needs_rehash(hashed: str) -> bool:
@@ -36,24 +55,31 @@ def _create_token(data: dict[str, Any], expires_delta: timedelta) -> str:
     return jwt.encode(payload, settings.jwt_secret_key.get_secret_value(), algorithm=settings.jwt_algorithm)
 
 
-def create_access_token(user_id: str, email: str, role: str) -> str:
+def create_access_token(user_id: str, email: str, role: str, session_id: str) -> str:
+    """Short-lived token for API calls. It works only while session `session_id` exists."""
     return _create_token(
         {
             "sub": str(user_id),
             "email": email,
             "role": role,
             "type": "access",
+            "sid": str(session_id).lower(),  # SQL Server may return IDs in upper case.
         },
         timedelta(minutes=settings.access_token_expire_minutes),
     )
 
 
-def create_refresh_token(user_id: str) -> tuple[str, datetime]:
+def create_refresh_token(user_id: str, session_id: str) -> tuple[str, datetime]:
+    """Single-use token that renews `session_id`, and its expiry time."""
     expires_at = datetime.now(timezone.utc) + timedelta(days=settings.refresh_token_expire_days)
     token = _create_token(
         {
             "sub": str(user_id),
             "type": "refresh",
+            # Leads from a reused token back to its session, whose stored digest has changed.
+            "sid": str(session_id).lower(),
+            # Makes two tokens created in the same second different.
+            "jti": str(uuid4()),
         },
         timedelta(days=settings.refresh_token_expire_days),
     )

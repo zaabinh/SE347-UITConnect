@@ -4,6 +4,7 @@ import asyncio
 import json
 import time
 from contextlib import suppress
+from datetime import datetime
 
 import anyio
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -13,6 +14,7 @@ from app.core.exceptions import ApplicationError
 from app.core.realtime import MODERATION_TOPIC, Connection, envelope, hub
 from app.core.security import decode_token
 from app.db.session import SessionLocal
+from app.modules.auth.models import AuthSession
 from app.modules.auth.service import is_profile_completed
 from app.modules.posts.domain import is_admin, require_post, require_visible
 from app.modules.posts.models import Post
@@ -61,24 +63,34 @@ def _topic_error(topic, user, posts) -> str | None:
     return None
 
 
-def check_access(wanted: list[tuple[str, frozenset[str]]]) -> list[dict[str, str | None] | None]:
-    """Current permissions in one short session. None: the account may not connect."""
+def check_access(wanted: list[tuple[str, str, frozenset[str]]]) -> list[dict[str, str | None] | int]:
+    """Current permissions of (user, session, topics), with the same account rules as REST.
+
+    A number is the close code of a connection that may not stay open.
+    """
     with SessionLocal() as db:
-        users = {user.id.lower(): user for user in _load(db, User, {user_id for user_id, _ in wanted})}
-        post_ids = {post_id_of(topic) for _, topics in wanted for topic in topics} - {None}
+        users = {user.id.lower(): user for user in _load(db, User, {user_id for user_id, _, _ in wanted})}
+        # SQL Server may return IDs in upper case.
+        sessions = {session.id.lower(): session
+                    for session in _load(db, AuthSession, {session_id for _, session_id, _ in wanted})}
+        post_ids = {post_id_of(topic) for _, _, topics in wanted for topic in topics} - {None}
         posts = {post.id: post for post in _load(db, Post, post_ids)}
         result = []
-        for user_id, topics in wanted:
-            user = users.get(user_id)
-            if user is None or user.status.lower() != 'active' or not is_profile_completed(user):
-                result.append(None)
+        for user_id, session_id, topics in wanted:
+            user, session = users.get(user_id), sessions.get(session_id)
+            if (user is None or user.status.lower() != 'active' or not user.is_verified
+                    or not is_profile_completed(user)):
+                result.append(realtime.CLOSE_FORBIDDEN)
+            elif session is None or session.user_id.lower() != user_id or session.expires_at < datetime.utcnow():
+                # The client tries one refresh, which fails when the session has really ended.
+                result.append(realtime.CLOSE_UNAUTHENTICATED)
             else:
                 result.append({topic: _topic_error(topic, user, posts) for topic in topics})
         return result
 
 
 async def authorize(connections: list[Connection]) -> dict:
-    wanted = [(connection.user_id, frozenset(connection.topics)) for connection in connections]
+    wanted = [(connection.user_id, connection.session_id, frozenset(connection.topics)) for connection in connections]
     # A dedicated small limit keeps reconnect storms away from REST's threads and DB pool.
     decisions = await anyio.to_thread.run_sync(check_access, wanted, limiter=_limiter())
     return dict(zip(connections, decisions))
@@ -95,16 +107,17 @@ def _limiter() -> anyio.CapacityLimiter:
     return _limiters[loop]
 
 
-def read_token(token) -> tuple[str, float]:
+def read_token(token) -> tuple[str, float, str]:
+    """User ID, expiry time and session ID of an access token."""
     if not isinstance(token, str):
         raise ProtocolError(realtime.CLOSE_PROTOCOL)
     try:
         claims = decode_token(token)
     except ValueError:
         raise ProtocolError(realtime.CLOSE_UNAUTHENTICATED) from None
-    if claims.get('type') != 'access' or not claims.get('sub') or not claims.get('exp'):
+    if claims.get('type') != 'access' or not all(claims.get(name) for name in ('sub', 'exp', 'sid')):
         raise ProtocolError(realtime.CLOSE_UNAUTHENTICATED)
-    return str(claims['sub']).lower(), float(claims['exp'])
+    return str(claims['sub']).lower(), float(claims['exp']), str(claims['sid']).lower()
 
 
 async def receive(websocket: WebSocket) -> dict:
@@ -135,8 +148,9 @@ async def handshake(websocket: WebSocket) -> Connection:
     if not hub.add(connection):
         raise ProtocolError(realtime.CLOSE_LIMIT)
     try:
-        if (await authorize([connection]))[connection] is None:
-            raise ProtocolError(realtime.CLOSE_FORBIDDEN)
+        decision = (await authorize([connection]))[connection]
+        if isinstance(decision, int):
+            raise ProtocolError(decision)
     except BaseException:
         hub.remove(connection)
         raise
@@ -156,8 +170,8 @@ async def subscribe(connection: Connection, topic) -> None:
         connection.pending.add(topic)
         hub.subscribe(connection, topic)
         decision = (await authorize([connection]))[connection]
-        if decision is None:
-            return connection.close(realtime.CLOSE_FORBIDDEN)
+        if isinstance(decision, int):
+            return connection.close(decision)
         if decision[topic]:
             hub.unsubscribe(connection, topic)
             return reject(decision[topic])
@@ -180,11 +194,15 @@ async def read_messages(websocket: WebSocket, connection: Connection) -> None:
             raise ProtocolError(realtime.CLOSE_LIMIT)
         kind = payload.get('type')
         if kind == 'auth':
-            user_id, expires_at = read_token(payload.get('token'))
+            user_id, expires_at, session_id = read_token(payload.get('token'))
             if user_id != connection.user_id:
                 raise ProtocolError(realtime.CLOSE_UNAUTHENTICATED)
             connection.expires_at = expires_at
             connection.reauthenticated.set()
+            if session_id != connection.session_id:  # The user signed in again in this tab.
+                connection.session_id = session_id
+                hub.dirty.add(connection)
+                hub.wake.set()
         elif kind == 'subscribe':
             await subscribe(connection, payload.get('topic'))
         elif kind == 'unsubscribe':

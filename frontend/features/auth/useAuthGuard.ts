@@ -54,10 +54,11 @@ export function useAuthGuard() {
           return;
         }
         setSessionError(true);
+        setIsCheckingAuth(false);
       }
     };
 
-    verifySession();
+    void verifySession();
 
     return () => {
       isMounted = false;
