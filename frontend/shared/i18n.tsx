@@ -303,7 +303,7 @@ const translations = {
   aiDraftLanguage: { en: 'Draft language', vi: 'Ngôn ngữ bản nháp' },
   aiDraftGenerate: { en: 'Generate draft', vi: 'Tạo bản nháp' },
   aiDraftGenerating: { en: 'Drafting…', vi: 'Đang soạn…' },
-  aiDraftUsage: { en: 'Each attempt uses one of your daily drafts, even if you cancel.', vi: 'Mỗi lần tạo dùng một lượt trong ngày, kể cả khi bạn hủy.' },
+  aiDraftUsage: { en: 'Each draft uses one of your daily tries. Cancelling, or an error while the AI is writing, may still use one.', vi: 'Mỗi bản nháp dùng một lượt trong ngày. Nếu bạn hủy hoặc AI lỗi khi đang soạn, lượt vẫn có thể bị tính.' },
   aiDraftResult: { en: 'AI draft, not posted yet', vi: 'Bản nháp AI, chưa đăng' },
   aiDraftReplaceWarning: { en: 'This replaces the title and content you have written. Your image and tags stay.', vi: 'Bản nháp sẽ thay tiêu đề và nội dung bạn đang soạn. Ảnh và thẻ đã chọn vẫn được giữ.' },
   aiDraftUse: { en: 'Use this draft', vi: 'Dùng bản nháp này' },

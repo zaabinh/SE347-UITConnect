@@ -1,8 +1,8 @@
 # AI Use-Case Inventory
 
 > **Issue:** #7 — [AI-01] Extract Shared AI Service, Model Serving & API Contracts
-> **Trạng thái tài liệu:** Scope đã được @zaabinh duyệt trong review PR #11. Hiện trạng đối chiếu với `develop` tại `bdf1d68`, ngày 23/12/2026
-> **Phạm vi:** Kiểm kê hiện trạng và đề xuất use case. Tài liệu này **không** mô tả bất kỳ API AI nào là đã triển khai.
+> **Trạng thái tài liệu:** Scope đã được @zaabinh duyệt trong review PR #11. Hiện trạng đối chiếu với `develop` tại `3aaa238`, ngày 27/12/2026
+> **Phạm vi:** Kiểm kê hiện trạng và đề xuất use case. API AI đã triển khai chỉ có AI Draft, mặc định tắt.
 
 ## 0. Quy ước trạng thái
 
@@ -20,9 +20,10 @@
 
 ### 1.1 Backend và AI Service
 
-- `develop` chưa có module `ai`, public endpoint AI, thư viện LLM hoặc Redis.
+- CoreAPI có module `ai` với `POST /api/v1/ai/drafts` (PR #41), mặc định tắt bằng `AI_DRAFT_ENABLED`.
+- Redis dùng chung đã có (PR #48) nhưng chưa dùng cho quota AI. Staging và production trả 503 cho tới khi có `RedisUsageLimiter`.
 - `ai-service/` đã có embedding (PR #29) và runtime riêng cho generation (PR #30). Semantic search dùng `AIServiceClient` (PR #32), mặc định tắt.
-- AI Service có endpoint nội bộ `/internal/v1/draft` chạy với provider giả hoặc Gemini, mặc định tắt. Người dùng chưa gọi được AI Draft vì chưa có public API. Chưa có Discussion.
+- AI Service có endpoint nội bộ `/internal/v1/draft` chạy với provider giả hoặc Gemini, mặc định tắt. Chưa có Discussion.
 - Với cấu hình mặc định, feed và recommendation dùng thống kê, trọng số và độ tương đồng văn bản:
 
 | Endpoint | Trạng thái |
@@ -32,12 +33,14 @@
 | `GET /api/v1/recommendations/posts/{post_id}/similar` | Implemented (non-LLM) |
 | `GET /api/v1/recommendations/profile-summary`, `/profile-analysis` | Implemented (non-LLM) |
 | `GET /api/v1/tags/trending` | Implemented (non-LLM) |
+| `POST /api/v1/ai/drafts` | Implemented (Gemini), mặc định tắt |
 
 ### 1.2 Frontend
 
 | Vị trí | Trạng thái |
 |---|---|
 | Nút "AI draft" và các gợi ý AI giả trên feed | Đã gỡ ở FE-03 (#4) |
+| Khung "Soạn nháp với AI" ở trang tạo bài (`features/ai/AiDraftPanel.tsx`) | Gọi API thật. Mặc định ẩn, chỉ hiện khi build với `NEXT_PUBLIC_AI_DRAFT_ENABLED=true` |
 | `features/landing/components/Features.tsx`, `FAQ.tsx`, `Testimonials.tsx` | Còn nội dung quảng bá AI trong code nhưng không được mount trên landing page, theo `docs/development/FE03_UI_AUDIT.md` |
 
 ---
@@ -47,7 +50,7 @@
 | ID | Use case | Actor | Mục tiêu | Input | Output | Dữ liệu được đọc | Sync / Async | Failure modes chính | Trạng thái |
 |---|---|---|---|---|---|---|---|---|---|
 | UC-01 | Gợi ý bài viết trên feed | User | Tìm bài liên quan | user_id, filter | Danh sách post | posts, likes, follows, tags, profile | Sync | Thiếu dữ liệu tương tác (cold start) | Implemented (non-LLM) |
-| UC-02 | **AI Draft** — gợi ý bản nháp bài viết | User (`require_active_verified_user`) | Viết bài nhanh hơn | topic, key_points, tone, language | title, content, suggested_tags | Chỉ input của user + danh sách tag hiện có | Sync, non-streaming | Provider timeout/lỗi, nội dung bị chặn, vượt quota, AI đang tắt | **Đã duyệt — P0, chưa triển khai** |
+| UC-02 | **AI Draft** — gợi ý bản nháp bài viết | User (`require_active_verified_user`) | Viết bài nhanh hơn | topic, key_points, tone, language | title, content, suggested_tags | Chỉ input của user + danh sách tag hiện có | Sync, non-streaming | Provider timeout/lỗi, nội dung bị chặn, vượt quota, AI đang tắt | **Implemented — P0, mặc định tắt** |
 | UC-03 | **AI Discussion Assistant** — tóm tắt thảo luận của một bài | User xem được bài (`require_active_verified_user`) | Nắm nhanh nội dung thread dài | post_id | summary, key_points, sources | Post `active` + comment `active` của post đó. Bài share cần cả bài gốc `active` | Sync, non-streaming (MVP) | Không có quyền xem, bài không `active`, thread quá dài, prompt injection trong comment, nguồn trích sai | **Đã duyệt — P1, chưa triển khai** |
 | UC-04 | Semantic tag suggestion | User | Gợi ý tag khi soạn bài | title, content | tags | Danh sách tag | Sync, độ trễ thấp | — | Thuộc issue #9 (TG-01), dùng embedding trong AI Service chung |
 | UC-05 | AI Moderation (tự động kiểm duyệt) | Admin / hệ thống | Lọc nội dung xấu | post, comment | nhãn vi phạm | Nội dung chờ duyệt | Async | False positive, thiên lệch | Out-of-scope V2 |
@@ -60,7 +63,7 @@
 
 ### UC-02 — AI Draft (P0)
 
-- **Luồng chính:** User nhập chủ đề và ý chính → backend sinh bản nháp → FE điền vào form soạn bài → user tự chỉnh sửa → user đăng qua API tạo bài hiện có (`POST /api/v1/posts`).
+- **Luồng chính:** User nhập chủ đề và ý chính → backend sinh bản nháp → user xem trước rồi đưa vào form soạn bài → user tự chỉnh sửa → user đăng qua API tạo bài hiện có (`POST /api/v1/posts`).
 - **Không ghi DB:** API AI chỉ trả bản nháp, không tạo bài, không lưu prompt/output.
 - **Vẫn qua kiểm duyệt:** Bài đăng từ bản nháp do user thường tạo có `status = "pending"` (theo `posts/domain.initial_status`) → admin duyệt như mọi bài khác. AI không có đường tắt để đăng nội dung công khai.
 - **Tag:** `suggested_tags` chỉ gồm tag đã tồn tại. User vẫn có thể tự đề nghị tag mới theo luồng hiện tại.
