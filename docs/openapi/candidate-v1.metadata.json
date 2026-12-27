@@ -5,8 +5,8 @@
     "pydantic": "2.11.7"
   },
   "generator": "FastAPI create_app().openapi(), sorted JSON, UTF-8, LF",
-  "notes": "No approved PR/tag found. Initial API v1 baseline requires team acceptance separately from breaking changes.",
-  "sha256": "195b437916b80434456b44553a27118b1ad50ece7ad3ad47180ab74f1b8ad239",
-  "source_commit": "d849daa16174cf88cb02c6638fe8b6ddbb52f8de",
+  "notes": "Unapproved candidate only. Keep approved-v1 as the compatibility baseline; team acceptance is separate from breaking-change review.",
+  "sha256": "be845753abb1748f3f4b9661686ba7ce95f677dbc7e1ea243cdef1063b5328c1",
+  "source_commit": "648fd1613e9bcde199ed9f24b2334268cbc266d8",
   "status": "candidate"
 }
