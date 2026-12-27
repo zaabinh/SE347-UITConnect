@@ -265,10 +265,20 @@
       "operation_id": "ai_generate_draft",
       "method": "POST",
       "path": "/api/v1/ai/drafts",
-      "status": "No Consumer",
-      "clients": [],
-      "consumers": [],
-      "notes": "Backend sẵn sàng, mặc định tắt. Chưa có nút AI Draft trên web.",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/ai/api.ts",
+          "symbol": "generateDraft"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/ai/AiDraftPanel.tsx",
+          "symbol": "generateDraft"
+        }
+      ],
+      "notes": "Chỉ hiện ở trang tạo bài khi build với NEXT_PUBLIC_AI_DRAFT_ENABLED=true; mặc định ẩn. User xem trước rồi mới đưa bản nháp vào form.",
       "maintainer": "Duy (DuyNgBa)",
       "maintainer_evidence": [
         "https://github.com/zaabinh/SE347-UITConnect/issues/7"
