@@ -45,7 +45,7 @@ class Settings(BaseSettings):
     ai_global_daily_limit: int = Field(default=50, ge=1, le=100000)
     semantic_search_enabled: bool = False
     embedding_precompute_enabled: bool = False
-    semantic_threshold: float = Field(default=0.474, ge=0, le=1)
+    semantic_threshold: float = Field(default=0.46, ge=0, le=1)
     semantic_rrf_k: int = Field(default=60, ge=1, le=1000)
     semantic_recent_limit: int = Field(default=200, ge=1, le=400)
     semantic_lexical_limit: int = Field(default=200, ge=1, le=400)

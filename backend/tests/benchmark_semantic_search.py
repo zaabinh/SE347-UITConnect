@@ -1,5 +1,7 @@
 """Opt-in benchmark against the real private AI Service and temporary SQLite."""
+import json
 import math
+from pathlib import Path
 from statistics import mean, median
 from time import perf_counter
 
@@ -8,7 +10,7 @@ from sqlalchemy.orm import sessionmaker
 from app.core.ai_client import AIServiceClient, REVISION
 from app.core.config import settings
 from app.modules.feed import repository
-from app.modules.feed.search import fuse, lexical_rank, similarity
+from app.modules.feed.search import concept_scores, fuse, lexical_rank, similarity
 from app.modules.posts.models import Post
 from scripts.index_embeddings import reconcile
 from test_feed_upload_api import feed_client  # noqa: F401
@@ -77,12 +79,12 @@ CASES = {
 CALIBRATION = [
     ("tối ưu truy vấn", "SQL query optimization", "Choosing indexes for a faster query."),
     ("image segmentation", "Phân đoạn ảnh", "Chia hình ảnh thành các vùng đối tượng."),
-    ("làm việc nhóm", "Kỹ năng cộng tác", "Phân công nhiệm vụ và phối hợp trong dự án."),
+    ("phối hợp công việc", "Kỹ năng cộng tác", "Phân công nhiệm vụ và phối hợp trong dự án."),
     ("Docker", "Docker", "Package a service in a container."),
     ("cau truc du lieu", "Cấu trúc dữ liệu", "Ngăn xếp và hàng đợi."),
     ("software delivery", "Continuous deployment", "Automate application releases."),
     ("cách nuôi cá cảnh", "", ""), ("chọn giày chạy bộ", "", ""),
-    ("lịch sử Ai Cập", "", ""), ("piano lessons", "", ""),
+    ("lịch sử Ai Cập", "", ""), ("flute lessons", "", ""),
     ("weather in Rome", "", ""), ("how to cook pasta", "", ""),
 ]
 
@@ -93,6 +95,24 @@ CASES["mixed"] = [
     ("tìm internship", "Internship positions", "Summer placements for students."),
     ("học cloud computing", "Introduction to cloud computing", "A guide to virtual servers."),
 ]
+
+
+THRESHOLDS = sorted([i / 100 for i in range(35, 51)] + [.474])
+# Calibration topics and locked acceptance queries are disjoint.
+TUNE = {
+    "internship": ("intern",), "database": ("SQL", "MongoDB"),
+    "algorithms": ("giải thuật",), "machine learning": ("AI/ML", "train model"),
+    "teamwork": ("teamwork",), "authentication": ("JWT",),
+    "học đàn violin": (), "vật lý hạt nhân": (), "khóa học nấu ăn": (),
+    "bóng chuyền": (), "vẽ tranh": (), "guitar chords": (),
+}
+ACCEPTANCE = {
+    "học thuật toán": ("giải thuật",), "cơ sở dữ liệu": ("SQL Server", "MongoDB"),
+    "bảo mật đăng nhập": ("JWT",), "làm việc nhóm": ("nhóm", "teamwork"),
+    "container": ("Docker",), "học máy": ("AI/ML", "train model"),
+    "thực tập": ("intern",), "piano lessons": (), "công thức làm bánh mì": (),
+    "sửa xe máy": (), "địa lý": (), "vũ trụ": (),
+}
 
 
 def metrics(rows):
@@ -147,23 +167,89 @@ def test_real_embeddings(feed_client):
                 vector, = http.portal.call(service.embed, [text])
                 scores = {pid: similarity(vector, blob) for pid, blob in blobs.items()}
                 literal = lexical_rank(text, docs)
-                expected = fuse(literal, scores, cfg.semantic_threshold, cfg.semantic_rrf_k)
+                expected = fuse(literal, concept_scores(text, docs, scores), cfg.semantic_threshold, cfg.semantic_rrf_k)
                 assert ids == expected[:50], name
+                if name != "dev" and title and targets[title] not in ids[:5]:
+                    print("miss@5", text)
                 rows.append((name, targets.get(title), literal, scores, ids))
             print("p50/p95 ms", round(median(times), 2), round(sorted(times)[math.ceil(.95*len(times))-1], 2))
             print("P@5 R@5 NDCG@5 MRR@5 FPR")
-            for threshold in (.30, .40, .45, .474, .50, .55, .60):
-                for k in (10, 30, 60):
-                    print("dev", threshold, k, metrics([
-                        (pid, fuse(lex, scores, threshold, k))
-                        for name, pid, lex, scores, _ in rows if name == "dev"]))
+            for threshold in THRESHOLDS:
+                print("dev", threshold, metrics([
+                    (pid, fuse(lex, scores, threshold, cfg.semantic_rrf_k))
+                    for name, pid, lex, scores, _ in rows if name == "dev"]))
             test = [row for row in rows if row[0] != "dev"]
             print("lexical", metrics([(pid, lex) for _, pid, lex, _, _ in test]))
             print("semantic", metrics([(pid, fuse([], scores, cfg.semantic_threshold, cfg.semantic_rrf_k))
                                       for _, pid, _, scores, _ in test]))
-            print("hybrid", metrics([(pid, ids) for _, pid, _, _, ids in test]))
+            print("before", metrics([(pid, fuse(lex, scores, .474, 60))
+                                     for _, pid, lex, scores, _ in test]))
+            result = metrics([(pid, ids) for _, pid, _, _, ids in test])
+            print("hybrid", result)
+            assert result[1] >= .825 and not result[-1]
             for group in CASES:
                 if group != "negative":
                     print(group, metrics([(pid, ids) for name, pid, _, _, ids in test if name == group]))
+        finally:
+            http.portal.call(service.close)
+
+
+def test_seed_search(feed_client):
+    http, db, viewer, first, second = feed_client
+    first.status = second.status = "pending"
+    data = json.loads((Path(__file__).parents[1] / "scripts/data.json").read_text(encoding="utf8"))
+    for row in data["posts"]:
+        db.add(Post(title=row["title"], content=row["content"], user_id=viewer.id,
+                    status=row["status"], slug=row["key"]))
+    db.commit()
+    uid = viewer.id
+    factory = sessionmaker(db.get_bind())
+    db.rollback()
+    cfg = settings.model_copy(update={"ai_service_enabled": True, "semantic_search_enabled": True})
+    service = AIServiceClient(cfg)
+    http.app.state.settings = cfg
+    http.app.state.ai_client = service
+    with http:
+        try:
+            assert http.portal.call(reconcile, factory, service) == (51, 0)
+            with factory() as session:
+                docs = repository.documents(session, repository.feed_ids(session, uid, "", "", "for-you"))
+                blobs = repository.indexed_vectors(session, docs, REVISION)
+            titles = {d.id: d.title for d in docs}
+            rows = {}
+            for text, hints in (TUNE | ACCEPTANCE).items():
+                gold = {i for i, title in titles.items() if any(h in title for h in hints)}
+                assert bool(gold) == bool(hints)
+                vector, = http.portal.call(service.embed, [text])
+                scores = {i: similarity(vector, blob) for i, blob in blobs.items()}
+                rows[text] = (gold, lexical_rank(text, docs), scores, concept_scores(text, docs, scores))
+
+            def evaluate(split, cutoff, method):
+                hits, false = [], []
+                for text in split:
+                    gold, lex, raw, boosted = rows[text]
+                    ids = fuse(lex, boosted if method else raw, cutoff, 60)
+                    if gold:
+                        hits.append(bool(gold.intersection(ids[:5])))
+                    else:
+                        false.append(bool(ids))
+                return round(mean(hits), 3), round(mean(false), 3)
+
+            for cutoff in THRESHOLDS:
+                print("tune", cutoff, evaluate(TUNE, cutoff, False), evaluate(TUNE, cutoff, True))
+            print("cutoff only", evaluate(ACCEPTANCE, cfg.semantic_threshold, False))
+            print("seed before/after", evaluate(ACCEPTANCE, .474, False),
+                  evaluate(ACCEPTANCE, cfg.semantic_threshold, True))
+            for text in ACCEPTANCE:
+                gold, lex, raw, boosted = rows[text]
+                response = http.get("/api/v1/feed", params={"search": text})
+                assert response.status_code == 200
+                ids = [item["id"] for item in response.json()["items"]]
+                assert ids == fuse(lex, boosted, cfg.semantic_threshold, 60)[:10]
+                print(text, titles[ids[0]] if ids else "-", bool(gold.intersection(ids[:5])))
+                if text in ("cơ sở dữ liệu", "làm việc nhóm"):
+                    assert ids and ids[0] in gold
+                if text in ("piano lessons", "công thức làm bánh mì"):
+                    assert not ids
         finally:
             http.portal.call(service.close)
