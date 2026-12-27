@@ -107,13 +107,14 @@ def validate_implementation(app):
         assert operation['operationId'] == item['operation_id'], label + ' operation_id'
         responses = operation['responses']
         success = {code for code in responses if code.isdigit() and 200 <= int(code) < 400}
-        assert success == {str(item['status'])}, label + ' success status'
-        response = responses[str(item['status'])]
-        content = response.get('content', {})
-        if item['response'] is None:
-            assert not content, label + ' must be bodyless/redirect'
-        else:
-            assert schema_name(content['application/json']['schema']) == item['response'], label + ' response DTO'
+        expected_success = {str(item['status']): item['response'], **item.get('alternate_success', {})}
+        assert success == set(expected_success), label + ' success status'
+        for status, dto in expected_success.items():
+            content = responses[status].get('content', {})
+            if dto is None:
+                assert not content, label + ' must be bodyless/redirect'
+            else:
+                assert schema_name(content['application/json']['schema']) == dto, label + ' response DTO'
         validate_request(item, operation, schema, label)
         assert bool(operation.get('security')) == (item['security'] != 'public'), label + ' security'
         for code in ('400', '401', '403', '404', '409', '422', '429', '500'):

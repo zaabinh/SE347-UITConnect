@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint app features shared next.config.ts",
     "typecheck": "tsc --noEmit",
-    "test:contract": "node --test tests/api-v1.test.cjs",
+    "test:contract": "node --test tests/api-v1.test.cjs tests/realtime.test.cjs",
     "audit": "npm audit --audit-level=low"
   },
   "dependencies": {

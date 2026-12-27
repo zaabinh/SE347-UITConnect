@@ -1,6 +1,6 @@
 # UITConnect V2 — REST API Contract v1
 
-<!-- OPENAPI_CONTRACT_SHA256: 347108a7ff50d4e4e2fa245cfeec099820d90e3b346162dbdeb481e96cd841aa -->
+<!-- OPENAPI_CONTRACT_SHA256: dc73e8be7e90d0b2656610bfd01e582d577f3d9c41dceed5505dae2831203cf6 -->
 
 > Tài liệu REST API có thẩm quyền duy nhất, viết theo router đã đăng ký, DTO và application/domain service. OpenAPI 3.1 được sinh từ ứng dụng tại `/openapi.json`; không có bản OpenAPI viết tay cạnh tranh. Giá trị ID/token trong ví dụ chỉ minh họa, không phải credential dùng được.
 
@@ -8,9 +8,9 @@
 
 UITConnect V2 dùng Modular Monolith: FastAPI/Pydantic v2 → application service → domain/repository → SQLAlchemy/SQL Server, Unit of Work và Transactional Outbox. Central router chỉ ghép module; router không sở hữu commit. Unified entrypoint vẫn là `python -m app`.
 
-Base URL local: `http://localhost:8000`; API nghiệp vụ: `{BASE_URL}/api/v1`. Frontend dùng cấu hình API origin tương ứng. Có **61 endpoint nghiệp vụ**, **63 REST operations** nếu tính `GET /` và `GET /health`. Swagger `/docs`, ReDoc `/redoc`, OpenAPI `/openapi.json` và static `/uploads/{filename}` là hạ tầng do framework phục vụ, không được tính thành operation REST trong bảng OpenAPI. Không có alias endpoint cũ hoặc route business ngoài `/api/v1`.
+Base URL local: `http://localhost:8000`; API nghiệp vụ: `{BASE_URL}/api/v1`. Frontend dùng cấu hình API origin tương ứng. Có **71 endpoint nghiệp vụ**, **73 REST operations** nếu tính `GET /` và `GET /health`. Swagger `/docs`, ReDoc `/redoc`, OpenAPI `/openapi.json` và static `/uploads/{filename}` là hạ tầng do framework phục vụ, không được tính thành operation REST trong bảng OpenAPI. Không có alias endpoint cũ hoặc route business ngoài `/api/v1`.
 
-Request/response thường là `application/json`; upload dùng `multipart/form-data`; lỗi là `application/problem+json`; redirect OAuth là 307; 204 không có body. Bearer access JWT được gửi qua `Authorization`; refresh token trong JSON chỉ dùng cho refresh/logout. Không đổi kiến trúc JWT/session/OAuth trong đợt chuẩn hóa này.
+Request/response thường là `application/json`; avatar dùng `multipart/form-data`, ảnh bìa dùng PUT binary tới R2; lỗi là `application/problem+json`; redirect OAuth là 307; 204 không có body. Bearer access JWT được gửi qua `Authorization`; refresh token trong JSON chỉ dùng cho refresh/logout. Không đổi kiến trúc JWT/session/OAuth trong đợt chuẩn hóa này.
 
 Hai endpoint hạ tầng cũng có contract dưới đây.
 
@@ -70,11 +70,11 @@ Ví dụ request: `GET /health`; body không gửi.
 
 Paths chữ thường, plural resource, kebab-case, không trailing slash. Method/path sai không tự chuyển sang alias v1; trailing slash không thuộc hợp đồng. `operation_id` duy nhất, khai báo rõ theo `{domain}_{operation}`. GET chỉ đọc; POST tạo tài nguyên/sự kiện; PUT đặt trạng thái đích; PATCH sửa một phần; DELETE bỏ tài nguyên/membership.
 
-Success: 200 đọc/cập nhật có representation, 201 tạo, 202 đã tiếp nhận async, 204 không body; OAuth 307. Error chuẩn: 400 quy tắc nghiệp vụ, 401 xác thực, 403 quyền, 404 thiếu, 409 xung đột, 413 upload lớn, 422 validation, 429 bị giới hạn nếu tầng triển khai áp dụng, 500 lỗi nội bộ. 503 chỉ do endpoint AI trả. API chưa có rate limiter chung; hiện chỉ endpoint AI có quota theo ngày và trả 429 kèm Retry-After (mục 22). 405 cho method không được hỗ trợ.
+Success: 200 đọc/cập nhật có representation, 201 tạo, 202 đã tiếp nhận async, 204 không body; OAuth 307. Error chuẩn: 400 quy tắc nghiệp vụ, 401 xác thực, 403 quyền, 404 thiếu, 409 xung đột, 413 upload lớn, 422 validation, 429 bị giới hạn nếu tầng triển khai áp dụng, 500 lỗi nội bộ. 503 do endpoint AI hoặc endpoint media trả khi dịch vụ phía sau tạm thời không dùng được. API chưa có rate limiter chung. Tạo upload intent có quota theo tài khoản và trả 429 khi vượt giới hạn; endpoint AI có quota theo ngày và trả 429 kèm Retry-After (mục 22). 405 cho method không được hỗ trợ.
 
 **Quyền hiển thị V của post:** deleted/không tồn tại → 404; active → được đọc/tương tác bởi active user; pending/rejected → chỉ tác giả hoặc admin, người khác 403. Kiểm tra này cũng áp dụng views/like/bookmark/share/report/comment. Similar chỉ lấy nguồn active và trả rỗng nếu không active (mục 8). Quyền sửa post vẫn chỉ tác giả; quyền xóa tác giả/admin và giới hạn comment ở mục 6.
 
-**PATCH:** omitted giữ nguyên; explicit null chỉ cho trường nullable về nghiệp vụ (UpdatePostRequest chỉ cover_image; UpdateProfileRequest các chuỗi tùy chọn, không full_name/interest_tags). Empty patch và field lạ bị 422. OpenAPI biểu diễn các field omittable độc lập với nullable; field không nullable có thể bỏ qua nhưng không thể gửi null. AuthRequest cũng extra=forbid. Các request khác giữ extra policy Pydantic hiện tại (ignore nếu không khai báo forbid); không hứa reject field lạ ở mọi POST.
+**PATCH:** omitted giữ nguyên; explicit null chỉ cho trường nullable về nghiệp vụ (UpdatePostRequest cho cover_image và cover_media_id; UpdateProfileRequest các chuỗi tùy chọn, không full_name/interest_tags). Empty patch và field lạ bị 422. OpenAPI biểu diễn các field omittable độc lập với nullable; field không nullable có thể bỏ qua nhưng không thể gửi null. AuthRequest cũng extra=forbid. Các request khác giữ extra policy Pydantic hiện tại (ignore nếu không khai báo forbid); không hứa reject field lạ ở mọi POST.
 
 **Pagination:** offset `(page−1)*page_size`, không cursor. Meta có page/page_size/total/total_pages; total=0 → total_pages=0. Trang vượt cuối → items=[] và meta.total giữ tổng đúng của tập/cửa sổ; invalid page/page_size → 422, không clamp request. Feed/recommendations thường page=1/page_size=10, max 50; admin page=1/page_size=20, max 100. Mảng/tree cũ tiếp tục là mảng/tree, không bọc meta. Các cap ứng viên được ghi rõ từng endpoint; dữ liệu mới/tương tác có thể làm thứ hạng đổi giữa hai request, không có snapshot pagination. Tie-break ID bảo đảm thứ tự khi điểm/cột chính bằng nhau.
 
@@ -115,7 +115,13 @@ Success: 200 đọc/cập nhật có representation, 201 tạo, 202 đã tiếp 
 | `POST` | `/api/v1/auth/verify-email` | Xác minh email — hiện tắt | public | `VerifyEmailRequest` | `MessageResponse` | 200 |
 | `GET` | `/api/v1/feed` | Đọc feed và tìm kiếm | active_user | `Không có` | `PostListResponse` | 200 |
 | `POST` | `/api/v1/media/images` | Upload ảnh lên filesystem | authenticated | `multipart:file` | `UploadImageResponse` | 201 |
+| `POST` | `/api/v1/media/upload-intents` | Khởi tạo upload ảnh bìa | active_user | `CreateUploadIntentRequest` | `UploadIntentResponse` | 201 |
+| `DELETE` | `/api/v1/media/{media_id}` | Hủy ảnh chưa sử dụng | active_user | `Không có` | `MediaDeletionResponse` | 202 |
+| `GET` | `/api/v1/media/{media_id}/access-url` | Cấp URL đọc ảnh bìa | active_user | `Không có` | `MediaAccessUrlResponse` | 200 |
+| `PUT` | `/api/v1/media/{media_id}/completion` | Xác minh ảnh bìa | active_user | `Không có` | `MediaReadyResponse` | 200 |
 | `GET` | `/api/v1/notifications` | Đọc thông báo của mình | active_user | `Không có` | `NotificationResponse[]` | 200 |
+| `PUT` | `/api/v1/notifications/read-all` | Đánh dấu tất cả đã đọc | active_user | `Không có` | `MarkAllReadResponse` | 200 |
+| `GET` | `/api/v1/notifications/unread-count` | Đếm thông báo chưa đọc | active_user | `Không có` | `UnreadCountResponse` | 200 |
 | `DELETE` | `/api/v1/notifications/{notification_id}` | Xóa thông báo đã đọc | active_user | `Không có` | `Không body` | 204 |
 | `PUT` | `/api/v1/notifications/{notification_id}/read` | Đánh dấu thông báo đã đọc | active_user | `Không có` | `NotificationResponse` | 200 |
 | `POST` | `/api/v1/posts` | Tạo bài viết | active_user | `CreatePostRequest` | `PostResponse` | 201 |
@@ -893,7 +899,7 @@ Ví dụ JSON request:
 {
   "title": "Chia sẻ kinh nghiệm học FastAPI",
   "content": "Nội dung minh họa cho cộng đồng UIT.",
-  "cover_image": null,
+  "cover_media_id": "33333333-3333-4333-8333-333333333333",
   "tags": [
     "python"
   ]
@@ -907,6 +913,7 @@ Ví dụ JSON request:
   "title": "Chia sẻ kinh nghiệm học FastAPI",
   "content": "Nội dung minh họa cho cộng đồng UIT.",
   "cover_image": null,
+  "cover_media_id": null,
   "tags": [
     "python"
   ],
@@ -937,7 +944,7 @@ Ví dụ JSON request:
 
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Trim title trước validation minLength=5/maxLength=255; title chỉ có khoảng trắng hoặc quá ngắn sau trim bị 422 trước khi ghi DB. Trim content khi ghi; chuẩn hóa tags. User thường tạo pending, tag chưa biết được giữ ở requested_new_tags để admin duyệt; admin tạo active và có thể tạo tag. Notification cho admin khi pending hoặc followers khi active, cùng transaction với bài. Trả Location: /api/v1/posts/{id}. POST lặp tạo bài mới.
+**Hành vi, side effect và retry:** Trim title trước validation minLength=5/maxLength=255; title chỉ có khoảng trắng hoặc quá ngắn sau trim bị 422 trước khi ghi DB. Trim content khi ghi; chuẩn hóa tags. Ảnh mới dùng cover_media_id đã ready thuộc tác giả và chưa gắn bài khác. Gửi URL ảnh mới qua cover_image hoặc gửi đồng thời hai trường ảnh sẽ bị từ chối với 422. User thường tạo pending, tag chưa biết được giữ ở requested_new_tags để admin duyệt; admin tạo active và có thể tạo tag. Notification cho admin khi pending hoặc followers khi active, cùng transaction với bài. Trả Location: /api/v1/posts/{id}. POST lặp tạo bài mới.
 
 ### `DELETE /api/v1/posts/{post_id}` — Xóa mềm bài viết
 
@@ -980,6 +987,7 @@ Ví dụ request: `GET /api/v1/posts/42`; body không gửi.
   "title": "Chia sẻ kinh nghiệm học FastAPI",
   "content": "Nội dung minh họa cho cộng đồng UIT.",
   "cover_image": null,
+  "cover_media_id": null,
   "tags": [
     "python"
   ],
@@ -1042,6 +1050,7 @@ Ví dụ JSON request:
   "title": "Tiêu đề bài viết đã cập nhật",
   "content": "Nội dung minh họa cho cộng đồng UIT.",
   "cover_image": null,
+  "cover_media_id": null,
   "tags": [
     "python"
   ],
@@ -1072,7 +1081,7 @@ Ví dụ JSON request:
 
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 403 FORBIDDEN: không phải tác giả hoặc không có quyền hiển thị; 404 NOT_FOUND: thiếu/deleted. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Chỉ tác giả được sửa, kể cả admin cũng không sửa bài người khác qua endpoint này. title được trim trước validation minLength=5/maxLength=255; title rỗng/quá ngắn sau trim bị 422 trước khi ghi DB. Omitted giữ nguyên, cover_image=null xóa ảnh; null của title/content/tags/status và {} bị 422. User thường sửa sẽ đưa bài về pending; status được gửi không trao quyền duyệt. Admin tác giả có thể đặt pending/active/rejected. Đồng bộ tags nếu có, trong cùng transaction. PUT moderation là luồng admin duyệt riêng.
+**Hành vi, side effect và retry:** Chỉ tác giả được sửa, kể cả admin cũng không sửa bài người khác qua endpoint này. title được trim trước validation minLength=5/maxLength=255; title rỗng/quá ngắn sau trim bị 422 trước khi ghi DB. Omitted giữ nguyên, cover_media_id=null gỡ ảnh, UUID thay ảnh đã xác minh thuộc tác giả. Không gửi đồng thời hai trường cover. cover_image=null vẫn gỡ ảnh; null của title/content/tags/status và {} bị 422. User thường sửa sẽ đưa bài về pending; status được gửi không trao quyền duyệt. Admin tác giả có thể đặt pending/active/rejected. Đồng bộ tags nếu có, trong cùng transaction. PUT moderation là luồng admin duyệt riêng.
 
 ### `DELETE /api/v1/posts/{post_id}/bookmarks/me` — Thiết lập chưa bookmark
 
@@ -1243,7 +1252,7 @@ Ví dụ JSON request:
 
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: nguồn thiếu/deleted; 403 FORBIDDEN: không có quyền xem. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Quyền hiển thị V. Body có thể bỏ hẳn hoặc null. Tạo PostShare và một bài mới có original_post_id, share_caption, nội dung/ảnh/tag từ nguồn; user thường pending, admin active. Notification cho tác giả nguồn và followers nếu bài mới active. Location trỏ bài chia sẻ mới. Hai POST giống nhau tạo hai bài khác nhau, không idempotent.
+**Hành vi, side effect và retry:** Quyền hiển thị V. Body có thể bỏ hẳn hoặc null. Tạo PostShare và một bài mới có original_post_id, share_caption, nội dung và tag từ nguồn. Ảnh bìa được tra từ bài gốc khi đọc; user thường pending, admin active. Notification cho tác giả nguồn và followers nếu bài mới active. Location trỏ bài chia sẻ mới. Hai POST giống nhau tạo hai bài khác nhau, không idempotent.
 
 ### `POST /api/v1/posts/{post_id}/views` — Ghi nhận một lượt xem
 
@@ -1585,6 +1594,7 @@ Ví dụ request: `GET /api/v1/feed?page=1&page_size=10&mode=for-you&sort=latest
       "title": "Chia sẻ kinh nghiệm học FastAPI",
       "content": "Nội dung minh họa cho cộng đồng UIT.",
       "cover_image": null,
+      "cover_media_id": null,
       "tags": [
         "python"
       ],
@@ -1652,6 +1662,7 @@ Ví dụ request: `GET /api/v1/recommendations/collaborative?page=1&page_size=10
         "title": "Chia sẻ kinh nghiệm học FastAPI",
         "content": "Nội dung minh họa cho cộng đồng UIT.",
         "cover_image": null,
+        "cover_media_id": null,
         "tags": [
           "python"
         ],
@@ -1722,6 +1733,7 @@ Ví dụ request: `GET /api/v1/recommendations/posts/42/similar?limit=5&min_simi
         "title": "Chia sẻ kinh nghiệm học FastAPI",
         "content": "Nội dung minh họa cho cộng đồng UIT.",
         "cover_image": null,
+        "cover_media_id": null,
         "tags": [
           "python"
         ],
@@ -1792,6 +1804,7 @@ Ví dụ request: `GET /api/v1/recommendations/profile?page=1&page_size=10&min_s
         "title": "Chia sẻ kinh nghiệm học FastAPI",
         "content": "Nội dung minh họa cho cộng đồng UIT.",
         "cover_image": null,
+        "cover_media_id": null,
         "tags": [
           "python"
         ],
@@ -1942,6 +1955,7 @@ Ví dụ request: `GET /api/v1/recommendations/trending?page=1&page_size=10&hour
         "title": "Chia sẻ kinh nghiệm học FastAPI",
         "content": "Nội dung minh họa cho cộng đồng UIT.",
         "cover_image": null,
+        "cover_media_id": null,
         "tags": [
           "python"
         ],
@@ -2044,7 +2058,7 @@ Ví dụ request: `GET /api/v1/tags/trending?limit=10&hours=24`; body không g�
 
 ## 9. Hợp đồng API thông báo (Notifications API Contracts)
 
-Recipient ownership được kiểm tra ở server. Notification của người khác được xem như không tồn tại (404). REST dưới đây không định nghĩa giao thức WebSocket; không có mark-all-read/unread hay phân trang giả.
+Recipient ownership được kiểm tra ở server. Notification của người khác được xem như không tồn tại (404). REST dưới đây không định nghĩa giao thức WebSocket; limit và before_id là tùy chọn, không truyền thì trả toàn bộ như trước.
 
 ### `GET /api/v1/notifications` — Đọc thông báo của mình
 
@@ -2057,6 +2071,8 @@ Recipient ownership được kiểm tra ở server. Notification của người 
 | Vị trí | Trường | Kiểu | Bắt buộc | Ràng buộc / mặc định | Ý nghĩa |
 |---|---|---|---|---|---|
 | query | `unread_only` | `boolean` | Không | mặc định=false | true để chỉ lấy notification chưa đọc. |
+| query | `limit` | `integer / null` | Không | minimum=1; maximum=100 | Số kết quả tối đa, không phải page_size/cursor. |
+| query | `before_id` | `integer / null` | Không | minimum=1 | Chỉ lấy notification có id nhỏ hơn giá trị này. |
 
 Ví dụ request: `GET /api/v1/notifications?unread_only=false`; body không gửi.
 
@@ -2068,7 +2084,55 @@ Ví dụ request: `GET /api/v1/notifications?unread_only=false`; body không g�
 
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Chỉ recipient user hiện tại. unread_only=true chỉ chưa đọc, false trả tất cả; created_at DESC, id DESC. Mảng không phân trang, không tự đánh dấu đã đọc. Đây là REST, không định nghĩa WebSocket event.
+**Hành vi, side effect và retry:** Chỉ recipient user hiện tại. unread_only=true chỉ chưa đọc, false trả tất cả; created_at DESC, id DESC. Khi có limit hoặc before_id thì sắp theo id DESC; lấy trang kế bằng id nhỏ nhất đã nhận. Không tự đánh dấu đã đọc. Tín hiệu WebSocket chỉ báo client đọc lại REST, xem docs/NOTIFICATION_REALTIME_SPEC.md.
+
+### `PUT /api/v1/notifications/read-all` — Đánh dấu tất cả đã đọc
+
+**Định danh:** operation_id `notifications_mark_all_read`; module `notifications`. Đánh dấu tất cả đã đọc.
+
+**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+
+**Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
+
+Không có path/query parameter.
+
+Ví dụ request: `PUT /api/v1/notifications/read-all`; body không gửi.
+
+**Response:** `200`, `application/json`, `MarkAllReadResponse`; mỗi field được định nghĩa ở mục 12. Mọi response có `X-Request-ID` do server tạo.
+
+```json
+{
+  "updated_count": 0
+}
+```
+
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+
+**Hành vi, side effect và retry:** Chỉ recipient. Cập nhật mọi notification chưa đọc trong một Unit of Work; gọi lặp trả updated_count=0.
+
+### `GET /api/v1/notifications/unread-count` — Đếm thông báo chưa đọc
+
+**Định danh:** operation_id `notifications_unread_count`; module `notifications`. Đếm thông báo chưa đọc.
+
+**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+
+**Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
+
+Không có path/query parameter.
+
+Ví dụ request: `GET /api/v1/notifications/unread-count`; body không gửi.
+
+**Response:** `200`, `application/json`, `UnreadCountResponse`; mỗi field được định nghĩa ở mục 12. Mọi response có `X-Request-ID` do server tạo.
+
+```json
+{
+  "unread_count": 0
+}
+```
+
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+
+**Hành vi, side effect và retry:** Chỉ recipient user hiện tại; chỉ đọc.
 
 ### `DELETE /api/v1/notifications/{notification_id}` — Xóa thông báo đã đọc
 
@@ -2124,7 +2188,7 @@ Ví dụ request: `PUT /api/v1/notifications/42/read`; body không gửi.
 
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 NOT_FOUND: notification thiếu hoặc thuộc recipient khác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Chỉ recipient. Đặt is_read=true trong Unit of Work; PUT lặp giữ true, không thêm notification. Không có unread API.
+**Hành vi, side effect và retry:** Chỉ recipient. Đặt is_read=true trong Unit of Work; PUT lặp giữ true, không thêm notification.
 
 ## 10. Hợp đồng API quản trị và kiểm duyệt (Admin & Moderation API Contracts)
 
@@ -2574,9 +2638,7 @@ Ví dụ JSON request:
 
 ## 11. Hợp đồng API media (Media API Contracts)
 
-**Đã triển khai:** chỉ upload filesystem bên dưới. Static `/uploads/{filename}` hiện công khai; bearer bảo vệ bước upload, không bảo vệ URL ảnh đã trả. Không có media ownership, reservation, attach-confirm, lifecycle cleanup hoặc kiểm tra quyền truy cập từng file. File không được đính kèm post tự động; client truyền URL vào cover_image/avatar_url theo DTO. Không có bảo đảm persistence trên hosting có filesystem tạm; cần cấu hình UPLOAD_DIR/persistent storage theo triển khai thực tế.
-
-**Planned — Not Implemented:** Cloudflare R2 là storage được chọn cho tương lai. Các khả năng create upload intent → direct upload qua presigned URL → confirm/verify → attach to post → visibility/lifecycle chưa có router, DTO hay endpoint hoạt động. Không cấp path/method giả và không đưa vào bảng endpoint triển khai. Không gọi upload v1 là R2/presigned upload.
+Ảnh bìa dùng R2 riêng tư. Client tạo intent, PUT trực tiếp vào bucket tạm và gọi completion. Backend kiểm tra JPEG/PNG một frame, tối đa 5 MiB, 4096 px mỗi chiều, 8 triệu pixel, rồi mã hóa lại vào bucket media. Gắn cover_media_id khi tạo hoặc sửa bài. Cấp URL đọc theo quyền và không lưu URL có chữ ký. API multipart cũ vẫn dùng cho avatar, file cũ trong /uploads được giữ nguyên. Không tự chuyển về ổ đĩa khi R2 lỗi.
 
 ### `POST /api/v1/media/images` — Upload ảnh lên filesystem
 
@@ -2616,6 +2678,138 @@ Content-Type: image/png
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 400 BAD_REQUEST: MIME không hỗ trợ hoặc signature sai; 413 PAYLOAD_TOO_LARGE: file >5 MiB hoặc request >6 MiB; 500 INTERNAL_ERROR: không lưu được ảnh. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Transitional v1: nhận multipart field file bắt buộc. Yêu cầu tài khoản active nhưng không yêu cầu profile đã hoàn thành, để trang complete-profile upload được avatar. Content-Type của file phải image/jpeg hoặc image/png và magic bytes phải khớp (JPEG FF D8 FF; PNG 89 50 4E 47 0D 0A 1A 0A). File tối đa 5 MiB (5,242,880 byte); toàn request tối đa 6 MiB (6,291,456 byte) kể cả multipart, có chặn cả body streaming. Lưu UUID.jpg/png dưới UPLOAD_DIR, trả URL PUBLIC_API_URL hoặc request base URL + /uploads/{filename}. Xóa file ghi dở nếu upload lỗi. POST lặp tạo file mới. Không transaction DB, không ownership reservation/attach/confirm/visibility lifecycle.
+
+### `POST /api/v1/media/upload-intents` — Khởi tạo upload ảnh bìa
+
+**Định danh:** operation_id `media_create_upload_intent`; module `media`. Khởi tạo upload ảnh bìa.
+
+**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+
+**Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. `Content-Type: application/json` nếu có body JSON.
+
+Không có path/query parameter.
+
+Body bắt buộc: `CreateUploadIntentRequest`; toàn bộ field/type/nullability/validation ở mục 12.
+
+Ví dụ JSON request:
+
+```json
+{
+  "purpose": "post_cover",
+  "filename": "cover.png",
+  "content_type": "image/png",
+  "size_bytes": 2048
+}
+```
+
+**Response:** `201`, `application/json`, `UploadIntentResponse`; mỗi field được định nghĩa ở mục 12. Mọi response có `X-Request-ID` do server tạo.
+
+```json
+{
+  "media_id": "33333333-3333-4333-8333-333333333333",
+  "status": "pending",
+  "upload": {
+    "method": "PUT",
+    "url": "https://example.invalid/private-media",
+    "headers": {
+      "Content-Type": "image/png"
+    },
+    "expires_at": "2026-11-19T12:00:00Z",
+    "max_size_bytes": 5242880
+  }
+}
+```
+
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 413 quá 5 MiB. 415 sai tên hoặc loại ảnh. 429 vượt quota. 503 thiếu cấu hình hoặc R2 lỗi. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+
+**Hành vi, side effect và retry:** Cần profile đầy đủ. Mỗi tài khoản tối đa 10 intent trong 10 phút và 3 lượt chờ hoặc đang xác minh. Mỗi POST tạo một intent mới. URL PUT hết hạn sau 300 giây. Gửi raw file với Content-Type đã ký, không gửi JWT đến R2. Response có Cache-Control no-store.
+
+### `PUT /api/v1/media/{media_id}/completion` — Xác minh ảnh bìa
+
+**Định danh:** operation_id `media_complete_upload`; module `media`. Xác minh ảnh bìa.
+
+**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+
+**Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
+
+| Vị trí | Trường | Kiểu | Bắt buộc | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| path | `media_id` | `string (uuid)` | Có | format="uuid" | UUID ảnh bìa do backend cấp. |
+
+Ví dụ request: `PUT /api/v1/media/33333333-3333-4333-8333-333333333333/completion`; body không gửi.
+
+**Response:** `200`, `application/json`, `MediaReadyResponse`; mỗi field được định nghĩa ở mục 12. Mọi response có `X-Request-ID` do server tạo.
+
+```json
+{
+  "media_id": "33333333-3333-4333-8333-333333333333",
+  "status": "ready",
+  "content_type": "image/png",
+  "size_bytes": 2048,
+  "width": 80,
+  "height": 60
+}
+```
+
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 nếu khác owner. 409 chưa upload hoặc sai trạng thái. 410 hết hạn. 413 quá lớn. 415 sai loại. 422 ảnh lỗi. 503 tạm thời không xử lý được. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+
+**Hành vi, side effect và retry:** Chỉ owner. Đọc snapshot giới hạn dung lượng, so khớp khai báo, giải mã và ghi lại ảnh sạch qua key riêng. Gọi lại trả cùng kết quả ready. Nếu đang xử lý, trả 202 MediaVerifyingResponse và Retry-After 2 giây.
+
+### `GET /api/v1/media/{media_id}/access-url` — Cấp URL đọc ảnh bìa
+
+**Định danh:** operation_id `media_get_access_url`; module `media`. Cấp URL đọc ảnh bìa.
+
+**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+
+**Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
+
+| Vị trí | Trường | Kiểu | Bắt buộc | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| path | `media_id` | `string (uuid)` | Có | format="uuid" | UUID ảnh bìa do backend cấp. |
+| query | `post_id` | `integer / null` | Không | — | ID post, phải tồn tại và thỏa quyền hiển thị nếu endpoint yêu cầu. |
+
+Ví dụ request: `GET /api/v1/media/33333333-3333-4333-8333-333333333333/access-url`; body không gửi.
+
+**Response:** `200`, `application/json`, `MediaAccessUrlResponse`; mỗi field được định nghĩa ở mục 12. Mọi response có `X-Request-ID` do server tạo.
+
+```json
+{
+  "media_id": "33333333-3333-4333-8333-333333333333",
+  "url": "https://example.invalid/private-media",
+  "expires_at": "2026-11-19T12:00:00Z"
+}
+```
+
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 không tồn tại hoặc không được đọc. 409 ảnh chưa ready. 503 lỗi R2. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+
+**Hành vi, side effect và retry:** Kiểm tra quyền mỗi lần cấp URL, Cache-Control private, no-store. Bài active có TTL 300 giây. Bài pending, rejected hoặc ảnh chưa gắn cho phép owner và admin với TTL 60 giây. post_id tùy chọn để kiểm tra cả bài share và bài gốc. Bài đã xóa không được cấp URL mới.
+
+### `DELETE /api/v1/media/{media_id}` — Hủy ảnh chưa sử dụng
+
+**Định danh:** operation_id `media_delete`; module `media`. Hủy ảnh chưa sử dụng.
+
+**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+
+**Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
+
+| Vị trí | Trường | Kiểu | Bắt buộc | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| path | `media_id` | `string (uuid)` | Có | format="uuid" | UUID ảnh bìa do backend cấp. |
+
+Ví dụ request: `DELETE /api/v1/media/33333333-3333-4333-8333-333333333333`; body không gửi.
+
+**Response:** `202`, `application/json`, `MediaDeletionResponse`; mỗi field được định nghĩa ở mục 12. Mọi response có `X-Request-ID` do server tạo.
+
+```json
+{
+  "media_id": "33333333-3333-4333-8333-333333333333",
+  "status": "deleting"
+}
+```
+
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 nếu thiếu hoặc khác owner. 409 đang xác minh hoặc còn liên kết bài. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+
+**Hành vi, side effect và retry:** Chỉ owner. Đặt trạng thái deleting và trả 202. Job dọn object sau khi URL upload hết hạn cộng 60 giây. Gọi lại khi đã xóa xong trả 204.
 
 ## 12. DTO dùng chung và kiểu dữ liệu (Shared DTOs and Data Types)
 
@@ -2788,7 +2982,8 @@ title được strip trước minLength=5/maxLength=255; title quá ngắn sau t
 |---|---|---|---|---|---|
 | `title` | `string` | Có | Không | minLength=5; maxLength=255 | Tiêu đề bài hoặc thông báo tùy DTO. |
 | `content` | `string` | Có | Không | — | Nội dung bài/bình luận; service trim khi ghi. |
-| `cover_image` | `string / null` | Không | Có | — | URL ảnh cover tùy chọn; không có cơ chế reservation/ownership media. |
+| `cover_image` | `string / null` | Không | Có | — | URL ảnh cũ để hiển thị trong giai đoạn chuyển đổi. Dùng cover_media_id cho ảnh mới. |
+| `cover_media_id` | `string (uuid) / null` | Không | Có | format="uuid" | UUID ảnh bìa đã xác minh. Khi PATCH, bỏ qua để giữ nguyên hoặc gửi null để gỡ. |
 | `tags` | `string[]` | Không | Không | — | Danh sách tên tag gắn với bài. |
 
 ### `CreateReportRequest`
@@ -2803,6 +2998,17 @@ title được strip trước minLength=5/maxLength=255; title quá ngắn sau t
 | Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
 |---|---|---|---|---|---|
 | `name` | `string` | Có | Không | minLength=1; maxLength=100 | Tên tag; service trim/lowercase khi ghi. |
+
+### `CreateUploadIntentRequest`
+
+`additionalProperties=false`: không chấp nhận field lạ.
+
+| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `purpose` | `string` | Có | Không | — | Mục đích post_cover. |
+| `filename` | `string` | Có | Không | minLength=1; maxLength=255 | Tên gốc có một đuôi jpg, jpeg hoặc png. |
+| `content_type` | `string` | Có | Không | — | image/jpeg hoặc image/png. |
+| `size_bytes` | `integer` | Có | Không | minimum=1.0 | Số byte ảnh. |
 
 ### `CurrentUserIdentityResponse`
 
@@ -2892,6 +3098,46 @@ title được strip trước minLength=5/maxLength=255; title quá ngắn sau t
 |---|---|---|---|---|---|
 | `refresh_token` | `string` | Có | Không | minLength=10 | JWT refresh gắn AuthSession; chỉ gửi tới luồng auth thích hợp. |
 
+### `MarkAllReadResponse`
+
+| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `updated_count` | `integer` | Có | Không | — | Số notification vừa chuyển sang đã đọc. |
+
+### `MediaAccessUrlResponse`
+
+| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `media_id` | `string (uuid)` | Có | Không | format="uuid" | UUID tài nguyên ảnh bìa. |
+| `url` | `string` | Có | Không | — | URL ngắn hạn được ký cho một object R2. Không lưu vào DB hoặc log. |
+| `expires_at` | `string (date-time)` | Có | Không | format="date-time" | Thời điểm URL hết hạn (UTC). |
+
+### `MediaDeletionResponse`
+
+| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `media_id` | `string (uuid)` | Có | Không | format="uuid" | UUID tài nguyên ảnh bìa. |
+| `status` | `string` | Không | Không | mặc định="deleting" | Trạng thái theo loại tài nguyên; xem bảng quy ước bên dưới. |
+
+### `MediaReadyResponse`
+
+| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `media_id` | `string (uuid)` | Có | Không | format="uuid" | UUID tài nguyên ảnh bìa. |
+| `status` | `string` | Không | Không | mặc định="ready" | Trạng thái theo loại tài nguyên; xem bảng quy ước bên dưới. |
+| `content_type` | `string` | Có | Không | — | image/jpeg hoặc image/png. |
+| `size_bytes` | `integer` | Có | Không | — | Số byte ảnh. |
+| `width` | `integer` | Có | Không | — | Chiều rộng theo pixel. |
+| `height` | `integer` | Có | Không | — | Chiều cao theo pixel. |
+
+### `MediaVerifyingResponse`
+
+| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `media_id` | `string (uuid)` | Có | Không | format="uuid" | UUID tài nguyên ảnh bìa. |
+| `status` | `string` | Không | Không | mặc định="verifying" | Trạng thái theo loại tài nguyên; xem bảng quy ước bên dưới. |
+| `retry_after_seconds` | `integer` | Không | Không | mặc định=2 | Khoảng chờ trước khi kiểm tra lại trạng thái. |
+
 ### `MessageResponse`
 
 | Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
@@ -2951,7 +3197,8 @@ title được strip trước minLength=5/maxLength=255; title quá ngắn sau t
 |---|---|---|---|---|---|
 | `title` | `string` | Có | Không | minLength=5; maxLength=255 | Tiêu đề bài hoặc thông báo tùy DTO. |
 | `content` | `string` | Có | Không | — | Nội dung bài/bình luận; service trim khi ghi. |
-| `cover_image` | `string / null` | Không | Có | — | URL ảnh cover tùy chọn; không có cơ chế reservation/ownership media. |
+| `cover_image` | `string / null` | Không | Có | — | URL ảnh cũ để hiển thị trong giai đoạn chuyển đổi. Dùng cover_media_id cho ảnh mới. |
+| `cover_media_id` | `string (uuid) / null` | Không | Có | format="uuid" | UUID ảnh bìa đã xác minh. Khi PATCH, bỏ qua để giữ nguyên hoặc gửi null để gỡ. |
 | `tags` | `string[]` | Không | Không | — | Danh sách tên tag gắn với bài. |
 | `id` | `integer` | Có | Không | — | ID tài nguyên; user là string, post/comment/report/notification/tag là integer. |
 | `user_id` | `string` | Có | Không | — | ID user sở hữu/được phân tích; trong notification là recipient. |
@@ -3180,6 +3427,12 @@ title được strip trước minLength=5/maxLength=255; title quá ngắn sau t
 | `post_count` | `integer` | Có | Không | — | Số post active đủ điều kiện chứa tag. |
 | `trend_score` | `number` | Có | Không | — | Tổng điểm xu hướng của tag. |
 
+### `UnreadCountResponse`
+
+| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `unread_count` | `integer` | Có | Không | — | Số notification chưa đọc của user hiện tại. |
+
 ### `UpdateCommentRequest`
 
 | Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
@@ -3188,7 +3441,7 @@ title được strip trước minLength=5/maxLength=255; title quá ngắn sau t
 
 ### `UpdatePostRequest`
 
-Ràng buộc ngoài JSON Schema: ít nhất một key. Chỉ cover_image nullable; title/content/tags/status omittable nhưng không nhận explicit null. Extra field bị từ chối. title được strip trước minLength=5/maxLength=255.
+Ràng buộc ngoài JSON Schema: ít nhất một key. cover_image và cover_media_id nullable; title/content/tags/status omittable nhưng không nhận explicit null. Extra field bị từ chối. title được strip trước minLength=5/maxLength=255.
 
 `additionalProperties=false`: không chấp nhận field lạ.
 
@@ -3196,7 +3449,8 @@ Ràng buộc ngoài JSON Schema: ít nhất một key. Chỉ cover_image nullabl
 |---|---|---|---|---|---|
 | `title` | `string` | Không | Không | minLength=5; maxLength=255; explicit null → 422 | Tiêu đề bài hoặc thông báo tùy DTO. |
 | `content` | `string` | Không | Không | —; explicit null → 422 | Nội dung bài/bình luận; service trim khi ghi. |
-| `cover_image` | `string / null` | Không | Có | — | URL ảnh cover tùy chọn; không có cơ chế reservation/ownership media. |
+| `cover_image` | `string / null` | Không | Có | — | URL ảnh cũ để hiển thị trong giai đoạn chuyển đổi. Dùng cover_media_id cho ảnh mới. |
+| `cover_media_id` | `string (uuid) / null` | Không | Có | format="uuid" | UUID ảnh bìa đã xác minh. Khi PATCH, bỏ qua để giữ nguyên hoặc gửi null để gỡ. |
 | `tags` | `string[]` | Không | Không | —; explicit null → 422 | Danh sách tên tag gắn với bài. |
 | `status` | `string` | Không | Không | pattern="^(pending\|active\|rejected)$"; explicit null → 422 | Trạng thái theo loại tài nguyên; xem bảng quy ước bên dưới. |
 
@@ -3230,6 +3484,24 @@ Ràng buộc ngoài JSON Schema: ít nhất một key; full_name/interest_tags k
 |---|---|---|---|---|---|
 | `url` | `string` | Có | Không | — | URL công khai của file đã lưu dưới /uploads. |
 
+### `UploadIntentResponse`
+
+| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `media_id` | `string (uuid)` | Có | Không | format="uuid" | UUID tài nguyên ảnh bìa. |
+| `status` | `string` | Không | Không | mặc định="pending" | Trạng thái theo loại tài nguyên; xem bảng quy ước bên dưới. |
+| `upload` | `UploadTarget` | Có | Không | — | Thông tin tải file lên R2. |
+
+### `UploadTarget`
+
+| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `method` | `string` | Không | Không | mặc định="PUT" | PUT trực tiếp lên R2. |
+| `url` | `string` | Có | Không | — | URL ngắn hạn được ký cho một object R2. Không lưu vào DB hoặc log. |
+| `headers` | `object` | Có | Không | — | Chỉ gửi Content-Type theo chữ ký. |
+| `expires_at` | `string (date-time)` | Có | Không | format="date-time" | Thời điểm URL hết hạn (UTC). |
+| `max_size_bytes` | `integer` | Có | Không | — | Giới hạn 5 MiB. |
+
 ### `UserCommentResponse`
 
 | Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
@@ -3247,7 +3519,8 @@ Ràng buộc ngoài JSON Schema: ít nhất một key; full_name/interest_tags k
 | `id` | `integer` | Có | Không | — | ID tài nguyên; user là string, post/comment/report/notification/tag là integer. |
 | `title` | `string` | Có | Không | — | Tiêu đề bài hoặc thông báo tùy DTO. |
 | `content` | `string` | Có | Không | — | Nội dung bài/bình luận; service trim khi ghi. |
-| `cover_image` | `string / null` | Có | Có | — | URL ảnh cover tùy chọn; không có cơ chế reservation/ownership media. |
+| `cover_image` | `string / null` | Có | Có | — | URL ảnh cũ để hiển thị trong giai đoạn chuyển đổi. Dùng cover_media_id cho ảnh mới. |
+| `cover_media_id` | `string / null` | Không | Có | — | UUID ảnh bìa đã xác minh. Khi PATCH, bỏ qua để giữ nguyên hoặc gửi null để gỡ. |
 | `status` | `string / null` | Có | Có | — | Trạng thái theo loại tài nguyên; xem bảng quy ước bên dưới. |
 | `created_at` | `string (date-time)` | Có | Không | format="date-time" | Thời điểm tạo theo UTC ISO 8601 có hậu tố Z. |
 
@@ -3303,7 +3576,7 @@ Tất cả lỗi HTTP được handler chuẩn hóa về RFC 9457 `application/p
 | `PAYLOAD_TOO_LARGE` | 413 | File ảnh >5 MiB hoặc request multipart >6 MiB. |
 | `VALIDATION_ERROR` | 422 | Sai kiểu, thiếu field, giới hạn/pattern/enum sai, empty PATCH, null/extra bị cấm. |
 | `AI_CONTENT_BLOCKED` | 422 | Nhà cung cấp AI từ chối nội dung đã nhập; không có `errors`. |
-| `RATE_LIMITED` | 429 | Dự phòng hợp đồng; chưa có limiter chung. |
+| `RATE_LIMITED` | 429 | Vượt quota tạo upload intent ảnh bìa. |
 | `AI_QUOTA_EXCEEDED` | 429 | User hết lượt AI trong ngày UTC; `Retry-After` là số giây tới lần đặt lại. |
 | `METHOD_NOT_ALLOWED` | 405 | Dùng method chưa đăng ký. |
 | `INTERNAL_ERROR` | 500 | Lỗi không dự kiến, DB/storage/provider/config; detail đã che thông tin nội bộ. |
@@ -3369,7 +3642,7 @@ Ví dụ thiếu Bearer token:
 |---|---|---|
 | public | `auth_forgot_password`, `auth_google_callback`, `auth_google_login`, `auth_login`, `auth_logout`, `auth_refresh`, `auth_register`, `auth_resend_verification`, `auth_reset_password`, `auth_verify_email`, `system_root`, `system_health` | Public: không yêu cầu Authorization. |
 | authenticated | `auth_me`, `media_upload_image`, `users_complete_profile`, `users_get_by_id` | Bearer access JWT hợp lệ; user tồn tại, không deleted/banned. Cho phép profile chưa hoàn thành; không yêu cầu role cụ thể. |
-| active_user | `ai_generate_draft`, `feed_list`, `notifications_list`, `notifications_delete`, `notifications_mark_read`, `posts_create`, `posts_delete`, `posts_get_by_id`, `posts_update`, `posts_unbookmark`, `posts_bookmark`, `comments_list`, `comments_create`, `comments_create_report`, `posts_unlike`, `posts_like`, `posts_create_report`, `posts_share`, `posts_record_view`, `recommendations_list_collaborative`, `recommendations_list_similar`, `recommendations_list_profile`, `recommendations_get_profile_analysis`, `recommendations_get_profile_summary`, `recommendations_list_trending`, `tags_list`, `recommendations_list_trending_tags`, `users_get_profile`, `users_list_comments`, `users_list_posts`, `users_get_current`, `users_update_current`, `users_list_bookmarks`, `users_unfollow`, `users_follow`, `comments_update`, `comments_delete`, `comments_like`, `comments_unlike` | Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. |
+| active_user | `ai_generate_draft`, `feed_list`, `notifications_list`, `notifications_mark_all_read`, `notifications_unread_count`, `notifications_delete`, `notifications_mark_read`, `posts_create`, `posts_delete`, `posts_get_by_id`, `posts_update`, `posts_unbookmark`, `posts_bookmark`, `comments_list`, `comments_create`, `comments_create_report`, `posts_unlike`, `posts_like`, `posts_create_report`, `posts_share`, `posts_record_view`, `recommendations_list_collaborative`, `recommendations_list_similar`, `recommendations_list_profile`, `recommendations_get_profile_analysis`, `recommendations_get_profile_summary`, `recommendations_list_trending`, `tags_list`, `recommendations_list_trending_tags`, `users_get_profile`, `users_list_comments`, `users_list_posts`, `users_get_current`, `users_update_current`, `users_list_bookmarks`, `users_unfollow`, `users_follow`, `comments_update`, `comments_delete`, `comments_like`, `comments_unlike`, `media_create_upload_intent`, `media_complete_upload`, `media_get_access_url`, `media_delete` | Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. |
 | admin | `admin_get_analytics`, `admin_list_pending_posts`, `admin_moderate_post`, `admin_list_reports`, `admin_moderate_report`, `admin_list_tags`, `admin_create_tag`, `admin_delete_tag`, `admin_update_tag`, `admin_list_users`, `admin_unban_user`, `admin_ban_user` | Bearer access JWT; user active, profile đã hoàn thành và role=admin (không phân biệt hoa thường). |
 
 Ownership bổ sung: users/me và bookmarks chỉ chính mình; notification chỉ recipient; post update chỉ tác giả; post delete tác giả/admin; membership me chỉ người gọi; post visibility V áp dụng interaction/comment; similar chỉ dùng nguồn active và trả rỗng nếu không đủ điều kiện. Profile công khai/author DTO không có email; auth/me/current profile chỉ chính mình; AdminUserResponse có email dành riêng admin. Role kiểm tra server-side, client ẩn nút không thay quyền.
@@ -3384,11 +3657,11 @@ URL-based major version `/api/v1`. Thay field đang có, type/nullable/required,
 
 **OAuth deployment:** cập nhật Google provider và GOOGLE_REDIRECT_URI trước khi chuyển traffic tới callback v1; callback cũ không còn được đăng ký. Frontend/auth API origin và mọi consumer phải deploy tương thích cùng đợt. Không có DB migration schema mới cho việc đổi contract. Alembic vẫn chạy thành bước riêng; startup không chạy DDL/create_all. Docker Compose, Render và GitHub Actions giữ entrypoint `python -m app`, quy trình migrations không được nhập vào app startup.
 
-Code helper/DTO alias nội bộ không phải HTTP compatibility route. File tag_router cũ không từng được central factory đăng ký nên không phải endpoint public bị loại; danh mục tag hoạt động vẫn được bảo toàn qua tags_list và admin CRUD. Không có independent search/edit-delete-comment/R2 giả.
+Code helper/DTO alias nội bộ không phải HTTP compatibility route. File tag_router cũ không từng được central factory đăng ký nên không phải endpoint public bị loại; danh mục tag hoạt động vẫn được bảo toàn qua tags_list và admin CRUD. Không có independent search/edit-delete-comment giả.
 
 ## 16. Kiểm chứng hợp đồng API (API Contract Verification)
 
-Nguồn sự thật: `app.factory.create_app().openapi()` và route đăng ký thực tế; `/openapi.json` dùng cùng schema. Không mở DB để export OpenAPI. Frozen migration inventory: `backend/tests/api_v1_contract.json` (58 legacy business → 64 v1 business, cộng 1 endpoint AI mới); hạ tầng thêm 2, tổng 67. FastAPI/Pydantic dùng dependencies đã pin của backend; tránh export bằng môi trường Python khác version.
+Nguồn sự thật: `app.factory.create_app().openapi()` và route đăng ký thực tế; `/openapi.json` dùng cùng schema. Không mở DB để export OpenAPI. Frozen migration inventory: `backend/tests/api_v1_contract.json` (58 legacy business → 70 v1 business, cộng 1 endpoint AI mới); hạ tầng thêm 2, tổng 73. FastAPI/Pydantic dùng dependencies đã pin của backend; tránh export bằng môi trường Python khác version.
 
 Từ thư mục backend, dùng interpreter `.venv/Scripts/python.exe` trên Windows (hoặc `.venv/bin/python` trên POSIX) tương ứng cài requirements:
 
@@ -3479,11 +3752,11 @@ Kiểm tra tích hợp cần SQL Server/migration/provider/email thật phải c
 | `PUT /api/posts/{post_id}` | `PATCH /api/v1/posts/{post_id}` | Chuyển prefix/path/method theo bảng; DTO/error/status chuẩn hóa ở contract chi tiết. |
 | `PUT /users/me` | `PATCH /api/v1/users/me` | Chuyển prefix/path/method theo bảng; DTO/error/status chuẩn hóa ở contract chi tiết. |
 
-Operation mới `POST /api/v1/posts/{post_id}/views` thay side effect cũ của GET, không làm mất capability. Phép đếm: 58 + 2 do tách hai toggle + 1 do tách view − 1 do gộp approve/reject = **60 business**. Tính cả `GET /` và `GET /health` giữ nguyên: **60 tổng legacy → 62 tổng v1**; chỉ tính nghiệp vụ: **58 → 60**. Sau migration, AI-01 thêm `POST /api/v1/ai/drafts` không có route legacy tương ứng: **61 business, 63 tổng v1**. Các capability legacy còn lại được giữ; thay đổi ownership/schema bảo vệ dữ liệu riêng tư là thay đổi có chủ ý, không alias.
+Operation mới `POST /api/v1/posts/{post_id}/views` thay side effect cũ của GET, không làm mất capability. Phép đếm: 58 + 2 do tách hai toggle + 1 do tách view − 1 do gộp approve/reject = **60 business**. Tính cả `GET /` và `GET /health` giữ nguyên: **60 tổng legacy → 62 tổng v1**; chỉ tính nghiệp vụ: **58 → 60**. Sau migration, AI-01 thêm `POST /api/v1/ai/drafts` không có route legacy tương ứng: **61 business, 63 tổng v1**. Đợt CRUD bình luận thêm 4 operation, realtime thêm `GET /api/v1/notifications/unread-count` và `PUT /api/v1/notifications/read-all`: **67 business, 69 tổng v1**. Upload ảnh bìa R2 thêm 4 operation: **71 business, 73 tổng v1**. Các capability legacy còn lại được giữ; thay đổi ownership/schema bảo vệ dữ liệu riêng tư là thay đổi có chủ ý, không alias.
 
 ## 18. Inventory frontend sử dụng API (Frontend API Consumption Inventory)
 
-Bao phủ **67 operations**: **50 Integrated**, **0 Mocked**, **4 Planned**, **13 No Consumer**.
+Bao phủ **73 operations**: **57 Integrated**, **0 Mocked**, **4 Planned**, **12 No Consumer**.
 
 Integrated xác nhận call site trong luồng ứng dụng đang được mount/import từ page; không đồng nghĩa đã chạy browser hoặc production smoke. Chỉ có helper chưa được gọi là No Consumer. Planned cần ý định rõ ràng; Google Deferred thuộc nhóm này. Mocked nghĩa là luồng thay response API bằng mock; các card mẫu độc lập không biến analytics API thật thành Mocked.
 
@@ -3504,7 +3777,7 @@ Bảng ghi call site và các page tới được qua local import/re-export/dyn
 | `GET /api/v1/admin/users` | `admin_list_users` | [features/admin/api.ts :: getAdminUsers](../frontend/features/admin/api.ts) | [features/admin/screens/DashboardPage.tsx :: getAdminUsers](../frontend/features/admin/screens/DashboardPage.tsx)<br>Pages: [app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx) | Integrated | Đông (QuangDong-2006) | Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment. |
 | `DELETE /api/v1/admin/users/{user_id}/ban` | `admin_unban_user` | [features/admin/api.ts :: unbanUser](../frontend/features/admin/api.ts) | [features/admin/screens/DashboardPage.tsx :: unbanUser](../frontend/features/admin/screens/DashboardPage.tsx)<br>Pages: [app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx) | Integrated | Đông (QuangDong-2006) | Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment. |
 | `PUT /api/v1/admin/users/{user_id}/ban` | `admin_ban_user` | [features/admin/api.ts :: banUser](../frontend/features/admin/api.ts) | [features/admin/screens/DashboardPage.tsx :: banUser](../frontend/features/admin/screens/DashboardPage.tsx)<br>Pages: [app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx) | Integrated | Đông (QuangDong-2006) | Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment. |
-| `POST /api/v1/ai/drafts` | `ai_generate_draft` | — | — | No Consumer | Duy (DuyNgBa) | Backend sẵn sàng, mặc định tắt. Chưa có nút AI Draft trên web. |
+| `POST /api/v1/ai/drafts` | `ai_generate_draft` | [features/ai/api.ts :: generateDraft](../frontend/features/ai/api.ts) | [features/ai/AiDraftPanel.tsx :: generateDraft](../frontend/features/ai/AiDraftPanel.tsx)<br>Pages: [app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx) | Integrated | Duy (DuyNgBa) | Chỉ hiện ở trang tạo bài khi build với NEXT_PUBLIC_AI_DRAFT_ENABLED=true; mặc định ẩn. User xem trước rồi mới đưa bản nháp vào form. |
 | `POST /api/v1/auth/forgot-password` | `auth_forgot_password` | [features/auth/api.ts :: requestPasswordReset](../frontend/features/auth/api.ts) | [features/auth/screens/ForgotPasswordPage.tsx :: requestPasswordReset](../frontend/features/auth/screens/ForgotPasswordPage.tsx)<br>Pages: [app/forgot-password/page.tsx](../frontend/app/forgot-password/page.tsx) | Integrated | Thiện (Thien-create) | Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment. |
 | `GET /api/v1/auth/google/callback` | `auth_google_callback` | — | — | Planned | Thiện (Thien-create) | Deferred — Future Phase. Backend callback cũ còn đăng ký, provider là caller nếu bật lại OAuth. features/auth/screens/AuthCallbackPage.tsx chỉ nhận redirect/token, không gọi callback backend. Không là blocker release. |
 | `GET /api/v1/auth/google/login` | `auth_google_login` | [features/auth/RegisterForm.tsx :: googleLoginUrl](../frontend/features/auth/RegisterForm.tsx) | — | Planned | Thiện (Thien-create) | Deferred — Future Phase. URL tồn tại nhưng nút Google bị JSX comment; không có luồng web đang bật. |
@@ -3517,8 +3790,10 @@ Bảng ghi call site và các page tới được qua local import/re-export/dyn
 | `POST /api/v1/auth/reset-password` | `auth_reset_password` | [features/auth/api.ts :: resetPassword](../frontend/features/auth/api.ts) | [features/auth/screens/ResetPasswordPage.tsx :: resetPassword](../frontend/features/auth/screens/ResetPasswordPage.tsx)<br>Pages: [app/reset-password/page.tsx](../frontend/app/reset-password/page.tsx) | Integrated | Thiện (Thien-create) | Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment. |
 | `POST /api/v1/auth/verify-email` | `auth_verify_email` | — | — | Planned | Thiện (Thien-create) | Backend chỉ trả thông báo tạm tắt. Trang verify-email giải thích trạng thái và dẫn về đăng nhập, không gửi yêu cầu. |
 | `GET /api/v1/feed` | `feed_list` | [features/feed/api.ts :: getFeed](../frontend/features/feed/api.ts) | [features/feed/components/PostList.tsx :: getFeed](../frontend/features/feed/components/PostList.tsx)<br>Pages: [app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Chiều (hoaichieu-eng), Duy (DuyNgBa) | Feed dùng search/tag/mode/sort. Không thay thế kết quả similar bằng bài từ feed. |
-| `POST /api/v1/media/images` | `media_upload_image` | [features/media/api.ts :: uploadImage](../frontend/features/media/api.ts) | [features/posts/components/PostEditor.tsx :: uploadImage](../frontend/features/posts/components/PostEditor.tsx)<br>[features/media/AvatarPicker.tsx :: uploadImage](../frontend/features/media/AvatarPicker.tsx)<br>[features/users/screens/CompleteProfilePage.tsx :: uploadImage](../frontend/features/users/screens/CompleteProfilePage.tsx)<br>[features/users/screens/EditProfilePage.tsx :: uploadImage](../frontend/features/users/screens/EditProfilePage.tsx)<br>Pages: [app/complete-profile/page.tsx](../frontend/app/complete-profile/page.tsx)<br>[app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx)<br>[app/profile/edit/page.tsx](../frontend/app/profile/edit/page.tsx) | Integrated | Đông (QuangDong-2006) | Upload JPEG/PNG filesystem; R2 planned. AvatarPicker có call nhưng chưa có page dùng component này, không tính là active flow; các consumer khác có page đang dùng. |
-| `GET /api/v1/notifications` | `notifications_list` | [features/notifications/api.ts :: getMyNotifications](../frontend/features/notifications/api.ts) | [features/notifications/NotificationMenu.tsx :: getMyNotifications](../frontend/features/notifications/NotificationMenu.tsx)<br>Pages: [app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/post/[id]/share/page.tsx](../frontend/app/post/[id]/share/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx)<br>[app/profile/[id]/page.tsx](../frontend/app/profile/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đăng (hmhdang) | Topbar polling/list, đọc và xóa notification đã đọc; không có websocket consumer. |
+| `POST /api/v1/media/images` | `media_upload_image` | [features/media/api.ts :: uploadImage](../frontend/features/media/api.ts) | [features/media/AvatarPicker.tsx :: uploadImage](../frontend/features/media/AvatarPicker.tsx)<br>[features/users/screens/CompleteProfilePage.tsx :: uploadImage](../frontend/features/users/screens/CompleteProfilePage.tsx)<br>[features/users/screens/EditProfilePage.tsx :: uploadImage](../frontend/features/users/screens/EditProfilePage.tsx)<br>Pages: [app/complete-profile/page.tsx](../frontend/app/complete-profile/page.tsx)<br>[app/profile/edit/page.tsx](../frontend/app/profile/edit/page.tsx) | Integrated | Đông (QuangDong-2006) | Upload multipart cho avatar và các client cũ. |
+| `GET /api/v1/notifications` | `notifications_list` | [features/notifications/api.ts :: getMyNotifications](../frontend/features/notifications/api.ts) | [features/notifications/NotificationMenu.tsx :: getMyNotifications](../frontend/features/notifications/NotificationMenu.tsx)<br>Pages: [app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/post/[id]/share/page.tsx](../frontend/app/post/[id]/share/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx)<br>[app/profile/[id]/page.tsx](../frontend/app/profile/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đăng (hmhdang) | NotificationMenu tải trang đầu khi mở, tải thêm bằng before_id; tín hiệu WebSocket chỉ kích hoạt đọc lại REST. |
+| `PUT /api/v1/notifications/read-all` | `notifications_mark_all_read` | [features/notifications/api.ts :: markAllNotificationsRead](../frontend/features/notifications/api.ts) | [features/notifications/NotificationMenu.tsx :: markAllNotificationsRead](../frontend/features/notifications/NotificationMenu.tsx)<br>Pages: [app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/post/[id]/share/page.tsx](../frontend/app/post/[id]/share/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx)<br>[app/profile/[id]/page.tsx](../frontend/app/profile/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đăng (hmhdang) | Nút đánh dấu tất cả đã đọc trong NotificationMenu. |
+| `GET /api/v1/notifications/unread-count` | `notifications_unread_count` | [features/notifications/api.ts :: getUnreadCount](../frontend/features/notifications/api.ts) | [features/notifications/NotificationMenu.tsx :: getUnreadCount](../frontend/features/notifications/NotificationMenu.tsx)<br>Pages: [app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/post/[id]/share/page.tsx](../frontend/app/post/[id]/share/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx)<br>[app/profile/[id]/page.tsx](../frontend/app/profile/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đăng (hmhdang) | Badge của NotificationMenu, tải khi mount và khi có tín hiệu realtime. |
 | `DELETE /api/v1/notifications/{notification_id}` | `notifications_delete` | [features/notifications/api.ts :: deleteReadNotification](../frontend/features/notifications/api.ts) | [features/notifications/NotificationMenu.tsx :: deleteReadNotification](../frontend/features/notifications/NotificationMenu.tsx)<br>Pages: [app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/post/[id]/share/page.tsx](../frontend/app/post/[id]/share/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx)<br>[app/profile/[id]/page.tsx](../frontend/app/profile/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đăng (hmhdang) | Topbar polling/list, đọc và xóa notification đã đọc; không có websocket consumer. |
 | `PUT /api/v1/notifications/{notification_id}/read` | `notifications_mark_read` | [features/notifications/api.ts :: markNotificationRead](../frontend/features/notifications/api.ts) | [features/notifications/NotificationMenu.tsx :: markNotificationRead](../frontend/features/notifications/NotificationMenu.tsx)<br>Pages: [app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/post/[id]/share/page.tsx](../frontend/app/post/[id]/share/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx)<br>[app/profile/[id]/page.tsx](../frontend/app/profile/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đăng (hmhdang) | Topbar polling/list, đọc và xóa notification đã đọc; không có websocket consumer. |
 | `POST /api/v1/posts` | `posts_create` | [features/posts/api.ts :: createPost](../frontend/features/posts/api.ts) | [features/feed/components/QuickComposer.tsx :: createPost](../frontend/features/feed/components/QuickComposer.tsx)<br>[features/posts/screens/CreatePostPage.tsx :: createPost](../frontend/features/posts/screens/CreatePostPage.tsx)<br>Pages: [app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đông (QuangDong-2006) | Tạo nhanh Feed và editor /create; /post/create re-export cùng page. |
@@ -3558,6 +3833,10 @@ Bảng ghi call site và các page tới được qua local import/re-export/dyn
 | `DELETE /api/v1/posts/{post_id}/comments/{comment_id}` | `comments_delete` | [features/posts/api.ts :: deleteComment](../frontend/features/posts/api.ts) | [features/posts/components/CommentItem.tsx :: deleteComment](../frontend/features/posts/components/CommentItem.tsx)<br>Pages: [app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Dong (QuangDong-2006) | Comment CRUD and like use the live API. |
 | `PUT /api/v1/posts/{post_id}/comments/{comment_id}/likes/me` | `comments_like` | [features/posts/api.ts :: likeComment](../frontend/features/posts/api.ts) | [features/posts/components/CommentItem.tsx :: likeComment](../frontend/features/posts/components/CommentItem.tsx)<br>Pages: [app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Dong (QuangDong-2006) | Comment CRUD and like use the live API. |
 | `DELETE /api/v1/posts/{post_id}/comments/{comment_id}/likes/me` | `comments_unlike` | [features/posts/api.ts :: unlikeComment](../frontend/features/posts/api.ts) | [features/posts/components/CommentItem.tsx :: unlikeComment](../frontend/features/posts/components/CommentItem.tsx)<br>Pages: [app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Dong (QuangDong-2006) | Comment CRUD and like use the live API. |
+| `POST /api/v1/media/upload-intents` | `media_create_upload_intent` | [features/media/api.ts :: uploadPostCover](../frontend/features/media/api.ts) | [features/posts/components/PostEditor.tsx :: uploadPostCover](../frontend/features/posts/components/PostEditor.tsx)<br>Pages: [app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx) | Integrated | Đông (QuangDong-2006) | Cấp URL PUT cho ảnh bìa. |
+| `PUT /api/v1/media/{media_id}/completion` | `media_complete_upload` | [features/media/api.ts :: uploadPostCover](../frontend/features/media/api.ts) | [features/posts/components/PostEditor.tsx :: uploadPostCover](../frontend/features/posts/components/PostEditor.tsx)<br>Pages: [app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx) | Integrated | Đông (QuangDong-2006) | Xác minh ảnh trước khi gắn vào bài. |
+| `GET /api/v1/media/{media_id}/access-url` | `media_get_access_url` | [features/media/api.ts :: getCoverUrl](../frontend/features/media/api.ts) | [features/media/CoverImage.tsx :: getCoverUrl](../frontend/features/media/CoverImage.tsx)<br>Pages: [app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx)<br>[app/profile/[id]/page.tsx](../frontend/app/profile/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đông (QuangDong-2006) | Cấp URL đọc ảnh theo quyền hiện tại. |
+| `DELETE /api/v1/media/{media_id}` | `media_delete` | [features/media/api.ts :: discardCover](../frontend/features/media/api.ts) | [features/posts/components/PostEditor.tsx :: discardCover](../frontend/features/posts/components/PostEditor.tsx)<br>Pages: [app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx) | Integrated | Đông (QuangDong-2006) | Hủy ảnh vừa chọn chưa gắn vào bài. |
 
 ## 19. Phân công bảo trì API (API Maintainers)
 
@@ -3568,7 +3847,7 @@ Trách nhiệm dưới đây dựa trên phân công của nhóm trong yêu cầ
 | System Architecture & DevOps: hạ tầng root/health, deployment, CI/CD và contract governance | Bình (zaabinh) | Phân công nhóm; [#1 API governance](https://github.com/zaabinh/SE347-UITConnect/issues/1), [#2 Infrastructure](https://github.com/zaabinh/SE347-UITConnect/issues/2). Không mặc định Bình là maintainer mọi API. |
 | Authentication & User Management: auth, profile-completion, user lookup, profile cá nhân/công khai | Thiện (Thien-create) | Phân công nhóm; [#6 Auth/Resend](https://github.com/zaabinh/SE347-UITConnect/issues/6). Google hiện Deferred. |
 | Notifications & Event Flows | Đăng (hmhdang) | Phân công nhóm; [#8 Notification](https://github.com/zaabinh/SE347-UITConnect/issues/8). |
-| Posts & Community Interaction (posts, comments, like/bookmark/share/follow, report, upload/object storage); Admin, Moderation & Reporting (users, duyệt bài, report, admin tags, analytics) | Đông (QuangDong-2006) | Phân công nhóm; [#5 R2](https://github.com/zaabinh/SE347-UITConnect/issues/5). Bình phối hợp hạ tầng R2; R2 chưa là API đang chạy. |
+| Posts & Community Interaction (posts, comments, like/bookmark/share/follow, report, upload/object storage); Admin, Moderation & Reporting (users, duyệt bài, report, admin tags, analytics) | Đông (QuangDong-2006) | Phân công nhóm; [#5 R2](https://github.com/zaabinh/SE347-UITConnect/issues/5). Bình phối hợp hạ tầng R2; Ảnh bìa dùng API R2, avatar dùng multipart. |
 | Frontend & UI/UX: frontend integration và UI flows | Na (AIVIETNAM-AIO-NguyenNhatAnh) | Phân công nhóm; [#3 Frontend architecture](https://github.com/zaabinh/SE347-UITConnect/issues/3), [#4 API coverage](https://github.com/zaabinh/SE347-UITConnect/issues/4). Đây là frontend responsibility, không gán toàn bộ API backend cho Na. |
 | Feed, Search & Recommendation (feed, tags list/trending, recommendations); tag recommendation tương lai | Chiều (hoaichieu-eng) | Phân công nhóm; [#9 Tag suggestion](https://github.com/zaabinh/SE347-UITConnect/issues/9) cùng Na. |
 | Feed, Search & Recommendation (cùng Chiều); AI Draft và AI integration | Duy (DuyNgBa) | Phân công nhóm; [#7 AI](https://github.com/zaabinh/SE347-UITConnect/issues/7). |

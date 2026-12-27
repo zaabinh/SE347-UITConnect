@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import CoverImage from '@/features/media/CoverImage';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import Sidebar from '@/features/navigation/Sidebar';
@@ -48,6 +49,11 @@ function PostList({ posts, emptyMessage, viewPostLabel }: Readonly<{ posts: Prof
             <span className="shrink-0 text-xs text-ink-500">{formatDate(post.created_at)}</span>
           </div>
           <p className="mt-3 line-clamp-3 text-sm leading-7 text-ink-600">{post.content}</p>
+          {post.cover_media_id && (
+            <div className="relative mt-3 h-48 overflow-hidden rounded-2xl">
+              <CoverImage mediaId={post.cover_media_id} postId={post.id} legacy="" alt={post.title} />
+            </div>
+          )}
           <Link href={`/post/${post.id}`} className="mt-4 inline-flex text-sm font-semibold text-uit-700">
             {viewPostLabel}
           </Link>

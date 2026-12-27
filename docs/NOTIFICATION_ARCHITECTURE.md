@@ -236,8 +236,8 @@ Develop chỉ có REST, UI tải danh sách khi mở menu. Phần dưới mô t�
 
 - Mỗi process có một hub riêng. Tín hiệu luôn được phát local trước, sau đó mới chuyển qua Redis nếu có `REDIS_URL`.
 - Publish chạy trong task nền với hàng đợi có giới hạn, không chặn request. Redis Pub/Sub không lưu lịch sử; khi relay phục hồi, client nhận `resync` để đọc lại REST.
-- Redis kết nối lazy nên không ảnh hưởng startup, `/health` hoặc REST. Trong Compose, Redis nằm ở profile `realtime` và backend không chờ Redis.
-- Channel là `uitconnect:{app_env}:realtime:v1`. Staging và production bắt buộc `rediss://`.
+- Redis kết nối lazy nên không ảnh hưởng startup, `/health` hoặc REST. Compose dùng chung service `redis` với cache và backend không chờ Redis.
+- Channel là `uitconnect:{app_env}:realtime:v1`. Staging và production bắt buộc `rediss://`, trừ host nội bộ không có dấu chấm.
 
 ## 9. API mapping
 

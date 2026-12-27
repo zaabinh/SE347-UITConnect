@@ -408,9 +408,10 @@ test('a timeout or failed suggestion request falls back to keywords, an empty re
   assert.deepEqual(result, { source: 'remote', tags: [] });
 });
 
-function postEditorHarness() {
+function postEditorHarness(mocks = {}) {
   return componentHarness('features/posts/components/PostEditor.tsx', [], {
     'next/image': { __esModule: true, default: () => null },
+    ...mocks,
   });
 }
 
@@ -501,6 +502,25 @@ test('comment actions lock while pending, report failure and reload the visible 
   assert.ok(findProps(comment(), (p) => p.comment?.id === 2 && p.onDeleted));
 });
 
+test('a refreshed comment shows the new content and likes without discarding an open editor', () => {
+  reset();
+  const item = componentHarness('features/posts/components/CommentItem.tsx', []);
+  const comment = { id: 1, postId: 42, authorId: identity.id, status: 'active', content: 'Before', author: {}, replies: [], likesCount: 0, isLiked: false };
+  const render = (changes = {}) => {
+    const props = { comment: { ...comment, ...changes }, postId: 42, currentUser: identity };
+    item.render(props);
+    item.effects.forEach((run) => run());
+    return item.render(props);
+  };
+  const updated = { content: 'After', likesCount: 3, isLiked: true };
+  assert.ok(findProps(render(), (p) => p.children === 'Before'));
+  assert.ok(findProps(render(updated), (p) => p.children === 'After'));
+  assert.ok(findProps(render(updated), (p) => p['aria-pressed'] === true && p.children.includes(3)));
+  findProps(render(updated), (p) => p.children === 'commentEdit').onClick();
+  findProps(render(updated), (p) => p['aria-label'] === 'commentEdit').onChange({ target: { value: 'Draft' } });
+  assert.equal(findProps(render({ content: 'Other tab' }), (p) => p['aria-label'] === 'commentEdit').value, 'Draft');
+});
+
 test('editor permits manual entry during a catalog failure and refreshes stale results without losing picks', async (t) => {
   reset();
   const editor = postEditorHarness();
@@ -556,6 +576,167 @@ test('editor permits manual entry during a catalog failure and refreshes stale r
   assert.equal(listeners.size, 0);
 });
 
+const aiDraft = {
+  title: 'Bản nháp AI', content: 'Đoạn một\n\nĐoạn hai', prompt_version: 'draft.v1',
+  suggested_tags: [{ id: 1, name: 'Python', slug: 'python' }, { id: 2, name: 'redis', slug: 'redis' }],
+};
+
+function aiPanel(props = {}) {
+  const harness = componentHarness('features/ai/AiDraftPanel.tsx', [], {
+    '@/shared/i18n': { useI18n: () => ({ t: (key) => key, locale: 'vi' }) },
+    '@/shared/ui/Button': { __esModule: true, default: () => null },
+  });
+  const used = [];
+  const render = () => harness.render({ replacesText: false, onUse: (draft) => used.push(draft), ...props });
+  const find = (predicate) => findProps(render(), predicate);
+  const type = (id, value) => find((p) => p.id === id).onChange({ target: { value } });
+  return {
+    harness, used, find, type,
+    submit: () => find((p) => p.onSubmit).onSubmit({ preventDefault() {} }),
+    button: (label) => find((p) => p.children === label && p.onClick),
+    submitButton: () => find((p) => p.type === 'submit'),
+    alert: () => find((p) => p.role === 'alert')?.children,
+  };
+}
+
+test('AI draft sends trimmed input to the frozen endpoint and waits for the user to accept it', async () => {
+  reset();
+  reply = () => ({ data: aiDraft });
+  const panel = aiPanel();
+  assert.equal(panel.submitButton().disabled, true);
+  panel.type('ai-draft-topic', ' abc  ');
+  assert.equal(panel.submitButton().disabled, true);
+  await panel.submit();
+  assert.equal(requests.length, 0);
+  panel.type('ai-draft-topic', '  Học Python ');
+  panel.type('ai-draft-points', ' Ý một \n\n  Ý hai\n');
+  panel.type('ai-draft-tone', 'friendly');
+  await panel.submit();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].method, 'post');
+  assert.equal(requests[0].url, '/ai/drafts');
+  assert.equal(requests[0].headers.get('Authorization'), 'Bearer access-old');
+  assert.ok(requests[0].timeout > 20000, 'CoreAPI may take 20 seconds');
+  assert.deepEqual(body(), { topic: 'Học Python', key_points: ['Ý một', 'Ý hai'], tone: 'friendly', language: 'vi' });
+  assert.deepEqual(panel.used, []);
+  panel.button('aiDraftUse').onClick();
+  assert.deepEqual(panel.used, [aiDraft]);
+  assert.equal(panel.button('aiDraftUse'), undefined);
+
+  panel.type('ai-draft-language', 'en');
+  await panel.submit();
+  assert.equal(body().language, 'en');
+  panel.button('aiDraftDiscard').onClick();
+  assert.equal(panel.used.length, 1);
+});
+
+test('AI draft limits count key points like the API and never send an invalid request', async () => {
+  reset();
+  reply = () => ({ data: aiDraft });
+  const panel = aiPanel();
+  panel.type('ai-draft-topic', '😀😀😀');
+  assert.equal(panel.submitButton().disabled, true, 'Three code points, six UTF-16 units');
+  panel.type('ai-draft-topic', 'Chủ đề');
+  for (const [points, invalid] of [
+    [Array(8).fill('x'.repeat(300)).join('\n'), false], [Array(9).fill('x').join('\n'), true], ['x'.repeat(301), true], ['\n \n', false],
+  ]) {
+    panel.type('ai-draft-points', points);
+    assert.equal(panel.submitButton().disabled, invalid);
+    assert.equal(panel.find((p) => p.id === 'ai-draft-points')['aria-invalid'], invalid);
+  }
+  panel.type('ai-draft-points', 'x'.repeat(301));
+  await panel.submit();
+  assert.equal(requests.length, 0);
+});
+
+test('AI draft explains quota, blocked content and outages by problem code and keeps the previous draft', async () => {
+  reset();
+  const panel = aiPanel({ replacesText: true });
+  panel.type('ai-draft-topic', 'Chủ đề');
+  reply = () => ({ data: aiDraft });
+  await panel.submit();
+  const fail = (status, code, headers = {}) => {
+    reply = (config) => {
+      const error = problem(config, status);
+      error.response.data.code = code;
+      error.response.headers = headers;
+      throw error;
+    };
+  };
+  for (const [status, code, message] of [
+    [422, 'AI_CONTENT_BLOCKED', 'aiDraftBlocked'], [422, 'VALIDATION_ERROR', 'aiDraftInvalid'],
+    [503, 'AI_UNAVAILABLE', 'aiDraftUnavailable'], [500, 'INTERNAL_ERROR', 'aiDraftUnavailable'],
+    [429, 'AI_QUOTA_EXCEEDED', 'aiDraftQuota'],
+  ]) {
+    fail(status, code);
+    await panel.submit();
+    assert.deepEqual([panel.alert()].flat().filter(Boolean), [message]);
+    assert.ok(panel.button('aiDraftReplace'));
+  }
+  fail(429, 'AI_QUOTA_EXCEEDED', { 'retry-after': '3600' });
+  await panel.submit();
+  assert.match(panel.alert().join(''), /^aiDraftQuota aiDraftResetAt \d{2}:\d{2}\.$/);
+  reply = () => { throw new axios.AxiosError('Network Error', 'ERR_NETWORK'); };
+  await panel.submit();
+  assert.deepEqual([panel.alert()].flat().filter(Boolean), ['aiDraftUnavailable']);
+  reply = () => ({ data: aiDraft });
+  await panel.submit();
+  assert.equal(panel.alert(), undefined);
+});
+
+test('AI draft sends one request at a time and ignores answers after cancel or unmount', async () => {
+  reset();
+  let finish;
+  reply = () => new Promise((resolve) => { finish = resolve; });
+  const panel = aiPanel();
+  panel.type('ai-draft-topic', 'Chủ đề');
+  const first = panel.submit();
+  await new Promise(setImmediate);
+  await panel.submit();
+  assert.equal(requests.length, 1);
+  panel.button('cancel').onClick();
+  assert.equal(requests[0].signal.aborted, true);
+  finish({ data: aiDraft });
+  await first;
+  assert.equal(panel.button('aiDraftUse'), undefined);
+  assert.equal(panel.alert(), undefined);
+  assert.equal(panel.button('cancel'), undefined);
+
+  const second = panel.submit();
+  await new Promise(setImmediate);
+  assert.ok(panel.button('cancel'));
+  panel.harness.effects[0]()();
+  assert.equal(requests[1].signal.aborted, true);
+  finish({ data: aiDraft });
+  await second;
+});
+
+test('AI draft appears only on new posts and autosaves chosen text, image and tags', async (t) => {
+  reset();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const props = { mode: 'create', userId: identity.id, draftKey: 'create',
+    initialValue: { title: '', content: ' ', tags: ['redis'], image: 'cover.png' },
+    onSubmit: async (draft) => { submitted = draft; return true; } };
+  const key = `uitconnect:post-draft:${identity.id}:create`;
+  const panel = (editor, mode) => findProps(editor.render({ ...props, mode }), (p) => p.onUse);
+  let submitted;
+  assert.equal(panel(postEditorHarness(), 'create'), undefined, 'Hidden by default');
+  process.env.NEXT_PUBLIC_AI_DRAFT_ENABLED = 'true';
+  t.after(() => { delete process.env.NEXT_PUBLIC_AI_DRAFT_ENABLED; });
+  assert.equal(panel(postEditorHarness(), 'edit'), undefined);
+  const editor = postEditorHarness();
+  assert.equal(panel(editor, 'create').replacesText, false);
+  panel(editor, 'create').onUse(aiDraft);
+  assert.equal(panel(editor, 'create').replacesText, true);
+  t.mock.timers.tick(500);
+  const expected = { title: aiDraft.title, content: aiDraft.content, tags: ['redis', 'python'], image: 'cover.png' };
+  assert.deepEqual(JSON.parse(localStorage.getItem(key)), expected);
+  assert.equal(findProps(postEditorHarness().render(props), (p) => p.id === 'post-title').value, aiDraft.title);
+  await findProps(editor.render(props), (p) => p.children === 'editorPublish').onClick();
+  assert.deepEqual(submitted, expected);
+  assert.equal(localStorage.getItem(key), null);
+});
+
 test('create and edit submit only chosen tags and preserve requests for moderation', async () => {
   reset();
   const post = { ...postFixture, user_id: identity.id, tags: ['redis'], requested_new_tags: ['proposed'] };
@@ -582,6 +763,208 @@ test('create and edit submit only chosen tags and preserve requests for moderati
     assert.deepEqual(submitted.tags, [...props.initialValue.tags, 'new-request']);
     assert.equal(submitted.title, props.initialValue.title);
     assert.equal(submitted.content, props.initialValue.content);
+  }
+});
+
+test('R2 cover changes participate in account-scoped autosave and removal', async (t) => {
+  reset();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const id = '33333333-3333-4333-8333-333333333333';
+  const discarded = [];
+  const mocks = { '@/features/media/api': {
+    ...media, uploadPostCover: async () => id,
+    discardCover: async (mediaId) => { discarded.push(mediaId); },
+  } };
+  const props = { mode: 'create', userId: identity.id, draftKey: 'create', initialValue: postFixture };
+  const key = `uitconnect:post-draft:${identity.id}:create`;
+  const editor = postEditorHarness(mocks);
+  const input = () => findProps(editor.render(props), (p) => p.type === 'file');
+  await input().onChange({ target: { files: [new File(['png'], 'cover.png', { type: 'image/png' })] } });
+  t.mock.timers.tick(500);
+  assert.equal(JSON.parse(localStorage.getItem(key)).coverMediaId, id);
+  assert.equal(findProps(postEditorHarness(mocks).render(props), (p) => p.mediaId === id).mediaId, id);
+  assert.equal(findProps(postEditorHarness(mocks).render({ ...props, userId: 'other' }), (p) => p.mediaId === id), undefined);
+  findProps(editor.render(props), (p) => p.children === 'editorRemoveCover').onClick();
+  t.mock.timers.tick(500);
+  assert.equal(JSON.parse(localStorage.getItem(key)).coverMediaId, null);
+  assert.deepEqual(discarded, [id]);
+});
+
+test('AI draft and R2 cover coexist through autosave, failed publish and successful publish', async (t) => {
+  reset();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  process.env.NEXT_PUBLIC_AI_DRAFT_ENABLED = 'true';
+  t.after(() => { delete process.env.NEXT_PUBLIC_AI_DRAFT_ENABLED; });
+  const id = '33333333-3333-4333-8333-333333333333';
+  let finishUpload;
+  const mocks = { '@/features/media/api': {
+    ...media,
+    uploadPostCover: () => new Promise((resolve) => { finishUpload = resolve; }),
+    discardCover: async () => assert.fail('The selected cover must not be discarded by AI or publishing'),
+  } };
+  const navigations = [];
+  const screen = componentHarness('features/posts/screens/CreatePostPage.tsx', [], {
+    '@/features/auth/useAuthGuard': { useAuthGuard: () => ({ isCheckingAuth: false, userId: identity.id }) },
+    'next/navigation': { useRouter: () => ({ push: (url) => navigations.push(url) }) },
+  });
+  const createProps = findProps(screen.render(), (p) => p.mode === 'create');
+  const props = { ...createProps, initialValue: { title: '', content: '', tags: ['redis'], image: '' } };
+  const key = `uitconnect:post-draft:${identity.id}:create`;
+  const editor = postEditorHarness(mocks);
+  const render = () => editor.render(props);
+  const upload = findProps(render(), (p) => p.type === 'file').onChange({
+    target: { files: [new File(['png'], 'cover.png', { type: 'image/png' })] },
+  });
+  // Accept AI text while cover verification is still pending.
+  findProps(render(), (p) => p.onUse).onUse(aiDraft);
+  finishUpload(id);
+  await upload;
+  t.mock.timers.tick(500);
+  const expected = { title: aiDraft.title, content: aiDraft.content, tags: ['redis', 'python'], image: '', coverMediaId: id };
+  assert.deepEqual(JSON.parse(localStorage.getItem(key)), expected);
+  const recovered = postEditorHarness(mocks).render(props);
+  assert.equal(findProps(recovered, (p) => p.id === 'post-title').value, aiDraft.title);
+  assert.equal(findProps(recovered, (p) => p.mediaId === id).mediaId, id);
+
+  reply = (request) => { throw problem(request, 503); };
+  await findProps(render(), (p) => p.children === 'editorPublish').onClick();
+  assert.deepEqual(JSON.parse(localStorage.getItem(key)), expected);
+  assert.deepEqual(navigations, []);
+
+  reply = () => ({ data: { id: 42, status: 'pending' } });
+  await findProps(render(), (p) => p.children === 'editorPublish').onClick();
+  assert.deepEqual(body(), {
+    title: aiDraft.title, content: aiDraft.content, cover_media_id: id, tags: ['redis', 'python'],
+  });
+  assert.deepEqual(navigations, ['/post/42']);
+  assert.equal(localStorage.getItem(key), null);
+});
+
+test('post cover sends only raw bytes to R2 and waits for verification before attaching', async (t) => {
+  reset();
+  const id = '33333333-3333-4333-8333-333333333333';
+  const url = 'https://example.r2.cloudflarestorage.com/temporary/cover';
+  const file = new File(['png'], 'Screenshot 2026-12-27 at 10.30.45.png', { type: 'image/png' });
+  const put = t.mock.method(global, 'fetch', async () => ({ ok: true }));
+  let verifying = false;
+  let completed = 0;
+  reply = (request, entry) => {
+    if (entry.operation_id === 'media_create_upload_intent') {
+      assert.deepEqual(body(request), { purpose: 'post_cover', filename: 'cover.png', content_type: file.type, size_bytes: file.size });
+      return { data: { media_id: id, upload: { url, headers: { 'Content-Type': file.type }, max_size_bytes: 5242880, expires_at: new Date(Date.now() + 300000).toISOString() } } };
+    }
+    assert.equal(request.url, `/media/${id}/completion`);
+    assert.equal(verifying, true);
+    return ++completed === 1
+      ? { status: 202, data: { media_id: id, status: 'verifying', retry_after_seconds: 1 } }
+      : { data: { media_id: id, status: 'ready' } };
+  };
+  const cover = await media.uploadPostCover(file, () => { verifying = true; });
+  assert.equal(cover, id);
+  assert.equal(completed, 2);
+  assert.equal(put.mock.callCount(), 1);
+  const [target, options] = put.mock.calls[0].arguments;
+  assert.equal(target, url);
+  assert.equal(options.method, 'PUT');
+  assert.equal(options.body, file);
+  assert.equal(options.credentials, 'omit');
+  assert.deepEqual(options.headers, { 'Content-Type': file.type });
+  reply = undefined;
+  await posts.createPost({ title: 'Cover test', content: 'Body', tags: [], cover_media_id: cover });
+  assert.equal(body().cover_media_id, id);
+  assert.equal(body().cover_image, undefined);
+});
+
+function mockCoverVerification(t, complete, ttl = 300000) {
+  reset();
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  const put = t.mock.method(global, 'fetch', async () => ({ ok: true }));
+  let intents = 0;
+  reply = (request, entry) => {
+    if (entry.operation_id === 'media_create_upload_intent') {
+      assert.equal(body(request).filename, 'cover.jpg');
+      const id = `33333333-3333-4333-8333-33333333333${++intents}`;
+      return { data: { media_id: id, upload: {
+        url: `https://example.r2.cloudflarestorage.com/temporary/${id}`,
+        headers: { 'Content-Type': 'image/jpeg' }, max_size_bytes: 5242880,
+        expires_at: new Date(Date.now() + ttl).toISOString(),
+      } } };
+    }
+    if (request.method === 'delete') return { data: {} };
+    assert.equal(request.method, 'put');
+    return complete(request, request.url.split('/')[2]);
+  };
+  const file = new File(['jpg'], 'phone.12.34.jpeg', { type: 'image/jpeg' });
+  return { put, upload: () => media.uploadPostCover(file, () => {}) };
+}
+
+function mediaProblem(request, code, status = 503) {
+  const error = problem(request, status);
+  error.response.data.code = code;
+  return error;
+}
+
+test('three simultaneous covers retry busy completion on the same IDs without reupload or deletion', async (t) => {
+  const attempts = new Map();
+  const { put, upload } = mockCoverVerification(t, (request, id) => {
+    attempts.set(id, (attempts.get(id) || 0) + 1);
+    if (attempts.get(id) < Number(id.at(-1))) throw mediaProblem(request, 'MEDIA_VERIFICATION_BUSY');
+    return { data: { media_id: id, status: 'ready' } };
+  });
+  const result = Promise.all([upload(), upload(), upload()]);
+  await new Promise(setImmediate);
+  t.mock.timers.tick(2999);
+  await new Promise(setImmediate);
+  assert.deepEqual([...attempts.values()], [1, 1, 1]);
+  t.mock.timers.tick(1);
+  await new Promise(setImmediate);
+  assert.deepEqual([...attempts.values()], [1, 2, 2]);
+  t.mock.timers.tick(3000);
+  assert.deepEqual(await result, [...attempts.keys()]);
+  assert.deepEqual([...attempts.values()], [1, 2, 3]);
+  assert.equal(put.mock.callCount(), 3);
+  assert.equal(requests.some((request) => request.method === 'delete'), false);
+});
+
+for (const [code, ttl, retries, expected] of [
+  ['MEDIA_VERIFICATION_BUSY', 300000, 15, 'coverBusy'],
+  ['MEDIA_VERIFICATION_BUSY', 6000, 1, 'coverExpired'],
+  ['MEDIA_STORAGE_UNAVAILABLE', 300000, 0, 'coverStorageUnavailable'],
+]) {
+  test(`cover stops after ${retries} retries for ${code} with ${ttl} ms left`, async (t) => {
+    const { put, upload } = mockCoverVerification(t, (request) => { throw mediaProblem(request, code); }, ttl);
+    const failed = assert.rejects(upload(), (error) => media.coverErrorKey(error) === expected);
+    for (let i = 0; i < retries; i++) {
+      await new Promise(setImmediate);
+      assert.equal(requests.at(-1).method, 'put');
+      t.mock.timers.tick(3000);
+    }
+    await failed;
+    assert.equal(put.mock.callCount(), 1);
+    assert.deepEqual(requests.map((request) => request.method), ['post', ...Array(retries + 1).fill('put'), 'delete']);
+  });
+}
+
+function translationsFor(locale) {
+  const { LanguageProvider } = loader({
+    react: { ...require('react'), useEffect() {}, useMemo: (fn) => fn(), useState: () => [locale, () => {}] },
+  })('shared/i18n.tsx');
+  return LanguageProvider({ children: null }).props.value;
+}
+
+test('post editor explains invalid images and local file limits in Vietnamese and English', async (t) => {
+  mockCoverVerification(t, (request) => { throw mediaProblem(request, 'MEDIA_INVALID_IMAGE', 422); });
+  for (const [locale, pixels, side] of [['vi', '8 triệu pixel', '4.096'], ['en', '8 million pixels', '4,096']]) {
+    const translations = translationsFor(locale);
+    const editor = postEditorHarness({ '@/shared/i18n': { useI18n: () => translations } });
+    const select = async (file) => {
+      await findProps(editor.render(), (p) => p.type === 'file').onChange({ target: { files: [file] } });
+      return findProps(editor.render(), (p) => p.role === 'alert').children;
+    };
+    const text = await select(new File(['jpg'], 'phone.jpg', { type: 'image/jpeg' }));
+    for (const hint of [pixels, side, '5 MiB']) assert.ok(text.includes(hint));
+    assert.equal(await select(new File(['gif'], 'x.gif', { type: 'image/gif' })), translations.t('coverUnsupported'));
+    assert.equal(await select(new File([new Uint8Array(5242881)], 'x.png', { type: 'image/png' })), translations.t('coverTooLarge'));
   }
 });
 
@@ -842,10 +1225,7 @@ test('quick publish distinguishes pending moderation from active posts', async (
   ]) {
     reset();
     const messages = [];
-    const { LanguageProvider } = loader({
-      react: { ...require('react'), useEffect() {}, useMemo: (fn) => fn(), useState: () => [locale, () => {}] },
-    })('shared/i18n.tsx');
-    const translations = LanguageProvider({ children: null }).props.value;
+    const translations = translationsFor(locale);
     const harness = componentHarness('features/feed/components/QuickComposer.tsx', [], {
       'next/navigation': { useRouter: () => ({ replace() {} }) },
       '@/shared/i18n': { useI18n: () => translations },
@@ -1268,5 +1648,51 @@ test('OAuth next target permits local paths and rejects external navigation', ()
   for (const target of ['/feed', '/post/42?tab=comments#reply']) assert.equal(getLocalRedirectPath(target), target);
   for (const target of [null, '', '//evil.test', 'https://evil.test', 'javascript:alert(1)', '/\\evil.test', '\\evil.test', '/%2fevil.test', '/%5cevil.test', '/\nevil.test', '/%']) {
     assert.equal(getLocalRedirectPath(target), '/feed');
+  }
+});
+
+test('the page after login reuses the signed-in user once, then checks the session again', async () => {
+  reset();
+  const paths = [];
+  const router = { prefetch: (path) => paths.push(`prefetch ${path}`), replace: (path) => paths.push(path) };
+  const navigation = { useRouter: () => router, useSearchParams: () => new URLSearchParams() };
+  const pings = [];
+  const originalFetch = global.fetch;
+  const originalWindow = global.window;
+  global.fetch = async (url) => { pings.push(String(url)); };
+  global.window = { location: { pathname: '/feed' } };
+  try {
+    const form = componentHarness('features/auth/LoginForm.tsx', ['student', 'password123'], { 'next/navigation': navigation });
+    const tree = form.render();
+    form.effects.forEach((effect) => effect());
+    assert.deepEqual(pings, ['https://api.example.test/health']);
+    assert.deepEqual(paths, ['prefetch /feed']);
+    reply = (config) => ({ data: config.url === '/auth/login' ? tokens : { ...identity, major: 'SE', role: 'Student', status: 'active' } });
+    findProps(tree, (p) => p.onSubmit).onSubmit({ preventDefault() {} });
+    await new Promise(setImmediate);
+    assert.equal(paths.at(-1), '/feed');
+    assert.deepEqual(requests.map((r) => r.url), ['/auth/login', '/auth/me']);
+
+    const effects = [];
+    const states = [];
+    const guard = loader({
+      react: { useState: (value) => [value, (next) => states.push(next)], useEffect: (fn) => effects.push(fn) },
+      'next/navigation': navigation,
+      '@/shared/api/axios': auth,
+      '@/features/auth/api': authApi,
+    })('features/auth/useAuthGuard.ts');
+    guard.useAuthGuard();
+    effects.pop()();
+    await new Promise(setImmediate);
+    assert.equal(requests.length, 2, 'the feed guard sends no second /auth/me');
+    assert.ok(states.includes(false), 'the guard lets the page render');
+    guard.useAuthGuard();
+    effects.pop()();
+    await new Promise(setImmediate);
+    assert.equal(requests.at(-1).url, '/auth/me');
+    assert.equal(requests.length, 3);
+  } finally {
+    global.fetch = originalFetch;
+    global.window = originalWindow;
   }
 });

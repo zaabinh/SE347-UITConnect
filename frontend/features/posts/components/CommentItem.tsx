@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Avatar from '@/shared/ui/Avatar';
 import ReportDialog from '@/features/posts/components/ReportDialog';
 import { formatRelativeTime } from '@/shared/dateTime';
@@ -33,6 +33,11 @@ export default function CommentItem({ comment, depth = 0, postId, currentUser, o
   const [content, setContent] = useState(comment.content);
   const [liked, setLiked] = useState(comment.isLiked);
   const [likesCount, setLikesCount] = useState(comment.likesCount);
+
+  // A realtime refresh passes new props; drafts and open editors stay untouched.
+  useEffect(() => setContent(comment.content), [comment.content]);
+  useEffect(() => setLiked(comment.isLiked), [comment.isLiked]);
+  useEffect(() => setLikesCount(comment.likesCount), [comment.likesCount]);
 
   const busy = submitting || isReporting;
   const owner = currentUser?.id === comment.authorId;

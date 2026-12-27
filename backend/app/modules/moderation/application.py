@@ -4,13 +4,14 @@ from datetime import UTC, datetime, timedelta
 import re
 
 from app.core.exceptions import ApplicationError
+from app.core.realtime import MODERATION_TOPIC, access_changed, post_topic, signal
 from app.db.uow import UnitOfWork
 from app.db.outbox import enqueue_domain_event
 from app.modules.moderation import domain
 from app.modules.moderation.repository import ModerationRepository
 from app.modules.notifications.moderation_emails import enqueue_moderation_email
 from app.modules.notifications.service import create_notification, notify_followers
-from app.modules.posts.service import slugify
+from app.modules.posts.service import signal_engagement, signal_post_status, slugify
 
 
 def _page(items, total, page, page_size):
@@ -60,6 +61,7 @@ def ban_user(db, current_user, user_id, reason):
             return user
         domain.ban_user(user, current_user)
         repo.add_audit_log(current_user.id, "ban_user", "user", user_id, reason)
+        access_changed(db, "user", user.id)
         create_notification(
             db, user_id=user.id, actor_id=current_user.id, notification_type="account_status",
             title="Your account has been banned", message="An administrator has restricted access to your account.",
@@ -98,6 +100,7 @@ def _ban_author(db, repo, target_user, current_user, report):
     domain.ban_user(target_user, current_user)
     repo.add_audit_log(current_user.id, "ban_user", "user", target_user.id,
                        f"report_id={report.id}; reason={report.reason}")
+    access_changed(db, "user", target_user.id)
     create_notification(
         db, user_id=target_user.id, actor_id=current_user.id, notification_type="account_status",
         title="Your account has been banned",
@@ -129,6 +132,7 @@ def moderate_report(db, current_user, report_id, payload):
             if action in {"hide_post", "hide_post_and_ban_author"}:
                 post = domain.require_found(repo.post(domain.require_post_target(report)), "Reported post not found.")
                 newly_hidden = domain.hide_post(post)
+                signal_post_status(db, post.id)
                 action_notes.append(f"post_hidden={post.id}")
                 if newly_hidden and post.user_id != current_user.id:
                     create_notification(
@@ -140,6 +144,9 @@ def moderate_report(db, current_user, report_id, payload):
             if action in {"hide_comment", "hide_comment_and_ban_author"}:
                 comment = domain.require_found(repo.comment(domain.require_comment_target(report)), "Reported comment not found.")
                 newly_hidden = domain.hide_comment(comment)
+                signal(db, "comment.removed", {"post_id": comment.post_id, "comment_id": comment.id},
+                       topic=post_topic(comment.post_id))
+                signal_engagement(db, comment.post_id)
                 action_notes.append(f"comment_hidden={comment.id}")
                 if newly_hidden and comment.user_id != current_user.id:
                     create_notification(
@@ -172,6 +179,7 @@ def moderate_report(db, current_user, report_id, payload):
                 title="Your report has been reviewed", message=f"Report #{report.id} was marked as {payload.status}.",
                 report_id=report.id,
             )
+        signal(db, "moderation.queue_changed", {"kind": "report", "id": report.id}, topic=MODERATION_TOPIC)
         repo.flush()
         repo.refresh(report)
         enqueue_domain_event(db, 'domain.report.resolved', {
@@ -202,6 +210,7 @@ def moderate_post(db, current_user, post_id, status, reason=None):
         else:
             uow.lock("tags")
             _approve_post(db, repo, current_user, post)
+        signal_post_status(db, post.id)
         repo.flush()
         enqueue_domain_event(db, 'domain.post.moderated', {
             'post_id': post.id, 'status': post.status, 'reviewed_by': current_user.id,
@@ -218,6 +227,7 @@ def reject_post(db, current_user, post_id, reason=None):
 
 
 def _approve_post(db, repo, current_user, post):
+    republished = repo.was_published(post.id)
     approved_tags = []
     for name in domain.parse_requested_new_tags(post.requested_new_tags):
         slug = slugify(name)
@@ -236,11 +246,21 @@ def _approve_post(db, repo, current_user, post):
             post_id=post.id,
         )
         enqueue_moderation_email(db, post.author, "approved_v1", post=post)
+    if republished:
+        return  # Only the first publication is news to the original author and followers.
+    original = repo.post(post.original_post_id) if post.original_post_id else None
+    original_author = original.author if original and original.user_id != post.user_id else None
+    if original_author and original_author.status == "active":
+        create_notification(
+            db, user_id=original_author.id, actor_id=post.user_id, notification_type="post_share",
+            title="Your post was shared",
+            message=f'{post.author.username if post.author else "A user"} shared your post.', post_id=post.id,
+        )
     notify_followers(
         db, author_id=post.user_id, notification_type="new_post",
         title="New post from someone you follow",
         message=f'{post.author.username if post.author else "A user"} published "{post.title}".',
-        post_id=post.id,
+        post_id=post.id, exclude_user_id=original_author.id if original_author else None,
     )
 
 

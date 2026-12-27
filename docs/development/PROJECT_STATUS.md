@@ -36,23 +36,23 @@ Quy ước: **Baseline** = có trên develop; **Branch** = code/tài liệu trê
 | [#2 INF-01](https://github.com/zaabinh/SE347-UITConnect/issues/2) | Bình | Open | Baseline: outbox worker + retry/lease/idempotency có sẵn; scope hardening chưa tick | Audit concurrency/failures, thống nhất enqueue contract, triển khai worker và smoke |
 | [#3 FE-01](https://github.com/zaabinh/SE347-UITConnect/issues/3) | Na | Open | Pending full refactor; `NhatAnh` có feature smart-tags riêng, không chứng minh hoàn thành feature architecture | Audit migration boundaries, API v1 integration và FE build/regression |
 | [#4 FE-03](https://github.com/zaabinh/SE347-UITConnect/issues/4) | Na | Open | Pending cleanup toàn diện; settings placeholder và randomized tag logic còn trên develop | Hoàn thành UI/API matrix, kiểm tra mounted components, ẩn unsupported actions |
-| [#5 MD-01](https://github.com/zaabinh/SE347-UITConnect/issues/5) | Đông (Bình phối hợp) | Open | Design approved with changes 22/11; Branch: adapter/policy/verification/models, draft migration và offline tests | Chốt API baseline/schema, resources, lifecycle integration, real R2 config, SQL Server migration, frontend và smoke |
+| [#5 MD-01](https://github.com/zaabinh/SE347-UITConnect/issues/5) | Đông (Bình phối hợp) | [PR #14](https://github.com/zaabinh/SE347-UITConnect/pull/14) đã merge | Thiết kế, adapter, policy và kiểm tra ảnh | Tích hợp và vận hành theo [#15 MD-02](https://github.com/zaabinh/SE347-UITConnect/issues/15), xem mục 5 |
 | [#6 AU-01](https://github.com/zaabinh/SE347-UITConnect/issues/6) | Thiện | Open | Baseline: plain-text Resend adapter + reset outbox; chưa có bằng chứng hoàn tất AU-01; auth branch cùng HEAD develop | HTML/text contract với Đăng, provider errors, mocked tests; Bình cấu hình secret/sender |
 | [#7 AI-01](https://github.com/zaabinh/SE347-UITConnect/issues/7) | Duy | Open | Pending: chưa tìm thấy nhánh/tài liệu AI architecture trong branch inventory kiểm tra | Chốt use cases, module boundaries, permission-aware retrieval và API proposal |
 | [#8 NT-01](https://github.com/zaabinh/SE347-UITConnect/issues/8) | Đăng | Open | Baseline: persisted notifications; chưa tìm thấy deliverable trigger matrix/realtime design trong inventory | Matrix, template/channel contract với Thiện, preference/realtime design |
 | [#9 TG-01](https://github.com/zaabinh/SE347-UITConnect/issues/9) | Chiều + Na | Open | Branch: `NhatAnh` smart-tags feature và Next route; fallback lexical/deterministic có code, upstream optional | Verify semantic backend/model + interests, contract v1 compatibility, tag navigation/filter/hashtag UX, evaluation/build |
 
-Assignees đã xác minh từ GitHub issue listing. Đông dùng đúng username `QuangDong-2006`. AU-03 đã có issue [#13](https://github.com/zaabinh/SE347-UITConnect/issues/13) (tạo 15/12/2026, gán Thiện). Các issue trong backlog AU-02, FD-01/02/03, FE-02, MD-02, ST-01/02, NT-02, AI-02 chưa được tìm thấy trong listing; không gắn GitHub number giả.
+Assignees đã xác minh từ GitHub issue listing. Đông dùng đúng username `QuangDong-2006`. AU-03 đã có issue [#13](https://github.com/zaabinh/SE347-UITConnect/issues/13) (tạo 15/12/2026, gán Thiện). Các issue trong backlog AU-02, FD-01/02/03, FE-02, ST-01/02, NT-02, AI-02 chưa được tìm thấy trong listing; không gắn GitHub number giả.
 
 ## 4. Baseline functionality trên develop
 
 | Domain | Hiện trạng có bằng chứng | Gap / lưu ý |
 |---|---|---|
 | Auth | Register/login/logout, JWT access/refresh, me, complete-profile, Google OAuth routes, password reset code | Register `is_verified=True`; verification/resend còn stub. Refresh rotation, token transport/OAuth, rate limiting, password policy cần hardening; live email chưa xác minh |
-| Posts/social | Models, routers/services cho create/edit/delete/share, likes/bookmarks, comments/reply, follow, reports/moderation | Cover lưu chuỗi `cover_image`; share đang copy nội dung/cover bài gốc; cần review visibility. Không khẳng định toàn bộ E2E đã chạy |
+| Posts/social | Models, routers/services cho create/edit/delete/share, likes/bookmarks, comments/reply, follow, reports/moderation | Ảnh bìa mới dùng `cover_media_id` trong PR #46. Xem mục 5 về quyền đọc và phạm vi đã kiểm thử |
 | Feed/search | Feed/recommendation routes, tags và search có code | Ranking, pagination correctness, performance và recommendation quality chưa đánh giá trong snapshot |
 | Frontend | Next.js routes auth, feed, post, create/edit, profile, dashboard, settings | Settings page chỉ có layout + text; editor tag suggestion có `Math.random()` và interests, không phải semantic. Audit cũ thấy mock store/demo/inert actions; Na phải xác minh từng mounted consumer mới nhất |
-| Media | Local upload route, `/uploads` mount và cover string | R2 chưa tích hợp vào develop; legacy file/Data URL migration cần xử lý |
+| Media | PR #46 tích hợp ảnh bìa bài viết với R2 private | Còn kiểm thử trình duyệt và cấu hình triển khai. Avatar vẫn lưu local, xem mục 5 |
 | Notification | Persisted notifications, REST | Realtime/WebSocket, preferences, HTML email architecture chưa chứng minh đã hoàn thành |
 | DB | SQL Server + Alembic; baseline verification report | Feature migrations cần review; backup/restore exercise bị skip theo report |
 | Infra | Docker Compose với DB init/API/FE và optional outbox worker; GitHub Actions; Render blueprint | `render.yaml` tại develop chỉ cấu hình free web service, chưa chứng minh worker/cleanup/production deployment hoạt động. Secrets/CORS/staging phải xác minh |
@@ -67,34 +67,22 @@ Assignees đã xác minh từ GitHub issue listing. Đông dùng đúng username
 
 [BASELINE_VERIFICATION.md tại develop](https://github.com/zaabinh/SE347-UITConnect/blob/12fafeaccdf74ca82111d201dc7acc4eb19ee5be/backend/alembic/BASELINE_VERIFICATION.md) báo cáo ngày 19/11: 16 application tables, 46 indexes, 31 FKs; replay/stamp/drift checks và migration lock/expand-contract exercise. Source adoption chỉ thêm Alembic version metadata; báo cáo ghi backup/restore skipped và future feature migrations chưa áp dụng. Đây là historical report, không phải live DB inspection ngày 07/12.
 
-## 5. MD-01 detailed handoff
+## 5. Media — cập nhật 27/12/2026
 
-Nguồn: [design tại `7998ab1`](https://github.com/zaabinh/SE347-UITConnect/blob/7998ab1cb6d53a46da6472375533009909328e17/docs/MEDIA_R2_DESIGN_vi.md), [review comment](https://github.com/zaabinh/SE347-UITConnect/issues/5#issuecomment-7072868351).
+[MD-01 #5](https://github.com/zaabinh/SE347-UITConnect/issues/5) đã có nền tảng R2 qua [PR #14](https://github.com/zaabinh/SE347-UITConnect/pull/14). Phần ảnh bìa của [MD-02 #15](https://github.com/zaabinh/SE347-UITConnect/issues/15) đang được review tại [PR #46](https://github.com/zaabinh/SE347-UITConnect/pull/46). Trạng thái dưới đây áp dụng cho nhánh PR.
 
-| Decision | Review / implementation evidence |
-|---|---|
-| Storage | 2 private + 1 public assets per env: design approved; provisioning chưa xác minh |
-| Validation | JPEG/PNG, 5 MiB, 4096/chiều, 8M pixels; tăng 16M chỉ sau benchmark Render |
-| Verification | Bounded decode/re-encode primitive có code; hard timeout/RAM isolation/concurrency controls và end-to-end integration chưa có |
-| Upload abuse | TTL 300s; quota/day limits và giám sát cần thực hiện; không có hard byte ingress guarantee |
-| Read access | 60s restricted/300s active theo review; policy primitive có code, frontend refresh và live signed GET chưa kiểm chứng |
-| API | 4 endpoints proposed; application/router chưa tích hợp |
-| Post | `cover_media_id` và share policy draft; full shared-post visibility và FE integration cần nghiệm thu |
-| Retention | Orphan 24h, deleted 7d, temporary expiry buffer + lease; cleanup CLI chưa có |
-| Migration | Draft revision `20261122_03` nối `20261119_02`, expand-only theo design; chưa chạy SQL Server thật. Đông viết/review với Bình; Bình deploy |
-| Infra | Render Cron Job đề xuất, chưa xác minh cấu hình; Bình giữ Cloudflare/secrets |
-| Logo | HTTPS public asset + `MAIL_LOGO_URL`; chưa có evidence URL thật |
-
-Bản design báo cáo local suite ngày 22/11: **193 passed, 19 warnings, 35.03s**, gồm 34 media tests mới (offline SDK/policy/verification/SQLite/DDL). Benchmark local Windows 11 concurrency 1 có ghi trong design; không dùng làm benchmark Render. Kết quả này do tài liệu báo cáo, không được chạy lại tại snapshot.
-
-Bình cần bàn giao R2 endpoint/account ID, tên private buckets và credentials development giới hạn bucket qua kênh bí mật; staging runtime và production tokens riêng. Không ghi giá trị secret hoặc signed URL thật vào tài liệu.
+- Trình duyệt xin upload intent, gửi ảnh trực tiếp lên bucket private và gọi completion. Backend kiểm tra, mã hóa lại ảnh và lưu vào bucket media. Hai API còn lại cấp URL đọc theo quyền xem bài viết và xóa ảnh chưa gắn. Bài viết dùng `cover_media_id`, không ghi ảnh bìa mới xuống ổ đĩa local.
+- Ảnh tĩnh JPEG/PNG tối đa 5 MiB, 4096 px mỗi chiều và 8 triệu pixel tổng cộng. Frontend gửi `cover.jpg` hoặc `cover.png` theo MIME và giải thích lỗi bằng tiếng Việt hoặc tiếng Anh. Khi gặp `503 MEDIA_VERIFICATION_BUSY`, frontend chỉ gọi lại completion sau mỗi 3 giây, tối đa 15 lần và dừng trước khi intent hết hạn (5 phút).
+- Bình đã kiểm tra trên SQL Server với R2 giả lập các luồng tạo, sửa, duyệt, chia sẻ, feed, profile, xóa bài và dọn ảnh sau 7 ngày. Kiểm tra PUT/GET trực tiếp với R2 từ môi trường local đã qua. Ngày 27/12, preflight PUT từ localhost:3000 và website UITConnect vẫn trả 403 trên bucket upload đã kiểm tra.
+- Trước khi merge, Bình cần cấu hình CORS cho cả hai bucket, xác nhận biến môi trường R2 trên Render và đặt lịch chạy `python -m scripts.cleanup_media --apply`. Sau khi CORS hoạt động, Đông kiểm tra upload và hiển thị ảnh bìa bằng trình duyệt thật.
+- Việc còn lại của #15 ngoài PR #46 là chuyển avatar khỏi ổ đĩa local. Avatar hiện có thể mất khi Render triển khai lại.
 
 ## 6. Blockers / next decisions
 
 | Priority | Action | Owner |
 |---|---|---|
 | P0 | Xác nhận API-01 candidate, xử lý compatibility và merge sequence; review các branch theo base thực tế | Bình + Na + domain owners |
-| P0 | Chốt Media schema/Alembic head, cung cấp R2 env dev/staging, benchmark Render; tích hợp application/router | Bình + Đông |
+| P0 | Cấu hình CORS, biến môi trường R2 và lịch cleanup trên Render, kiểm thử ảnh bìa bằng trình duyệt thật (mục 5) | Bình + Đông |
 | P0 | Chốt EmailMessage/Template/Outbox contracts; cấp Resend credentials an toàn; verification/reset template trước | Bình + Thiện + Đăng |
 | P0 | Kích hoạt verification thật, password policy, rate limits, access/refresh security và redirects FE | Thiện + Na |
 | P0 | Xác định FE-01/03 deliverable, dọn active mock, không ẩn UI thuần client | Na |
