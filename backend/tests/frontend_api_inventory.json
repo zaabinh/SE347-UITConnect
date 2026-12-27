@@ -573,10 +573,6 @@
       ],
       "consumers": [
         {
-          "file": "frontend/features/posts/components/PostEditor.tsx",
-          "symbol": "uploadImage"
-        },
-        {
           "file": "frontend/features/media/AvatarPicker.tsx",
           "symbol": "uploadImage"
         },
@@ -589,7 +585,7 @@
           "symbol": "uploadImage"
         }
       ],
-      "notes": "Upload JPEG/PNG filesystem; R2 planned. AvatarPicker có call nhưng chưa có page dùng component này, không tính là active flow; các consumer khác có page đang dùng.",
+      "notes": "Upload multipart cho avatar và các client cũ.",
       "maintainer": "Đông (QuangDong-2006)",
       "maintainer_evidence": [
         "user-assignment: File upload / object storage",
@@ -1533,6 +1529,102 @@
       "maintainer": "Dong (QuangDong-2006)",
       "maintainer_evidence": [
         "user-assignment: Posts & Community Interaction"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/media/upload-intents",
+      "operation_id": "media_create_upload_intent",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/media/api.ts",
+          "symbol": "uploadPostCover"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/posts/components/PostEditor.tsx",
+          "symbol": "uploadPostCover"
+        }
+      ],
+      "notes": "Cấp URL PUT cho ảnh bìa.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: File upload / object storage",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/5"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/media/{media_id}/completion",
+      "operation_id": "media_complete_upload",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/media/api.ts",
+          "symbol": "uploadPostCover"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/posts/components/PostEditor.tsx",
+          "symbol": "uploadPostCover"
+        }
+      ],
+      "notes": "Xác minh ảnh trước khi gắn vào bài.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: File upload / object storage",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/5"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/media/{media_id}/access-url",
+      "operation_id": "media_get_access_url",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/media/api.ts",
+          "symbol": "getCoverUrl"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/media/CoverImage.tsx",
+          "symbol": "getCoverUrl"
+        }
+      ],
+      "notes": "Cấp URL đọc ảnh theo quyền hiện tại.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: File upload / object storage",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/5"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/media/{media_id}",
+      "operation_id": "media_delete",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/media/api.ts",
+          "symbol": "discardCover"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/posts/components/PostEditor.tsx",
+          "symbol": "discardCover"
+        }
+      ],
+      "notes": "Hủy ảnh vừa chọn chưa gắn vào bài.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: File upload / object storage",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/5"
       ]
     }
   ]

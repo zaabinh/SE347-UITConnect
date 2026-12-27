@@ -26,6 +26,7 @@ export default function EditPostPage() {
   const [loading, setLoading] = useState(true);
   const [post, setPost] = useState<EditorPostDraft | null>(null);
   const [postId, setPostId] = useState<number | null>(null);
+  const [isShare, setIsShare] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -47,11 +48,13 @@ export default function EditPostPage() {
         }
 
         setPostId(postData.id);
+        setIsShare(postData.original_post_id != null);
         setPost({
           title: postData.title,
           content: postData.content,
           tags: [...postData.tags, ...(postData.requested_new_tags ?? [])],
           image: postData.cover_image || '',
+          coverMediaId: postData.cover_media_id,
         });
       } catch {
         if (isMounted) setPost(null);
@@ -104,6 +107,8 @@ export default function EditPostPage() {
             key={`${userId}:${postId}`}
             userId={userId}
             mode="edit"
+            postId={postId}
+            isShare={isShare}
             draftKey={`edit-${postId}`}
             initialValue={post}
             onSubmit={async (draft) => {
@@ -111,7 +116,8 @@ export default function EditPostPage() {
                 await updatePost(postId, {
                   title: draft.title,
                   content: draft.content,
-                  cover_image: draft.image,
+                  cover_media_id: draft.coverMediaId === post.coverMediaId && draft.image === post.image
+                    ? undefined : draft.coverMediaId ?? null,
                   tags: draft.tags,
                 });
                 pushToast(t('editUpdated'));

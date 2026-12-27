@@ -9,7 +9,7 @@ from app.modules.posts.repository import (
 
 
 def serialize_post(post: Post, stats_row, current_user_id: str | None) -> dict:
-    cover_image = post.cover_image
+    cover_image = post.display_cover_image
     if isinstance(cover_image, str):
         normalized_cover = cover_image.strip().lower()
         if not normalized_cover or normalized_cover.endswith("/images/uit.png"):
@@ -30,6 +30,7 @@ def serialize_post(post: Post, stats_row, current_user_id: str | None) -> dict:
         "title": post.title,
         "content": post.content,
         "cover_image": cover_image,
+        "cover_media_id": post.display_cover_id,
         "status": post.status,
         "original_post_id": post.original_post_id,
         "share_caption": post.share_caption,

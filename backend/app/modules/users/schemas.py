@@ -56,6 +56,7 @@ class UserPostResponse(BaseModel):
     title: str
     content: str
     cover_image: str | None
+    cover_media_id: str | None = None
     status: str | None
     created_at: UtcDateTime
 

@@ -58,8 +58,6 @@ def apply_update(post, user, data: dict) -> None:
         post.slug = slugify(post.title)
     if data.get("content") is not None:
         post.content = data["content"].strip()
-    if "cover_image" in data:
-        post.cover_image = data["cover_image"]
     if "status" in data and is_admin(user):
         post.status = data["status"]
     elif not is_admin(user):
@@ -76,6 +74,6 @@ def make_shared_post(post, user, caption: str | None) -> Post:
     return Post(
         user_id=user.id, title=title,
         slug=f"{slugify(f'share-{post.id}-{title}')[:222]}-{uuid4().hex}",
-        content=content, cover_image=post.cover_image, status=initial_status(user),
+        content=content, status=initial_status(user),
         original_post_id=post.id, share_caption=caption,
     )
