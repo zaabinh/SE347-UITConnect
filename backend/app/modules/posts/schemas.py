@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from app.core.schemas import PaginationMeta, PublicUserSummary, UtcDateTime
 
@@ -6,6 +8,7 @@ class PostBase(BaseModel):
     title: str = Field(..., min_length=5, max_length=255)
     content: str
     cover_image: str | None = None
+    cover_media_id: UUID | None = None
     tags: list[str] = Field(default_factory=list)
 
 
@@ -22,6 +25,7 @@ class UpdatePostRequest(BaseModel):
     title: str = Field(default=None, min_length=5, max_length=255)
     content: str = Field(default=None)
     cover_image: str | None = None
+    cover_media_id: UUID | None = None
     tags: list[str] = Field(default=None)
     status: str = Field(default=None, pattern="^(pending|active|rejected)$")
 
@@ -34,7 +38,7 @@ class UpdatePostRequest(BaseModel):
     def validate_patch(self):
         if not self.model_fields_set:
             raise ValueError("At least one field is required.")
-        for field in self.model_fields_set - {"cover_image"}:
+        for field in self.model_fields_set - {"cover_image", "cover_media_id"}:
             if getattr(self, field) is None:
                 raise ValueError(f"{field} cannot be null.")
         return self

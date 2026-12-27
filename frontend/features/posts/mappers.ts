@@ -30,6 +30,7 @@ export function mapPost(post: ApiPost): Post {
     excerpt: `${post.content.slice(0, 120)}${post.content.length > 120 ? '...' : ''}`,
     tags: post.tags || [],
     image: post.cover_image || '',
+    coverMediaId: post.cover_media_id,
     createdAt: post.created_at,
     likes: post.likes_count || 0,
     comments: post.comments_count || 0,

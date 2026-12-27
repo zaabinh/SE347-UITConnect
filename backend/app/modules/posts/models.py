@@ -34,6 +34,22 @@ class Post(Base):
 
     author = relationship("User", back_populates="posts")
     original_post = relationship("Post", remote_side=[id], uselist=False)
+
+    @property
+    def display_cover_id(self):
+        if self.original_post_id is None:
+            return self.cover_media_id
+        original = self.original_post
+        return original.cover_media_id if original and original.status != 'deleted' else None
+
+    @property
+    def display_cover_image(self):
+        """Expose a legacy cover only through the original share source."""
+        if self.original_post_id is None:
+            return self.cover_image
+        original = self.original_post
+        return original.cover_image if original and original.status == 'active' else None
+
     comments = relationship("Comment", back_populates="post", cascade="all, delete-orphan")
     bookmarks = relationship("Bookmark", back_populates="post", cascade="all, delete-orphan")
     likes = relationship("PostLike", back_populates="post", cascade="all, delete-orphan")

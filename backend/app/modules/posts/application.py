@@ -7,6 +7,7 @@ from app.core.realtime import MODERATION_TOPIC, post_topic, signal
 from app.db.uow import UnitOfWork
 from app.db.outbox import enqueue_domain_event
 from app.modules.auth.schemas import MessageResponse
+from app.modules.media.application import retain_deleted_cover, set_post_cover
 from app.modules.moderation.models import Report
 from app.modules.moderation.schemas import ReportResponse
 from app.modules.moderation.service import normalize_report_reason
@@ -61,8 +62,9 @@ def create_post(db, current_user, payload):
         post = Post(
             user_id=current_user.id, title=payload.title.strip(),
             slug=domain.slugify(payload.title.strip()), content=payload.content.strip(),
-            cover_image=payload.cover_image, status=domain.initial_status(current_user),
+            status=domain.initial_status(current_user),
         )
+        set_post_cover(uow, post, payload)
         repo.add(post)
         repo.flush()
         _sync_tags(repo, post, current_user, payload.tags)
@@ -111,6 +113,7 @@ def update_post(db, current_user, post_id, payload):
         data = payload.model_dump(exclude_unset=True)
         previous_status = post.status
         domain.apply_update(post, current_user, data)
+        set_post_cover(uow, post, payload)
         if "tags" in data:
             _sync_tags(repo, post, current_user, data["tags"])
         if post.status != previous_status:
@@ -139,6 +142,7 @@ def delete_post(db, current_user, post_id):
                 message=f'Your post "{post.title}" was removed by an administrator.', post_id=post.id,
             )
         post.status = "deleted"
+        retain_deleted_cover(uow, post)
         signal_post_status(db, post.id)
         enqueue_domain_event(db, 'domain.post.deleted', {
             'post_id': post.id, 'user_id': current_user.id,
