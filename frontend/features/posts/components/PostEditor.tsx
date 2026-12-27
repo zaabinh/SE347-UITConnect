@@ -1,14 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Image from 'next/image';
+import CoverImage from '@/features/media/CoverImage';
 import Button from '@/shared/ui/Button';
 import Input from '@/shared/ui/Input';
 import Modal from '@/shared/ui/Modal';
 import Tag from '@/shared/ui/Tag';
-import { getErrorDetail, getStoredUser } from '@/shared/api/axios';
+import { getStoredUser } from '@/shared/api/axios';
 import AiDraftPanel from '@/features/ai/AiDraftPanel';
-import { uploadImage } from '@/features/media/api';
+import { coverErrorKey, discardCover, uploadPostCover } from '@/features/media/api';
 import { getTags } from '@/features/tags/api';
 import { scheduleTagSuggestions, uniqueTagNames, type CatalogTag, type TagSuggestions } from '@/features/tags/suggestions';
 import type { EditorPostDraft } from '@/features/posts/types';
@@ -16,6 +16,8 @@ import { useI18n } from '@/shared/i18n';
 
 type PostEditorProps = {
   mode: 'create' | 'edit';
+  postId?: number;
+  isShare?: boolean;
   initialValue?: EditorPostDraft;
   userId: string;
   draftKey: string;
@@ -37,7 +39,9 @@ function isEditorPostDraft(value: unknown): value is EditorPostDraft {
   if (!value || typeof value !== 'object') return false;
   const draft = value as Partial<EditorPostDraft>;
   return typeof draft.title === 'string' && typeof draft.content === 'string' &&
-    typeof draft.image === 'string' && Array.isArray(draft.tags) &&
+    typeof draft.image === 'string' &&
+    (draft.coverMediaId === undefined || draft.coverMediaId === null || typeof draft.coverMediaId === 'string') &&
+    Array.isArray(draft.tags) &&
     draft.tags.every((tag) => typeof tag === 'string');
 }
 
@@ -206,7 +210,7 @@ function TagPicker({ title, content, selected, onAdd, onRemove }: Readonly<TagPi
   );
 }
 
-export default function PostEditor({ mode, initialValue = emptyDraft, userId, draftKey, onSubmit, onDelete }: Readonly<PostEditorProps>) {
+export default function PostEditor({ mode, postId, isShare, initialValue = emptyDraft, userId, draftKey, onSubmit, onDelete }: Readonly<PostEditorProps>) {
   const { t } = useI18n();
   const draftStorageKey = userId ? `uitconnect:post-draft:${userId}:${draftKey}` : null;
   const [saving, setSaving] = useState(false);
@@ -260,7 +264,15 @@ export default function PostEditor({ mode, initialValue = emptyDraft, userId, dr
     }
   }
   const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState('');
+  const [verifying, setVerifying] = useState(false);
+  const [preview, setPreview] = useState<File | null>(null);
+  const hasCover = Boolean(draft.coverMediaId || draft.image);
+  const discardUnattached = () => {
+    if (draft.coverMediaId && draft.coverMediaId !== initialValue.coverMediaId) {
+      void discardCover(draft.coverMediaId).catch(() => undefined);
+    }
+  };
+  const [uploadError, setUploadError] = useState<ReturnType<typeof coverErrorKey> | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
 
@@ -298,12 +310,18 @@ export default function PostEditor({ mode, initialValue = emptyDraft, userId, dr
               className="min-h-[320px] w-full rounded-2xl field px-4 py-3 text-sm leading-7 text-slate-700"
             />
           </label>
-          <div className="space-y-3">
+          {!isShare && <div className="space-y-3">
             <span className="text-sm font-medium text-slate-700">{t('editorCoverImage')}</span>
             <div className="flex flex-wrap items-center gap-3">
               <Button type="button" variant="outline" disabled={uploading} onClick={() => fileInputRef.current?.click()}>
-                {uploading ? t('uploading') : t('editorUploadImage')}
+                {verifying ? t('editorVerifying') : uploading ? t('uploading') : t('editorUploadImage')}
               </Button>
+              {hasCover && <Button type="button" variant="outline" disabled={uploading} onClick={() => {
+                discardUnattached();
+                setPreview(null);
+                setUploadError(null);
+                updateDraft((prev) => ({ ...prev, image: '', coverMediaId: null }));
+              }}>{t('editorRemoveCover')}</Button>}
               <input
                 ref={fileInputRef}
                 type="file"
@@ -315,21 +333,24 @@ export default function PostEditor({ mode, initialValue = emptyDraft, userId, dr
                   if (!file) return;
                   event.target.value = '';
                   setUploading(true);
-                  setUploadError('');
+                  setUploadError(null);
                   try {
-                    const url = await uploadImage(file);
-                    updateDraft((prev) => ({ ...prev, image: url }));
+                    const mediaId = await uploadPostCover(file, () => setVerifying(true));
+                    discardUnattached();
+                    setPreview(file);
+                    updateDraft((prev) => ({ ...prev, image: '', coverMediaId: mediaId }));
                   } catch (error) {
-                    setUploadError(getErrorDetail(error, t('editorUploadFailed')));
+                    setUploadError(coverErrorKey(error));
                   } finally {
+                    setVerifying(false);
                     setUploading(false);
                   }
                 }}
               />
-              {draft.image ? <span className="text-xs text-slate-500">{t('editorImageReady')}</span> : <span className="text-xs text-slate-500">{t('editorImageHint')}</span>}
+              {hasCover ? <span className="text-xs text-slate-500">{t('editorImageReady')}</span> : <span className="text-xs text-slate-500">{t('editorImageHint')}</span>}
             </div>
-            {uploadError ? <p role="alert" className="text-sm text-rose-600">{uploadError}</p> : null}
-          </div>
+            {uploadError ? <p role="alert" className="text-sm text-rose-600">{t(uploadError)}</p> : null}
+          </div>}
           <TagPicker
             title={draft.title}
             content={draft.content}
@@ -382,9 +403,9 @@ export default function PostEditor({ mode, initialValue = emptyDraft, userId, dr
             {draft.tags.length ? draft.tags.map((tag) => <Tag key={tag} label={tag} />) : <span className="text-sm text-slate-400">{t('editorNoTags')}</span>}
           </div>
           <h4 className="text-2xl font-bold leading-tight text-slate-900">{draft.title || t('editorTitlePreview')}</h4>
-          {draft.image ? (
+          {hasCover ? (
             <div className="relative h-52 overflow-hidden rounded-3xl">
-              <Image src={draft.image} alt={t('editorPreview')} fill className="object-cover" />
+              <CoverImage mediaId={draft.coverMediaId} postId={postId} preview={preview} legacy={draft.image} alt={t('editorPreview')} />
             </div>
           ) : (
             <div className="flex h-52 items-center justify-center rounded-3xl bg-uit-50 text-sm text-slate-400">

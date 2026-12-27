@@ -94,7 +94,7 @@ def concrete_path(endpoint, user_id):
     path = endpoint['path']
     for name in ('post_id', 'comment_id', 'tag_id', 'report_id', 'notification_id'):
         path = path.replace('{' + name + '}', '1')
-    return path.replace('{user_id}', user_id).replace('{username}', 'owner')
+    return path.replace('{user_id}', user_id).replace('{media_id}', str(uuid4())).replace('{username}', 'owner')
 
 
 def assert_problem(response, status):

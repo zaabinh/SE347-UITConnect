@@ -12,6 +12,7 @@ export async function createPost(payload: {
   title: string;
   content: string;
   cover_image?: string;
+  cover_media_id?: string | null;
   tags: string[];
 }) {
   const response = await api.post<ApiPost>('/posts', payload);
@@ -24,6 +25,7 @@ export async function updatePost(
     title: string;
     content: string;
     cover_image: string | null;
+    cover_media_id: string | null;
     tags: string[];
   }>
 ) {

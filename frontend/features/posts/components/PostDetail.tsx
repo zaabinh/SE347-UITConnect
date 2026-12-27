@@ -1,6 +1,6 @@
 'use client';
 
-import Image from 'next/image';
+import CoverImage from '@/features/media/CoverImage';
 import { useRouter } from 'next/navigation';
 import { PurePostActions } from '@/features/posts/components/PostActions';
 import CommentSection from '@/features/posts/components/CommentSection';
@@ -67,9 +67,9 @@ export default function PostDetail({ post, author, currentUser, isOwner, liked, 
           )}
         </div>
 
-        {post.image ? (
+        {post.coverMediaId || post.image ? (
           <div className="relative mt-6 h-80 overflow-hidden rounded-[24px]">
-            <Image src={post.image} alt={post.title} fill className="object-cover" />
+            <CoverImage mediaId={post.coverMediaId} postId={post.id} legacy={post.image} alt={post.title} />
           </div>
         ) : null}
 

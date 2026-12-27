@@ -37,7 +37,7 @@ These values are empty in every checked-in export.
 ## What to run
 
 - **00 - System & Health:** root, health and framework OpenAPI smoke, no login.
-- **01–12:** the complete domain catalog, **71 unique REST operations** including
+- **01–12:** the complete domain catalog, **75 unique REST operations** including
   the two system operations. Catalog requests outside 00 skip unless
   `run_catalog=true`. Select individual requests after supplying their resource
   prerequisites; catalog order is a reference, not an integration workflow.
@@ -105,13 +105,16 @@ Credentials, tokens, resource IDs, filenames and remote origins are blank.
 | `post_id`, `shared_post_id`, `comment_id`, `reply_id`, `tag_id`, `tag_name`, `report_id`, `comment_report_id`, `notification_id` | Captured from created resources or this run's notification; no arbitrary first notification is deleted |
 | `run_catalog` | `true` explicitly enables the unordered domain catalog; use individual requests |
 | `run_external`, `code`, `verification_token`, `reset_token`, `new_password` | Enables manual OAuth/email verification/reset, change-password and AI Draft requests. Supply valid provider configuration server-side and a fresh code/token. OAuth redirects are not followed. Never run real email delivery without separate authorization |
-| `run_media`, `image_file` | Enables multipart filesystem upload; use an absolute local JPEG/PNG file path and configure Postman's file access. The example part is PNG; use JPEG Content-Type for a JPEG. No R2 endpoint exists on this branch |
+| `run_media`, `image_file` | Enables media requests. For the legacy multipart upload, use an absolute JPEG/PNG path and configure Postman's file access. Match the part Content-Type to the image. |
+| `run_catalog`, `run_media`, `media_id` | Enable both flags for the four private R2 cover operations. Use a test account and development buckets. Match the intent to the file and set `media_id` from your own intent. PUT the raw file to the signed URL with the specified Content-Type and no API credentials before completion. Never save signed URLs. |
+| `run_media_delete` | Also enable this flag to delete your own unattached test cover. |
 | `uploaded_image_url` | Captured upload URL. Local filesystem files have no delete operation; dispose of this test storage separately |
 | `session_id` | Captured by `auth_list_sessions` from a session other than the current one; used by `auth_revoke_session` |
 | `expired_access_token` | Optional genuinely expired access JWT; never put a JWT signing secret in Postman |
 
-No automatic background refresh hides 401s. No rate-limit test is claimed. The
-auth endpoints and the AI endpoint return 429 when their limits are exceeded.
+No automatic background refresh hides 401s. The audit did not test rate limits.
+Auth endpoints, AI requests and media upload intents return 429 when their limits
+are exceeded.
 
 Accounts must verify their email before login, so A02 and A09 return 403 until
 the accounts from A01 and A08 are verified. In the disposable test database, run
@@ -129,27 +132,30 @@ there is no database reset command in this collection.
 ## Coverage and observed verification
 
 The numbers below are from an earlier audit of 63 operations. They were not
-measured again after the media, tag and auth changes; the catalog now has 71.
+measured again after the media, tag and auth changes; the catalog now has 75.
 
 | Catalog domain | Unique REST operations | HTTP exercised in this audit |
 | --- | ---: | ---: |
 | System | 2 | 2 |
-| Authentication | 11 | 5 |
+| Authentication | 15 | 5 |
 | Users & Profiles | 8 | 8 |
 | Posts | 6 | 6 |
 | Tags | 2 | 2 |
-| Comments | 3 | 3 |
+| Comments | 7 | 3 |
 | Social Interactions | 7 | 7 |
 | Feed & Search | 1 | 1 |
 | Recommendations | 6 | 6 |
-| Media | 1 | 1 |
+| Media | 5 | 1 |
 | Notifications | 3 | 3 |
 | Moderation & Admin | 12 | 12 |
 | AI | 1 | 0 |
-| **Total** | **63** | **56** |
+| **Total** | **75** | **56** |
 
-The collection has **156 requests**: catalog plus workflow/negative/cleanup
+The collection has **168 requests**: catalog plus workflow/negative/cleanup
 variants and one framework `/openapi.json` request (not a REST operation).
+
+### Historical audit before AI and R2
+
 Schema validation against Postman's official v2.1 JSON Schema passed. Backend
 final regression: 390 passed, 0 failed/skipped (40 warnings). Frontend API
 consumer tests: 14 passed, 0 failed/skipped; lint: 0 errors / 4 warnings;
@@ -169,8 +175,9 @@ for this audit. With those opt-ins absent the ordinary full run sends 93
 requests. Two successive complete runs created different users/resources and
 completed cleanup, demonstrating repeatability on the isolated fixture.
 
-Six operations were not exercised by Newman: Google login/callback, verification
-and resend stubs, forgot-password and reset-password. Backend tests cover their
+The audit predates AI and the four private R2 operations. Newman also skipped
+Google login/callback, verification and resend stubs, forgot-password and
+reset-password. Backend tests cover their
 local/mock contracts; live provider delivery and OAuth remain unverified.
 SQLite proves these HTTP workflows, not SQL Server dialect, migrations, locks,
 collation or concurrent deployment behavior. Docker daemon was unavailable;

@@ -1,6 +1,6 @@
 'use client';
 
-import Image from 'next/image';
+import CoverImage from '@/features/media/CoverImage';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/shared/i18n';
 import { formatRelativeTime } from '@/shared/dateTime';
@@ -60,9 +60,9 @@ export default function RelatedPosts({ posts }: RelatedPostsProps) {
             )}
 
             <div className="flex items-center gap-3">
-              {post.image ? (
+              {post.coverMediaId || post.image ? (
                 <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl">
-                  <Image src={post.image} alt={post.title} fill className="object-cover" />
+                  <CoverImage mediaId={post.coverMediaId} postId={post.id} legacy={post.image} alt={post.title} />
                 </div>
               ) : null}
               <div className="min-w-0 flex-1">

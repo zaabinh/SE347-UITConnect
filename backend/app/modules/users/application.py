@@ -90,7 +90,8 @@ def get_user_posts(db, current_user, username):
             id=post.id,
             title=display_title,
             content=post.content,
-            cover_image=post.cover_image,
+            cover_image=post.display_cover_image,
+            cover_media_id=post.display_cover_id,
             status=post.status,
             created_at=post.created_at,
         ))
@@ -117,7 +118,15 @@ def get_user_bookmarks(db, current_user, username=None):
     user = _require_user(repo.by_username(username)) if username is not None else current_user
     if not domain.may_view_bookmarks(current_user, user):
         raise ApplicationError(status_code=403, detail="You can only view your own bookmarks.")
-    return repo.user_bookmarks(user.id, current_user)
+    return [UserPostResponse(
+        id=post.id,
+        title=post.title,
+        content=post.content,
+        cover_image=post.display_cover_image,
+        cover_media_id=post.display_cover_id,
+        status=post.status,
+        created_at=post.created_at,
+    ) for post in repo.user_bookmarks(user.id, current_user)]
 
 
 def follow_user(db, current_user, user_id):
