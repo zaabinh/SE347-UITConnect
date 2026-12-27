@@ -336,6 +336,7 @@ OPERATIONS = {
     'recommendations_list_profile': ('Gợi ý theo hồ sơ', 'feed', 'Chỉ post active trong days_back, loại bài đã like; chấm theo profile: direct interest tags 40%, keywords major/career_goal/bio 30%, behavior tags 30%. Lọc min_score, score/post.id DESC trước offset. Không có candidate cap 200/300 của feed; total là số bài đạt lọc. Không ghi dữ liệu.', ''),
     'recommendations_get_profile_summary': ('Tóm tắt hồ sơ cho gợi ý', 'feed', 'Chỉ user hiện tại. profile_strength là số trường có giá trị trong interest_tags/major/academic_year/career_goal/bio chia 5. recommendations_count đếm post active chưa like, chưa áp min_score/days_back. profile_completeness có năm cờ has_interest_tags, has_major, has_academic_year, has_career_goal, has_bio. Không ghi dữ liệu.', ''),
     'recommendations_get_profile_analysis': ('Phân tích hồ sơ cho gợi ý', 'feed', 'Chỉ user hiện tại; cùng profile_summary như endpoint summary và recommendation_message dựa trên thiếu interest_tags/major/career_goal. Nội dung thông điệp là mô tả, không phải mã trạng thái ổn định. Không ghi dữ liệu.', ''),
+    'tags_suggest': ('Gợi ý tag cho bản nháp', 'posts', 'Yêu cầu tài khoản active, hoàn tất hồ sơ và đã xác minh email (403 nếu chưa xác minh). Chỉ trả tag hiện có, loại tag đã chọn theo tên hoặc slug. Bản nháp trống trả items rỗng. Ưu tiên từ khóa, bổ sung MiniLM nếu bật SEMANTIC_TAG_SUGGESTIONS_ENABLED. Khi AI lỗi hoặc tắt, dùng từ khóa, sở thích của tài khoản và độ phổ biến. Không lưu bản nháp hoặc tạo tag.', ''),
     'tags_list': ('Danh mục tag cho người dùng', 'posts', 'Mảng TagResponse không phân trang, theo name ASC; không filter/query, không tự tạo tag.', ''),
     'ai_generate_draft': ('Tạo bản nháp bài viết bằng AI', 'ai', 'Trả bản nháp để người dùng tự sửa rồi đăng qua POST /api/v1/posts; không tạo bài, không ghi DB và không lưu nội dung. Mặc định tắt bằng AI_DRAFT_ENABLED. CoreAPI chỉ gửi topic, key_points, tone, language và tối đa 100 tên tag công khai; không gửi thông tin user. suggested_tags chỉ gồm tag đang tồn tại, tối đa 5, có thể rỗng. Chờ tối đa 20 giây theo cấu hình mặc định và không tự retry. Mỗi bản nháp tính một lượt trong ngày UTC. Lỗi có thể đã tốn token vẫn tính lượt, lỗi khi AI Service chưa xử lý thì không (mục 22). POST lặp tạo bản nháp khác và tính lượt mới. Frontend hiển thị title/content như văn bản thường, không render HTML.', '422 AI_CONTENT_BLOCKED: nhà cung cấp AI từ chối nội dung; 429 AI_QUOTA_EXCEEDED: user hết lượt trong ngày, kèm Retry-After tính bằng giây tới 00:00 UTC; 503 AI_UNAVAILABLE: tính năng tắt, quá tải, timeout, hết ngân sách chung, không đếm được quota hoặc AI Service trả kết quả không hợp lệ.'),
     'notifications_list': ('Đọc thông báo của mình', 'notifications', 'Chỉ recipient user hiện tại. unread_only=true chỉ chưa đọc, false trả tất cả; created_at DESC, id DESC. Mảng không phân trang, không tự đánh dấu đã đọc. Đây là REST, không định nghĩa WebSocket event.', ''),
@@ -366,6 +367,8 @@ AUTH = {
 }
 
 MEANING = {
+    'selected_tags': 'Tên hoặc slug của các tag đã chọn, loại khỏi gợi ý.',
+    'limit': 'Số gợi ý tối đa.',
     'topic': 'Chủ đề bài viết cần soạn nháp.', 'key_points': 'Các ý chính muốn có trong bản nháp.',
     'tone': 'Giọng văn của bản nháp.', 'language': 'Ngôn ngữ của bản nháp.',
     'suggested_tags': 'Tag đang tồn tại được gợi ý cho bản nháp; có thể rỗng.',
@@ -522,6 +525,11 @@ def object_example(value, schemas, owner, stack):
         result['type'] = 'string_too_short'
     if owner == 'PostResponse':
         result['status'] = 'active'
+    if owner == 'TagSuggestion':
+        return {'id': 12, 'name': 'redis', 'slug': 'redis', 'reason': 'semantic_match'}
+    if owner == 'TagSuggestionRequest':
+        return {'title': 'Tối ưu Redis Cache trong FastAPI', 'content': 'Bài viết về Redis',
+                'selected_tags': ['python'], 'limit': 5}
     if owner == 'AIDraftResponse':
         result['suggested_tags'] = [{'id': 42, 'name': 'python', 'slug': 'python'}]
     if owner == 'UpdatePostRequest':
@@ -626,6 +634,8 @@ def meaning(name, field):
     if field == 'id':
         entity = 'user' if 'User' in name and 'Post' not in name and 'Comment' not in name else 'tài nguyên'
         return f'ID {entity}; user là string, post/comment/report/notification/tag là integer.'
+    if name == 'TagSuggestion' and field == 'reason':
+        return 'Tín hiệu dùng để gợi ý tag.'
     return MEANING[field]
 
 
@@ -638,7 +648,7 @@ def section_of(identifier):
         return 5
     if identifier.startswith('comments_'):
         return 7
-    if identifier == 'tags_list' or identifier.startswith(('feed_', 'recommendations_')):
+    if identifier in ('tags_list', 'tags_suggest') or identifier.startswith(('feed_', 'recommendations_')):
         return 8
     if identifier.startswith('posts_'):
         return 6
@@ -727,7 +737,7 @@ def render_endpoint_errors(parts, item, identifier, method, module, failures, pa
     if item['security'] != 'public':
         shared_errors = '401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned' + ('/inactive/chưa hoàn thành profile' if item['security'] in ('active_user', 'admin') else '') + ('/không phải admin' if item['security'] == 'admin' else '') + '. ' + shared_errors
     if item['security'] == 'admin' or method in ('POST', 'PUT', 'PATCH', 'DELETE') and module != 'media':
-        shared_errors += ' 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác.' if identifier not in ('auth_verify_email', 'auth_resend_verification', 'auth_logout', 'auth_login', 'auth_register', 'auth_forgot_password', 'auth_refresh', 'auth_reset_password', 'users_update_current', 'users_complete_profile', 'notifications_mark_read', 'notifications_delete', 'ai_generate_draft') and not identifier.startswith('admin_list') and identifier != 'admin_get_analytics' else ''
+        shared_errors += ' 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác.' if identifier not in ('auth_verify_email', 'auth_resend_verification', 'auth_logout', 'auth_login', 'auth_register', 'auth_forgot_password', 'auth_refresh', 'auth_reset_password', 'users_update_current', 'users_complete_profile', 'notifications_mark_read', 'notifications_delete', 'ai_generate_draft', 'tags_suggest') and not identifier.startswith('admin_list') and identifier != 'admin_get_analytics' else ''
     parts.append('**Lỗi:** ' + shared_errors + (' ' + failures if failures else '') + ' Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.\n')
 
 
@@ -817,7 +827,7 @@ def render_authorization_section(out, endpoints):
 
 
 def render_verification_section(out):
-    out.append('Nguồn sự thật: `app.factory.create_app().openapi()` và route đăng ký thực tế; `/openapi.json` dùng cùng schema. Không mở DB để export OpenAPI. Frozen migration inventory: `backend/tests/api_v1_contract.json` (58 legacy business → 64 v1 business, cộng 1 endpoint AI mới); hạ tầng thêm 2, tổng 67. FastAPI/Pydantic dùng dependencies đã pin của backend; tránh export bằng môi trường Python khác version.\n\nTừ thư mục backend, dùng interpreter `.venv/Scripts/python.exe` trên Windows (hoặc `.venv/bin/python` trên POSIX) tương ứng cài requirements:\n\n```powershell\npython -m scripts.check_api_contract --export "$env:TEMP\\uitconnect-openapi-v1.json"\npython -m scripts.render_api_contract\npython -m scripts.check_api_contract --check-docs\npython -m pytest -q\n```\n\nTừ frontend:\n\n```powershell\nnpm run test:contract\nnpx tsc --noEmit\nnpm run lint\nnpm run build\n```\n\ncheck_api_contract kiểm tra OpenAPI 3.1, ref DTO, không trùng route/operation_id, namespace/mapping, success status, request/response DTO, auth, problem content type và field public. --check-docs kiểm tra coverage tất cả operation_id/method-path/schema/field cùng SHA-256 trên contract projection (parameters, body, response, security, components). Marker ở đầu tài liệu phải khớp; không sửa marker thủ công để bỏ qua drift. Renderer dùng schema trực tiếp cho bảng/constraints và behavior đã review trong cùng script, tự kiểm tra inventory/field coverage và ví dụ bằng Pydantic trước khi ghi tài liệu. Khi thay business rule cần review phần ghi chú behavior nữa; fingerprint không chứng minh tính đúng của câu văn. Tài liệu này là output duy nhất, không tạo thêm API reference thủ công.\n\nKiểm tra tích hợp cần SQL Server/migration/provider/email thật phải chạy trong môi trường có hạ tầng đó; unit/contract tests không tự chứng minh provider redirect registration, email delivery, live R2 (chưa triển khai) hoặc production persistence. Lệnh và kết quả thực tế của release phải được báo cáo từ lần chạy thật, không suy ra chỉ từ tài liệu.\n')
+    out.append('Nguồn sự thật: `app.factory.create_app().openapi()` và route đăng ký thực tế; `/openapi.json` dùng cùng schema. Không mở DB để export OpenAPI. Frozen migration inventory: `backend/tests/api_v1_contract.json` (58 legacy business → 64 v1 business, cộng 2 endpoint AI mới); hạ tầng thêm 2, tổng 68. FastAPI/Pydantic dùng dependencies đã pin của backend; tránh export bằng môi trường Python khác version.\n\nTừ thư mục backend, dùng interpreter `.venv/Scripts/python.exe` trên Windows (hoặc `.venv/bin/python` trên POSIX) tương ứng cài requirements:\n\n```powershell\npython -m scripts.check_api_contract --export "$env:TEMP\\uitconnect-openapi-v1.json"\npython -m scripts.render_api_contract\npython -m scripts.check_api_contract --check-docs\npython -m pytest -q\n```\n\nTừ frontend:\n\n```powershell\nnpm run test:contract\nnpx tsc --noEmit\nnpm run lint\nnpm run build\n```\n\ncheck_api_contract kiểm tra OpenAPI 3.1, ref DTO, không trùng route/operation_id, namespace/mapping, success status, request/response DTO, auth, problem content type và field public. --check-docs kiểm tra coverage tất cả operation_id/method-path/schema/field cùng SHA-256 trên contract projection (parameters, body, response, security, components). Marker ở đầu tài liệu phải khớp; không sửa marker thủ công để bỏ qua drift. Renderer dùng schema trực tiếp cho bảng/constraints và behavior đã review trong cùng script, tự kiểm tra inventory/field coverage và ví dụ bằng Pydantic trước khi ghi tài liệu. Khi thay business rule cần review phần ghi chú behavior nữa; fingerprint không chứng minh tính đúng của câu văn. Tài liệu này là output duy nhất, không tạo thêm API reference thủ công.\n\nKiểm tra tích hợp cần SQL Server/migration/provider/email thật phải chạy trong môi trường có hạ tầng đó; unit/contract tests không tự chứng minh provider redirect registration, email delivery, live R2 (chưa triển khai) hoặc production persistence. Lệnh và kết quả thực tế của release phải được báo cáo từ lần chạy thật, không suy ra chỉ từ tài liệu.\n')
     out.append('**Kết quả kiểm chứng đợt chuẩn hóa (19/11/2026):** bộ backend kết hợp chạy bằng môi trường pin đạt **354 passed, 39 warnings** (195.95 giây), gồm kiểm tra contract/nghiệp vụ và bộ HTTP security độc lập. Frontend đạt **13 contract tests**, TypeScript `tsc --noEmit`, lint (4 cảnh báo có từ trước) và Next production build **18 pages**. SQL Server thật đã kiểm tra baseline/adoption, expand-backfill-contract, Outbox, HTTP/private DTO, GET chỉ đọc, share atomic, concurrent likes/reports và migration/app locks; database thử nghiệm được xóa sau kiểm tra. Docker production image đã build và chạy entrypoint mặc định `python -m app`, HTTP health/OpenAPI 62 operations đạt; `docker compose config --quiet` đạt. Schema Linux container và môi trường pin local có cùng fingerprint. Đây là kết quả của đợt chạy cụ thể, không phải bảo đảm mọi môi trường. Browser E2E, cloud deployment, Google provider registration thực tế và email delivery thực tế chưa được kiểm tra; R2 vẫn chưa triển khai.\n')
 
 
@@ -973,13 +983,13 @@ def main():
     document = ROOT / 'docs/API_CONTRACT.md'
     rendered = render(schema)
     assert len(re.findall(r'^## \d+\.', rendered, re.MULTILINE)) == 22
-    assert len(re.findall(r'^### `(?:GET|POST|PUT|PATCH|DELETE) /', rendered, re.MULTILINE)) == 67
+    assert len(re.findall(r'^### `(?:GET|POST|PUT|PATCH|DELETE) /', rendered, re.MULTILINE)) == 68
     assert not re.search(r'(?m)^\|[^\n]*\n\n\|', rendered), 'Broken Markdown table'
     for sample in re.findall(r'```json\n(.*?)\n```', rendered, re.DOTALL):
         json.loads(sample)
     document.write_text(rendered, encoding='utf-8')
     validate_documentation(schema, document)
-    print(f'Rendered and validated {document}: 67 operations, 58 legacy routes, {len(schema["components"]["schemas"])} DTOs.')
+    print(f'Rendered and validated {document}: 68 operations, 58 legacy routes, {len(schema["components"]["schemas"])} DTOs.')
 
 
 if __name__ == '__main__':

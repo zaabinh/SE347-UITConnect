@@ -1156,6 +1156,19 @@
       ]
     },
     {
+      "operation_id": "tags_suggest",
+      "method": "POST",
+      "path": "/api/v1/tags/suggestions",
+      "status": "No Consumer",
+      "clients": [],
+      "consumers": [],
+      "notes": "Na sẽ nối trình soạn bài sau khi API được merge.",
+      "maintainer": "Chiều (hoaichieu-eng)",
+      "maintainer_evidence": [
+        "https://github.com/zaabinh/SE347-UITConnect/issues/9"
+      ]
+    },
+    {
       "operation_id": "recommendations_list_trending_tags",
       "method": "GET",
       "path": "/api/v1/tags/trending",

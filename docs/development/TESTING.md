@@ -151,6 +151,46 @@ p50/p95 của Feed là 16,52/19,27 ms. Số liệu này chỉ mô tả bộ th�
 SQL Server 2022 được thử riêng với vector giả cho migration, lưu/đọc và tìm bài cũ không dấu.
 Chưa đo tải đồng thời, cold start toàn hệ thống hay staging trên Render.
 
+### Gợi ý tag cho bản nháp (TG-01, #9)
+
+Xem [API contract](../API_CONTRACT.md) cho request, response và quyền truy cập.
+Bật `AI_SERVICE_ENABLED=true` và `SEMANTIC_TAG_SUGGESTIONS_ENABLED=true` trên CoreAPI
+local để dùng MiniLM. Flag thứ hai mặc định tắt. Khi tắt, khi hết quota, timeout
+hoặc gặp lỗi AI, endpoint vẫn xếp hạng bằng từ khóa, sở thích và độ phổ biến.
+Không cần migration hay lập chỉ mục bài viết để gợi ý tag.
+
+- Từ khóa nguyên cụm được 4 điểm ở tiêu đề, 2 điểm ở nội dung. MiniLM đóng góp
+  0,50 × cosine lớn nhất ở tiêu đề + 0,35 × cosine lớn nhất ở nội dung, chặn dưới tại 0.
+  Sở thích cộng 0,015 và độ phổ biến góp dưới 0,01. Bằng điểm thì xét tên rồi ID.
+- Mỗi worker giữ vector cho tối đa 256 tag phổ biến. Khóa gồm revision, ID, tên và slug.
+  Đọc lại catalog khi có request và kiểm tra lần nữa sau inference. Những tag còn lại
+  vẫn được xét khi khớp từ khóa. Mỗi lượt nạp tối đa 32 tag, 8 đoạn mỗi batch.
+  Diễn giải nhãn ngắn như cp, doan cho MiniLM, giữ nguyên tên tag trả về từ DB.
+- Mỗi đoạn nháp tối đa 96 ký tự, tối đa 3 đoạn tiêu đề và 5 đoạn nội dung (đầu và cuối).
+  AI Service vẫn kiểm tra 128 token và có thể từ chối đoạn nhiều token. Khi đó dùng fallback.
+  Thời gian chờ AI tối đa 550 ms. Mỗi worker chỉ xử lý một lượt AI gợi ý tag đồng thời,
+  tối đa 30 lần gọi embedding/phút gồm cả cache miss. Cooldown độc lập với Search.
+  Quota toàn dịch vụ và slot inference vẫn dùng chung, cần kiểm tra tải khi chạy nhiều worker.
+
+Từ `backend`, chạy `python -m pytest -q tests/test_tag_suggestions.py` cho regression.
+Chạy `python -m pytest -q -s tests/benchmark_tag_suggestions.py` với AI Service local
+như benchmark Search, đặt `AI_EMBEDDING_REQUESTS_PER_MINUTE=600` chỉ ở container test.
+Mỗi tập có 30 bản nháp gán nhãn tay (10 Việt, 10 Anh, 10 mixed), 25 tag seed,
+không có sở thích hoặc tag đã chọn. Baseline mô phỏng quy tắc frontend với trọng số 4/2.
+Recall@5 là trung bình tỷ lệ tag chuẩn xuất hiện trong 5 gợi ý đầu của từng bài.
+
+| Tập | Từ khóa | Hybrid | p50 | p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Thử nghiệm | 0,378 | 0,811 | 22,52 ms | 25,11 ms |
+| Đánh giá riêng | 0,433 | 0,867 | 22,71 ms | 24,53 ms |
+
+Lần thử đầu chỉ embed tên tag cho 0,628 trên tập thử nghiệm. Sau khi bổ sung diễn giải,
+tập đánh giá riêng đạt Recall@5 Việt 1,00, Anh 0,90, mixed 0,70. Đây là kết quả
+trên dữ liệu tổng hợp và catalog nhỏ. Docker local, SQLite, TestClient, user giả lập,
+request tuần tự sau warmup với cache tag đã nạp. Bình cần đo lại p95 trên staging
+(mục tiêu dưới 700 ms), gồm auth thật và tải đồng thời với Search và indexer.
+Frontend do Na tích hợp sau khi merge.
+
 ## 3. Existing CI and database verification
 
 CI của backend chạy `python -m coverage run -m pytest -q` và `python -m coverage xml`. Workflow ánh xạ đường dẫn mã nguồn trong XML tới `backend/app` tính từ thư mục gốc của repository, sau đó tải báo cáo lên dưới dạng artifact `backend-coverage`. Báo cáo này chỉ đo coverage của Python. Các contract test của frontend chưa xuất báo cáo LCOV.

@@ -1,6 +1,6 @@
 # UITConnect V2 — REST API Contract v1
 
-<!-- OPENAPI_CONTRACT_SHA256: 611827971d5aa021c15651cd281677588890baa6807eae93f9d94ccc1cb2485e -->
+<!-- OPENAPI_CONTRACT_SHA256: 4305c0bf612152406884ebc96514144822f37934714321f099c5f3e1ee3caeb5 -->
 
 > Tài liệu REST API có thẩm quyền duy nhất, viết theo router đã đăng ký, DTO và application/domain service. OpenAPI 3.1 được sinh từ ứng dụng tại `/openapi.json`; không có bản OpenAPI viết tay cạnh tranh. Giá trị ID/token trong ví dụ chỉ minh họa, không phải credential dùng được.
 
@@ -143,6 +143,7 @@ Success: 200 đọc/cập nhật có representation, 201 tạo, 202 đã tiếp 
 | `GET` | `/api/v1/recommendations/profile-summary` | Tóm tắt hồ sơ cho gợi ý | active_user | `Không có` | `UserProfileSummary` | 200 |
 | `GET` | `/api/v1/recommendations/trending` | Gợi ý bài xu hướng | active_user | `Không có` | `TrendingPostListResponse` | 200 |
 | `GET` | `/api/v1/tags` | Danh mục tag cho người dùng | active_user | `Không có` | `TagResponse[]` | 200 |
+| `POST` | `/api/v1/tags/suggestions` | Gợi ý tag cho bản nháp | active_user | `TagSuggestionRequest` | `TagSuggestionResponse` | 200 |
 | `GET` | `/api/v1/tags/trending` | Gợi ý tag xu hướng | active_user | `Không có` | `TrendingTagListResponse` | 200 |
 | `GET` | `/api/v1/users/by-username/{username}` | Đọc hồ sơ theo username | active_user | `Không có` | `PublicUserProfileResponse` | 200 |
 | `GET` | `/api/v1/users/by-username/{username}/comments` | Liệt kê bình luận của user | active_user | `Không có` | `UserCommentResponse[]` | 200 |
@@ -2008,6 +2009,50 @@ Ví dụ request: `GET /api/v1/tags`; body không gửi.
 
 **Hành vi, side effect và retry:** Mảng TagResponse không phân trang, theo name ASC; không filter/query, không tự tạo tag.
 
+### `POST /api/v1/tags/suggestions` — Gợi ý tag cho bản nháp
+
+**Định danh:** operation_id `tags_suggest`; module `posts`. Gợi ý tag cho bản nháp.
+
+**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+
+**Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. `Content-Type: application/json` nếu có body JSON.
+
+Không có path/query parameter.
+
+Body bắt buộc: `TagSuggestionRequest`; toàn bộ field/type/nullability/validation ở mục 12.
+
+Ví dụ JSON request:
+
+```json
+{
+  "title": "Tối ưu Redis Cache trong FastAPI",
+  "content": "Bài viết về Redis",
+  "selected_tags": [
+    "python"
+  ],
+  "limit": 5
+}
+```
+
+**Response:** `200`, `application/json`, `TagSuggestionResponse`; mỗi field được định nghĩa ở mục 12. Mọi response có `X-Request-ID` do server tạo.
+
+```json
+{
+  "items": [
+    {
+      "id": 12,
+      "name": "redis",
+      "slug": "redis",
+      "reason": "semantic_match"
+    }
+  ]
+}
+```
+
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+
+**Hành vi, side effect và retry:** Yêu cầu tài khoản active, hoàn tất hồ sơ và đã xác minh email (403 nếu chưa xác minh). Chỉ trả tag hiện có, loại tag đã chọn theo tên hoặc slug. Bản nháp trống trả items rỗng. Ưu tiên từ khóa, bổ sung MiniLM nếu bật SEMANTIC_TAG_SUGGESTIONS_ENABLED. Khi AI lỗi hoặc tắt, dùng từ khóa, sở thích của tài khoản và độ phổ biến. Không lưu bản nháp hoặc tạo tag.
+
 ### `GET /api/v1/tags/trending` — Gợi ý tag xu hướng
 
 **Định danh:** operation_id `recommendations_list_trending_tags`; module `feed`. Gợi ý tag xu hướng.
@@ -3138,6 +3183,32 @@ title được strip trước minLength=5/maxLength=255; title quá ngắn sau t
 | `slug` | `string` | Có | Không | — | Slug ASCII sinh từ tên tag. |
 | `created_at` | `string (date-time)` | Có | Không | format="date-time" | Thời điểm tạo theo UTC ISO 8601 có hậu tố Z. |
 
+### `TagSuggestion`
+
+| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `id` | `integer` | Có | Không | — | ID tài nguyên; user là string, post/comment/report/notification/tag là integer. |
+| `name` | `string` | Có | Không | — | Tên tag; service trim/lowercase khi ghi. |
+| `slug` | `string` | Có | Không | — | Slug ASCII sinh từ tên tag. |
+| `reason` | `string` | Có | Không | enum=["keyword_match", "semantic_match", "interest_match", "popular"] | Tín hiệu dùng để gợi ý tag. |
+
+### `TagSuggestionRequest`
+
+`additionalProperties=false`: không chấp nhận field lạ.
+
+| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `title` | `string` | Có | Không | maxLength=255 | Tiêu đề bài hoặc thông báo tùy DTO. |
+| `content` | `string` | Có | Không | maxLength=1500 | Nội dung bài/bình luận; service trim khi ghi. |
+| `selected_tags` | `string[]` | Không | Không | — | Tên hoặc slug của các tag đã chọn, loại khỏi gợi ý. |
+| `limit` | `integer` | Không | Không | minimum=1.0; maximum=10.0; mặc định=5 | Số gợi ý tối đa. |
+
+### `TagSuggestionResponse`
+
+| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `items` | `TagSuggestion[]` | Có | Không | — | Danh sách tài nguyên con theo thứ tự đã nêu ở endpoint. |
+
 ### `TokenResponse`
 
 | Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
@@ -3367,7 +3438,7 @@ Ví dụ thiếu Bearer token:
 |---|---|---|
 | public | `auth_forgot_password`, `auth_google_callback`, `auth_google_login`, `auth_login`, `auth_logout`, `auth_refresh`, `auth_register`, `auth_resend_verification`, `auth_reset_password`, `auth_verify_email`, `system_root`, `system_health` | Public: không yêu cầu Authorization. |
 | authenticated | `auth_me`, `media_upload_image`, `users_complete_profile`, `users_get_by_id` | Bearer access JWT hợp lệ; user tồn tại, không deleted/banned. Cho phép profile chưa hoàn thành; không yêu cầu role cụ thể. |
-| active_user | `ai_generate_draft`, `feed_list`, `notifications_list`, `notifications_delete`, `notifications_mark_read`, `posts_create`, `posts_delete`, `posts_get_by_id`, `posts_update`, `posts_unbookmark`, `posts_bookmark`, `comments_list`, `comments_create`, `comments_create_report`, `posts_unlike`, `posts_like`, `posts_create_report`, `posts_share`, `posts_record_view`, `recommendations_list_collaborative`, `recommendations_list_similar`, `recommendations_list_profile`, `recommendations_get_profile_analysis`, `recommendations_get_profile_summary`, `recommendations_list_trending`, `tags_list`, `recommendations_list_trending_tags`, `users_get_profile`, `users_list_comments`, `users_list_posts`, `users_get_current`, `users_update_current`, `users_list_bookmarks`, `users_unfollow`, `users_follow`, `comments_update`, `comments_delete`, `comments_like`, `comments_unlike` | Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. |
+| active_user | `ai_generate_draft`, `feed_list`, `notifications_list`, `notifications_delete`, `notifications_mark_read`, `posts_create`, `posts_delete`, `posts_get_by_id`, `posts_update`, `posts_unbookmark`, `posts_bookmark`, `comments_list`, `comments_create`, `comments_create_report`, `posts_unlike`, `posts_like`, `posts_create_report`, `posts_share`, `posts_record_view`, `recommendations_list_collaborative`, `recommendations_list_similar`, `recommendations_list_profile`, `recommendations_get_profile_analysis`, `recommendations_get_profile_summary`, `recommendations_list_trending`, `tags_list`, `tags_suggest`, `recommendations_list_trending_tags`, `users_get_profile`, `users_list_comments`, `users_list_posts`, `users_get_current`, `users_update_current`, `users_list_bookmarks`, `users_unfollow`, `users_follow`, `comments_update`, `comments_delete`, `comments_like`, `comments_unlike` | Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. |
 | admin | `admin_get_analytics`, `admin_list_pending_posts`, `admin_moderate_post`, `admin_list_reports`, `admin_moderate_report`, `admin_list_tags`, `admin_create_tag`, `admin_delete_tag`, `admin_update_tag`, `admin_list_users`, `admin_unban_user`, `admin_ban_user` | Bearer access JWT; user active, profile đã hoàn thành và role=admin (không phân biệt hoa thường). |
 
 Ownership bổ sung: users/me và bookmarks chỉ chính mình; notification chỉ recipient; post update chỉ tác giả; post delete tác giả/admin; membership me chỉ người gọi; post visibility V áp dụng interaction/comment; similar chỉ dùng nguồn active và trả rỗng nếu không đủ điều kiện. Profile công khai/author DTO không có email; auth/me/current profile chỉ chính mình; AdminUserResponse có email dành riêng admin. Role kiểm tra server-side, client ẩn nút không thay quyền.
@@ -3386,7 +3457,7 @@ Code helper/DTO alias nội bộ không phải HTTP compatibility route. File ta
 
 ## 16. Kiểm chứng hợp đồng API (API Contract Verification)
 
-Nguồn sự thật: `app.factory.create_app().openapi()` và route đăng ký thực tế; `/openapi.json` dùng cùng schema. Không mở DB để export OpenAPI. Frozen migration inventory: `backend/tests/api_v1_contract.json` (58 legacy business → 64 v1 business, cộng 1 endpoint AI mới); hạ tầng thêm 2, tổng 67. FastAPI/Pydantic dùng dependencies đã pin của backend; tránh export bằng môi trường Python khác version.
+Nguồn sự thật: `app.factory.create_app().openapi()` và route đăng ký thực tế; `/openapi.json` dùng cùng schema. Không mở DB để export OpenAPI. Frozen migration inventory: `backend/tests/api_v1_contract.json` (58 legacy business → 64 v1 business, cộng 2 endpoint AI mới); hạ tầng thêm 2, tổng 68. FastAPI/Pydantic dùng dependencies đã pin của backend; tránh export bằng môi trường Python khác version.
 
 Từ thư mục backend, dùng interpreter `.venv/Scripts/python.exe` trên Windows (hoặc `.venv/bin/python` trên POSIX) tương ứng cài requirements:
 
@@ -3481,7 +3552,7 @@ Operation mới `POST /api/v1/posts/{post_id}/views` thay side effect cũ của 
 
 ## 18. Inventory frontend sử dụng API (Frontend API Consumption Inventory)
 
-Bao phủ **67 operations**: **50 Integrated**, **0 Mocked**, **4 Planned**, **13 No Consumer**.
+Bao phủ **68 operations**: **50 Integrated**, **0 Mocked**, **4 Planned**, **14 No Consumer**.
 
 Integrated xác nhận call site trong luồng ứng dụng đang được mount/import từ page; không đồng nghĩa đã chạy browser hoặc production smoke. Chỉ có helper chưa được gọi là No Consumer. Planned cần ý định rõ ràng; Google Deferred thuộc nhóm này. Mocked nghĩa là luồng thay response API bằng mock; các card mẫu độc lập không biến analytics API thật thành Mocked.
 
@@ -3540,6 +3611,7 @@ Bảng ghi call site và các page tới được qua local import/re-export/dyn
 | `GET /api/v1/recommendations/profile-summary` | `recommendations_get_profile_summary` | [features/feed/api.ts :: getUserProfileSummary](../frontend/features/feed/api.ts) | — | No Consumer | Chiều (hoaichieu-eng), Duy (DuyNgBa) | Chỉ có client helper, không tìm thấy caller trong app/components/hooks; No Consumer. |
 | `GET /api/v1/recommendations/trending` | `recommendations_list_trending` | — | — | No Consumer | Chiều (hoaichieu-eng), Duy (DuyNgBa) | Không tìm thấy luồng web gọi operation này. |
 | `GET /api/v1/tags` | `tags_list` | [features/tags/api.ts :: getTags](../frontend/features/tags/api.ts) | [features/tags/useTagCatalog.ts :: getTags](../frontend/features/tags/useTagCatalog.ts)<br>[features/posts/components/PostEditor.tsx :: getTags](../frontend/features/posts/components/PostEditor.tsx)<br>[features/users/screens/CompleteProfilePage.tsx :: getTags](../frontend/features/users/screens/CompleteProfilePage.tsx)<br>[features/users/screens/EditProfilePage.tsx :: getTags](../frontend/features/users/screens/EditProfilePage.tsx)<br>Pages: [app/complete-profile/page.tsx](../frontend/app/complete-profile/page.tsx)<br>[app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/post/[id]/share/page.tsx](../frontend/app/post/[id]/share/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx)<br>[app/profile/[id]/page.tsx](../frontend/app/profile/[id]/page.tsx)<br>[app/profile/edit/page.tsx](../frontend/app/profile/edit/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Chiều (hoaichieu-eng), Duy (DuyNgBa) | Danh mục tên và slug cho bảng tin, trang thẻ, chi tiết bài viết và trình soạn. Onboarding chỉ tải sau khi auth/me xác nhận profile_completed. |
+| `POST /api/v1/tags/suggestions` | `tags_suggest` | — | — | No Consumer | Chiều (hoaichieu-eng) | Na sẽ nối trình soạn bài sau khi API được merge. |
 | `GET /api/v1/tags/trending` | `recommendations_list_trending_tags` | [features/feed/api.ts :: getTrendingTags](../frontend/features/feed/api.ts) | [features/feed/components/TagsPanel.tsx :: getTrendingTags](../frontend/features/feed/components/TagsPanel.tsx)<br>Pages: [app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Chiều (hoaichieu-eng), Duy (DuyNgBa) | Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment. |
 | `GET /api/v1/users/{user_id}` | `users_get_by_id` | — | — | No Consumer | Thiện (Thien-create) | Không tìm thấy luồng web gọi operation này. |
 | `DELETE /api/v1/users/{user_id}/followers/me` | `users_unfollow` | [features/users/api.ts :: unfollowUser](../frontend/features/users/api.ts) | [features/users/FollowButton.tsx :: unfollowUser](../frontend/features/users/FollowButton.tsx)<br>Pages: [app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/profile/[id]/page.tsx](../frontend/app/profile/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đông (QuangDong-2006) | FollowButton trên ProfileHeader và AuthorCard trang chi tiết. |

@@ -1,5 +1,6 @@
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
+from app.core.schemas import ProblemDetails
 from app.db.session import get_db
 from app.modules.auth.dependencies import require_active_verified_user
 from app.modules.users.models import User
@@ -7,7 +8,8 @@ from app.modules.posts.schemas import (
     CreatePostRequest, PostResponse, UpdatePostRequest, SharePostRequest,
     SharePostResponse, LikeResponse, BookmarkResponse,
 )
-from app.modules.posts.tag_schemas import TagResponse
+from app.modules.posts.tag_schemas import TagResponse, TagSuggestionRequest, TagSuggestionResponse
+from app.modules.posts.tag_suggestions import suggest_tags
 from app.modules.moderation.schemas import CreateReportRequest, ReportResponse
 from app.modules.posts import application
 
@@ -21,6 +23,15 @@ def create_post(payload: CreatePostRequest, response: Response, db: Session = De
     post = application.create_post(db, current_user, payload)
     response.headers["Location"] = f"/api/v1/posts/{post.id}"
     return post
+
+
+@tag_router.post("/suggestions", response_model=TagSuggestionResponse, operation_id="tags_suggest",
+                 responses={403: {"model": ProblemDetails, "description": "Active verified account required"}})
+def suggest_post_tags(payload: TagSuggestionRequest, request: Request, db: Session = Depends(get_db),
+                      current_user: User = Depends(require_active_verified_user)):
+    if not current_user.is_verified:
+        raise HTTPException(403, "Verified account required")
+    return suggest_tags(db, current_user, payload, getattr(request.app.state, "tag_embeddings", None))
 
 
 @tag_router.get("", response_model=list[TagResponse], operation_id="tags_list")

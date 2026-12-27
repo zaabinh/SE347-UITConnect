@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     ai_generation_timeout_ms: int = Field(default=20000, ge=1, le=30000)
     ai_draft_daily_limit: int = Field(default=5, ge=1, le=1000)
     ai_global_daily_limit: int = Field(default=50, ge=1, le=100000)
+    semantic_tag_suggestions_enabled: bool = False
     semantic_search_enabled: bool = False
     embedding_precompute_enabled: bool = False
     semantic_threshold: float = Field(default=0.474, ge=0, le=1)

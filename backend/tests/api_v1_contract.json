@@ -646,6 +646,16 @@
       "security": "active_user"
     },
     {
+      "operation_id": "tags_suggest",
+      "method": "POST",
+      "path": "/api/v1/tags/suggestions",
+      "legacy": [],
+      "response": "TagSuggestionResponse",
+      "status": 200,
+      "request": "TagSuggestionRequest",
+      "security": "active_user"
+    },
+    {
       "legacy": [
         "GET /api/posts/trending/tags"
       ],

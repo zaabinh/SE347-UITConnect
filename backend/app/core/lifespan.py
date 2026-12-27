@@ -9,6 +9,7 @@ from sqlalchemy import text
 
 from app.db.session import engine
 from app.core.ai_client import create_client
+from app.modules.posts.tag_suggestions import TagEmbeddings
 from app.core.redis import RedisHealth, create_async_redis, create_redis
 
 logger = logging.getLogger("uvicorn.error")
@@ -22,6 +23,9 @@ async def lifespan(app: FastAPI):
     optional: their clients are only created here and connect on first use.
     """
     app.state.ai_client = create_client(app.state.settings)
+    tag_client = (create_client(app.state.settings)
+                  if app.state.settings.semantic_tag_suggestions_enabled else None)
+    app.state.tag_embeddings = TagEmbeddings(tag_client) if tag_client else None
     app.state.redis = create_redis(app.state.settings)
     app.state.redis_async = create_async_redis(app.state.settings)
     app.state.redis_health = RedisHealth()
@@ -33,6 +37,8 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         # Also runs when startup fails above, so no connection is leaked.
+        if tag_client is not None:
+            await tag_client.close()
         if app.state.ai_client is not None:
             await app.state.ai_client.close()
         if app.state.redis is not None:
