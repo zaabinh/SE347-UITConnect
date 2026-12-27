@@ -1,7 +1,7 @@
 # AI Draft & Discussion: Architecture and API Proposal
 
 > **Issue:** [#7 AI-01](https://github.com/zaabinh/SE347-UITConnect/issues/7) · **PR:** [#11](https://github.com/zaabinh/SE347-UITConnect/pull/11)
-> **Trạng thái:** AI Draft đã triển khai từ AI Service tới giao diện (PR #38, #40, #41, #42), mặc định tắt. Chưa có `RedisUsageLimiter`. Discussion vẫn là Proposed. Cập nhật 27/12/2026.
+> **Trạng thái:** AI Draft đã triển khai từ AI Service tới giao diện (PR #38, #40, #41, #42), mặc định tắt. Đã có `RedisUsageLimiter`. Discussion vẫn là Proposed. Cập nhật 28/12/2026.
 > **Phạm vi:** AI Draft (P0) và Discussion Assistant (P1). Embedding, semantic search và tag suggestion do Chiều phụ trách (#9, #25, PR #29, #30, #32).
 > **Nguồn chuẩn:** Ranh giới hệ thống theo [ARCHITECTURE.md](../development/ARCHITECTURE.md). Public API theo [API_CONTRACT.md](../API_CONTRACT.md). DTO của AI Draft trong file này đã vào contract, DTO của Discussion là **đề xuất để review**.
 
@@ -59,7 +59,7 @@ backend/app/modules/ai/
   schemas.py        Public DTO
   application.py    Điều phối use case
   context.py        Lấy context công khai (chưa có, thuộc Discussion)
-  limits.py         UsageLimiter, FakeUsageLimiter, RedisUsageLimiter (chưa có)
+  limits.py         UsageLimiter, FakeUsageLimiter, RedisUsageLimiter
 backend/app/core/ai_client.py    AIServiceClient dùng chung với embedding
 ai-service/
   generation.py     Router Draft, Discussion
@@ -325,7 +325,8 @@ Các con số là điểm khởi đầu, cần chỉnh theo số đo thực tế
 - **Không hoàn lượt** khi AI Service có thể đã phát sinh token: timeout hoặc mất kết nối sau khi đã gửi, 500, 502, 504, output không hợp lệ, `content_blocked`.
 - Nếu hoàn lượt thất bại vì Redis lỗi, endpoint vẫn trả 503 và lượt đó coi như đã dùng.
 - Redis lỗi thì endpoint AI trả 503. Chức năng khác không bị ảnh hưởng.
-- `FakeUsageLimiter` đếm trong bộ nhớ, dùng cho test và phát triển. Staging và production trả 503 cho tới khi có `RedisUsageLimiter`.
+- `FakeUsageLimiter` đếm trong bộ nhớ, dùng cho test và phát triển. Staging và production dùng `RedisUsageLimiter`; thiếu `REDIS_URL` thì trả 503.
+- Redis giữ quota phải đặt `maxmemory-policy noeviction`. Chính sách tự xóa key có thể xóa bộ đếm và cấp lại quota trong ngày. Khi Redis khởi động lại mà không lưu dữ liệu, bộ đếm trong ngày về 0.
 
 **Giới hạn mỗi request.**
 
@@ -429,7 +430,7 @@ Mỗi lời gọi ghi `request_id`, `feature`, `status`, `prompt_version`, `mode
 | 3 | Bốn thay đổi trên AI Service | Chiều đã merge ở PR #30 |
 | 4 | Gói Gemini | Free với dữ liệu giả trong giai đoạn thử nghiệm |
 | 5 | Quyền riêng tư và người dùng dưới 18 tuổi | Chưa giải quyết. Chưa bật cho người dùng thật |
-| 6 | Redis | Bình đã bàn giao client dùng chung ở PR #48. Duy làm `RedisUsageLimiter`. Cần chốt việc mất số đếm khi Redis khởi động lại trước khi bật ở production |
+| 6 | Redis | Bình đã bàn giao client dùng chung ở PR #48. Đã có `RedisUsageLimiter`. Cần chốt việc mất số đếm khi Redis khởi động lại trước khi bật ở production |
 | 7 | Hoàn lượt khi AI Service chưa xử lý request | Bình đã duyệt ở PR #41 |
 
 ## 11. Thứ tự triển khai
@@ -438,6 +439,6 @@ Mỗi lời gọi ghi `request_id`, `feature`, `status`, `prompt_version`, `mode
 2. **Đã xong, AI Service (PR #40):** `GeminiProvider`, chạy thử local với dữ liệu giả.
 3. **Đã xong, CoreAPI (PR #41):** module `ai`, `UsageLimiter`, `POST /api/v1/ai/drafts`, cập nhật OpenAPI theo quy trình API-01.
 4. **Đã xong, frontend (PR #42):** khung "Soạn nháp với AI", mặc định ẩn.
-5. **Tiếp theo:** `RedisUsageLimiter`, chạy trọn luồng với Gemini thật và bộ đánh giá ở mục 9.
+5. **Tiếp theo:** chạy trọn luồng với Gemini thật và bộ đánh giá ở mục 9. `RedisUsageLimiter` đã có.
 6. **Sau đó:** Discussion Assistant ở cả hai phía.
 7. **Bàn giao cho Bình:** README, `.env.example`, kết quả test và số đo.

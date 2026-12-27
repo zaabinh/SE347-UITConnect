@@ -4103,7 +4103,7 @@ Chỉ có AI Draft. Discussion Assistant chưa triển khai. CoreAPI là nơi du
 | Không kết nối được AI Service, AI Service trả 429 (bận), 503 (chưa sẵn sàng) hoặc từ chối request trước khi sinh nội dung | Không, hoàn lại cả lượt của user và lượt chung |
 | CoreAPI chưa gửi request: input sai, tính năng tắt, hết slot, đang cooldown | Không |
 
-Bộ đếm hiện nằm trong bộ nhớ của một process và chỉ dùng ở development/test. Ở staging/production endpoint trả 503 cho tới khi có bộ đếm Redis dùng chung, kể cả khi `AI_DRAFT_ENABLED=true`. Giai đoạn thử nghiệm chỉ dùng dữ liệu giả, không bật cho người dùng thật.
+Ở staging/production bộ đếm nằm trong Redis và dùng chung cho mọi instance. Thiếu `REDIS_URL` hoặc Redis lỗi thì endpoint trả 503, kể cả khi `AI_DRAFT_ENABLED=true`. Ở development/test bộ đếm nằm trong bộ nhớ của một process. Giai đoạn thử nghiệm chỉ dùng dữ liệu giả, không bật cho người dùng thật.
 
 ### `POST /api/v1/ai/drafts` — Tạo bản nháp bài viết bằng AI
 
