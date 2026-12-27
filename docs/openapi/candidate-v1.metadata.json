@@ -6,7 +6,7 @@
   },
   "generator": "FastAPI create_app().openapi(), sorted JSON, UTF-8, LF",
   "notes": "Unapproved candidate only. Keep approved-v1 as the compatibility baseline; team acceptance is separate from breaking-change review.",
-  "sha256": "be845753abb1748f3f4b9661686ba7ce95f677dbc7e1ea243cdef1063b5328c1",
-  "source_commit": "648fd1613e9bcde199ed9f24b2334268cbc266d8",
+  "sha256": "c748c43c71684d7959249316a9b6c4bafcf3694b1f07dd3a0ee6a9852419cfcc",
+  "source_commit": "3bc3f8479a34b83442f959c7fe07f96e59aed89f",
   "status": "candidate"
 }
