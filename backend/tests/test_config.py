@@ -1,6 +1,7 @@
 import os
 import subprocess
 import sys
+import traceback
 
 import pytest
 from pydantic import ValidationError
@@ -111,3 +112,50 @@ def test_production_fails_before_startup_side_effects(config_env, monkeypatch, e
     assert "Production requires" in result.stderr
     assert "DB_TOUCHED" not in result.stderr
     assert "SERVER_STARTED" not in result.stderr
+
+
+def test_redis_is_off_by_default(config_env):
+    assert Settings(_env_file=None).redis_url.get_secret_value() == ""
+
+
+@pytest.mark.parametrize(("environment", "url"), [
+    ("development", ""), ("production", ""), ("staging", "  "),
+    ("development", "redis://redis:6379/0"),
+    ("development", "redis://cache.example.com:6379"),
+    ("staging", "redis://red-abc123:6379"),
+    ("production", "redis://red-abc123:6379"),
+    ("production", "rediss://user:hidden@cache.example.com:6380/0"),
+])
+def test_redis_url_accepts_safe_addresses(config_env, monkeypatch, environment, url):
+    monkeypatch.setenv("APP_ENV", environment)
+    monkeypatch.setenv("JWT_SECRET_KEY", "e63b84e876a9b70b95f28476eb5933f911f08ed2043439c6b")
+    monkeypatch.setenv("REDIS_URL", url)
+    assert Settings(_env_file=None).redis_url.get_secret_value() == url.strip()
+
+
+@pytest.mark.parametrize(("environment", "url"), [
+    ("development", "http://:{p}@cache"),
+    ("development", "cache:6379?{p}"),
+    ("development", "redis://:{p}@"),
+    ("development", "redis://:{p}@cache:port"),
+    ("development", "redis://user:{p}/rest@cache"),  # An unescaped "/" ends the host part early.
+    ("development", "redis://:{p}@cache?socket_timeout=100"),  # Would override the client's limits.
+    ("development", "rediss://:{p}@cache?ssl_cert_reqs=none"),  # Would skip certificate checks.
+    ("staging", "redis://:{p}@cache.example.com"),
+    ("production", "redis://:{p}@10.0.0.5:6379"),
+    ("production", "redis://:{p}@[2001:db8::1]:6379"),
+])
+def test_redis_url_rejects_unsafe_addresses_without_showing_them(config_env, monkeypatch, environment, url):
+    monkeypatch.setenv("APP_ENV", environment)
+    monkeypatch.setenv("JWT_SECRET_KEY", "e63b84e876a9b70b95f28476eb5933f911f08ed2043439c6b")
+    monkeypatch.setenv("REDIS_URL", url.format(p="private-password"))
+    with pytest.raises(ValidationError, match="REDIS_URL") as error:
+        Settings(_env_file=None)
+    # The printed traceback also contains chained errors, which can quote parts of a URL.
+    printed = "".join(traceback.format_exception(error.value))
+    assert "private-password" not in printed and "example.com" not in printed
+
+
+def test_redis_password_is_hidden_in_settings(config_env, monkeypatch):
+    monkeypatch.setenv("REDIS_URL", "redis://:private-password@cache")
+    assert "private-password" not in repr(Settings(_env_file=None))
