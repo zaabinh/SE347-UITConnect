@@ -3,7 +3,7 @@
 import asyncio
 import json
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -24,6 +24,7 @@ from app.core.security import _create_token, create_access_token, create_refresh
 from app.db.base import Base
 from app.db.session import get_db
 from app.db.uow import UnitOfWork
+from app.modules.auth.models import AuthSession
 from app.modules.moderation.models import Report
 from app.modules.notifications.models import Notification
 from app.modules.notifications.repository import NotificationRepository
@@ -61,6 +62,9 @@ def data(sessions):
         people['admin'] = user('admin', 'admin')
         db.add_all(people.values())
         db.flush()
+        # Each person has one signed-in session, whose ID equals the user ID (see bearer).
+        db.add_all(AuthSession(id=item.id, user_id=item.id, refresh_token=f'digest-{name}',
+                               expires_at=datetime.utcnow() + timedelta(days=1)) for name, item in people.items())
         post = Post(user_id=people['owner'].id, title='Realtime post', content='Body', status='active')
         db.add(post)
         db.commit()
@@ -87,7 +91,8 @@ def client(sessions, tmp_path, monkeypatch):
 
 
 def bearer(user_id, role='Student'):
-    return create_access_token(user_id, 'user@example.test', role)
+    """Access token of the session that the `data` fixture created for this user."""
+    return create_access_token(user_id, 'user@example.test', role, user_id)
 
 
 def headers(user_id):
@@ -153,8 +158,9 @@ def test_first_message_must_authenticate(client, message, code):
 
 
 def test_refresh_and_expired_tokens_and_silence_are_rejected(client, data, monkeypatch):
-    expired = _create_token({'sub': data['owner'], 'type': 'access'}, timedelta(seconds=-5))
-    for token in (create_refresh_token(data['owner'])[0], expired):
+    expired = _create_token({'sub': data['owner'], 'type': 'access', 'sid': data['owner']}, timedelta(seconds=-5))
+    without_session = _create_token({'sub': data['owner'], 'type': 'access'}, timedelta(minutes=5))
+    for token in (create_refresh_token(data['owner'], data['owner'])[0], expired, without_session):
         with client.websocket_connect(URL, headers=ORIGIN) as ws:
             ws.send_json({'type': 'auth', 'token': token})
             assert closed_with(ws) == 4401
@@ -163,7 +169,9 @@ def test_refresh_and_expired_tokens_and_silence_are_rejected(client, data, monke
         assert closed_with(ws) == 4408
 
 
-@pytest.mark.parametrize('change', [{'status': 'banned'}, {'status': 'deleted'}, {'username': None}])
+@pytest.mark.parametrize('change', [
+    {'status': 'banned'}, {'status': 'deleted'}, {'username': None}, {'is_verified': False},
+])
 def test_accounts_refused_by_rest_cannot_connect(client, sessions, data, change):
     with sessions() as db:
         for field, value in change.items():
@@ -183,7 +191,7 @@ def test_disabled_realtime_tells_clients_to_stop(client, data, monkeypatch):
 # Session lifetime
 
 def test_expiry_is_enforced_while_the_client_keeps_sending(client, data):
-    token = _create_token({'sub': data['viewer'], 'type': 'access'}, timedelta(seconds=2))
+    token = _create_token({'sub': data['viewer'], 'type': 'access', 'sid': data['viewer']}, timedelta(seconds=2))
     with client.websocket_connect(URL, headers=ORIGIN) as ws:
         ws.send_json({'type': 'auth', 'token': token})
         wait_for(ws, 'ready')
@@ -196,7 +204,7 @@ def test_expiry_is_enforced_while_the_client_keeps_sending(client, data):
 
 
 def test_new_token_extends_the_session_and_must_match_the_user(client, data):
-    token = _create_token({'sub': data['viewer'], 'type': 'access'}, timedelta(seconds=2))
+    token = _create_token({'sub': data['viewer'], 'type': 'access', 'sid': data['viewer']}, timedelta(seconds=2))
     with client.websocket_connect(URL, headers=ORIGIN) as ws:
         ws.send_json({'type': 'auth', 'token': token})
         wait_for(ws, 'auth.expiring')
@@ -205,6 +213,43 @@ def test_new_token_extends_the_session_and_must_match_the_user(client, data):
         while time.monotonic() < deadline:
             assert ws.receive_json()['type'] == 'heartbeat'
         ws.send_json({'type': 'auth', 'token': bearer(data['other'])})
+        assert closed_with(ws) == 4401
+
+
+def end_session(sessions, user_id):
+    """Remove the session directly in the database, without any realtime signal."""
+    with sessions() as db:
+        db.delete(db.get(AuthSession, user_id))
+        db.commit()
+
+
+def test_a_token_of_an_ended_session_cannot_connect(client, sessions, data):
+    end_session(sessions, data['viewer'])
+    with client.websocket_connect(URL, headers=ORIGIN) as ws:
+        ws.send_json({'type': 'auth', 'token': bearer(data['viewer'])})
+        assert closed_with(ws) == 4401
+
+
+def test_signing_out_a_device_closes_only_its_connections(client, sessions, data):
+    phone = str(uuid4())
+    with sessions() as db:
+        db.add(AuthSession(id=phone, user_id=data['viewer'], refresh_token='digest-phone',
+                           expires_at=datetime.utcnow() + timedelta(days=1)))
+        db.commit()
+    with Socket(client, data['viewer']) as laptop, client.websocket_connect(URL, headers=ORIGIN) as ws:
+        ws.send_json({'type': 'auth', 'token': create_access_token(data['viewer'], 'user@example.test', 'Student', phone)})
+        wait_for(ws, 'ready')
+        response = client.delete(f'/api/v1/auth/sessions/{phone}', headers=headers(data['viewer']))
+        assert response.status_code == 204, response.text
+        assert closed_with(ws) == 4401
+        laptop.send_json({'type': 'subscribe', 'topic': f"post:{data['post']}"})
+        wait_for(laptop, 'subscribed')
+
+
+def test_a_renewed_token_must_belong_to_an_active_session(client, data):
+    with Socket(client, data['viewer']) as ws:
+        ws.send_json({'type': 'auth', 'token': create_access_token(
+            data['viewer'], 'user@example.test', 'Student', str(uuid4()))})
         assert closed_with(ws) == 4401
 
 
@@ -230,6 +275,12 @@ def test_periodic_check_catches_changes_without_a_signal(fast_recheck, client, s
             db.get(User, data['viewer']).status = 'banned'
             db.commit()
         assert closed_with(ws) == 4403
+
+
+def test_periodic_check_notices_an_ended_session(fast_recheck, client, sessions, data):
+    with Socket(client, data['viewer']) as ws:
+        end_session(sessions, data['viewer'])
+        assert closed_with(ws) == 4401
 
 
 def test_message_rate_and_protocol_errors_close_only_that_socket(client, data):

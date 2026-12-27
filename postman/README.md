@@ -37,7 +37,7 @@ These values are empty in every checked-in export.
 ## What to run
 
 - **00 - System & Health:** root, health and framework OpenAPI smoke, no login.
-- **01–12:** the complete domain catalog, **73 unique REST operations** including
+- **01–12:** the complete domain catalog, **77 unique REST operations** including
   the two system operations. Catalog requests outside 00 skip unless
   `run_catalog=true`. Select individual requests after supplying their resource
   prerequisites; catalog order is a reference, not an integration workflow.
@@ -56,8 +56,8 @@ These values are empty in every checked-in export.
   a pending report is checked inside D before its terminal moderation.
 - **99 - Cleanup & Logout:** run last. Deletes only captured posts/share/tag;
   admin deletes posts with comments. Verifies deletion and rejected refresh
-  after logout, then logs out peer/admin. Access JWTs remain usable until expiry
-  according to the current backend policy; logout revokes the refresh session.
+  after logout, then logs out peer/admin. Logout revokes the session, so its access
+  JWT is rejected as well.
 
 For an ordinary full collection run leave `run_catalog=false`. This runs 00,
 90, 91 and 99, with explicitly gated requests skipped. Running A alone leaves
@@ -92,7 +92,7 @@ inspected locally because runner tools may include request/response data.
 
 ## Variables and opt-in requests
 
-Only local origins and the four `false` execution flags have checked-in values.
+Only local origins and the three `false` execution flags have checked-in values.
 Credentials, tokens, resource IDs, filenames and remote origins are blank.
 
 | Variables | Configuration |
@@ -100,21 +100,26 @@ Credentials, tokens, resource IDs, filenames and remote origins are blank.
 | `base_url`, `frontend_url` | API and frontend origins; set both for Staging/VPS yourself |
 | `admin_email`, `admin_password` | Existing isolated local admin credentials; required for the complete run |
 | `run_id`, `user_*`, `peer_*` | Scenario A creates unique accounts and credentials at runtime; catalog-only login can use manually configured test accounts |
-| `access_token`, `refresh_token`, `peer_*_token`, `admin_*_token` | Captured separately by login; refresh updates returned tokens without assuming rotation; cleanup clears token variables |
+| `access_token`, `refresh_token`, `peer_*_token`, `admin_*_token` | Captured separately by login; every refresh returns a new refresh token, which replaces the old one; cleanup clears token variables |
 | `user_id`, `target_user_id`, `target_username` | Captured from completed profiles; peer is the target for follow/ban |
 | `post_id`, `shared_post_id`, `comment_id`, `reply_id`, `tag_id`, `tag_name`, `report_id`, `comment_report_id`, `notification_id` | Captured from created resources or this run's notification; no arbitrary first notification is deleted |
 | `run_catalog` | `true` explicitly enables the unordered domain catalog; use individual requests |
-| `run_disabled`, `verification_token` | Enables the two verification **stub-contract** requests; a 200 means disabled behavior, not verified email |
-| `run_external`, `code`, `reset_token`, `new_password` | Enables manual OAuth/email/reset and AI Draft requests. Supply valid provider configuration server-side and a fresh code/token. OAuth redirects are not followed. Never run real email delivery without separate authorization |
+| `run_external`, `code`, `verification_token`, `reset_token`, `new_password` | Enables manual OAuth/email verification/reset, change-password and AI Draft requests. Supply valid provider configuration server-side and a fresh code/token. OAuth redirects are not followed. Never run real email delivery without separate authorization |
 | `run_media`, `image_file` | Enables media requests. For the legacy multipart upload, use an absolute JPEG/PNG path and configure Postman's file access. Match the part Content-Type to the image. |
 | `run_catalog`, `run_media`, `media_id` | Enable both flags for the four private R2 cover operations. Use a test account and development buckets. Match the intent to the file and set `media_id` from your own intent. PUT the raw file to the signed URL with the specified Content-Type and no API credentials before completion. Never save signed URLs. |
 | `run_media_delete` | Also enable this flag to delete your own unattached test cover. |
 | `uploaded_image_url` | Captured upload URL. Local filesystem files have no delete operation; dispose of this test storage separately |
+| `session_id` | Captured by `auth_list_sessions` from a session other than the current one; used by `auth_revoke_session` |
 | `expired_access_token` | Optional genuinely expired access JWT; never put a JWT signing secret in Postman |
 
 No automatic background refresh hides 401s. The audit did not test rate limits.
-AI requests and media upload intents have quotas. Register currently marks the user
-verified; email verification is disabled. Forgot-password queues an outbox event
+Auth endpoints, AI requests and media upload intents return 429 when their limits
+are exceeded.
+
+Accounts must verify their email before login, so A02 and A09 return 403 until
+the accounts from A01 and A08 are verified. In the disposable test database, run
+`UPDATE users SET is_verified = 1 WHERE email LIKE 'pm[_]%@example.com'` after
+each of the two requests. Forgot-password queues an outbox event
 and returns 202, which is not evidence of delivery. Keep the outbox worker off
 for ordinary API regression. Actual Resend/OAuth and private R2 integration need
 their own authorized environment and are not covered by a successful local run.
@@ -126,10 +131,13 @@ there is no database reset command in this collection.
 
 ## Coverage and observed verification
 
+The numbers below are from an earlier audit of 63 operations. They were not
+measured again after the media, tag and auth changes; the catalog now has 77.
+
 | Catalog domain | Unique REST operations | HTTP exercised in this audit |
 | --- | ---: | ---: |
 | System | 2 | 2 |
-| Authentication | 11 | 5 |
+| Authentication | 15 | 5 |
 | Users & Profiles | 8 | 8 |
 | Posts | 6 | 6 |
 | Tags | 2 | 2 |
@@ -141,9 +149,9 @@ there is no database reset command in this collection.
 | Notifications | 5 | 3 |
 | Moderation & Admin | 12 | 12 |
 | AI | 1 | 0 |
-| **Total** | **73** | **56** |
+| **Total** | **77** | **56** |
 
-The collection has **166 requests**: catalog plus workflow/negative/cleanup
+The collection has **170 requests**: catalog plus workflow/negative/cleanup
 variants and one framework `/openapi.json` request (not a REST operation).
 
 ### Historical audit before AI and R2

@@ -45,9 +45,10 @@ def envelope(event_type: str, data: dict | None = None, topic: str | None = None
 class Connection:
     """One authenticated socket. Only the event loop may touch it."""
 
-    def __init__(self, user_id: str, expires_at: float):
+    def __init__(self, user_id: str, expires_at: float, session_id: str = ''):
         self.user_id = user_id.lower()
         self.expires_at = expires_at
+        self.session_id = session_id  # The sign-in that its token belongs to.
         self.reauthenticated = asyncio.Event()
         self.topics: set[str] = set()
         self.pending: set[str] = set()
@@ -88,7 +89,7 @@ class RealtimeHub:
         return self.loop is not None
 
     async def start(self, authorize, redis_url: str = '', channel: str = '') -> None:
-        """`authorize(connections)` returns {connection: None or {topic: error code or None}}."""
+        """`authorize(connections)` returns {connection: close code or {topic: error code or None}}."""
         self._reset()
         self.authorize = authorize
         self.loop = asyncio.get_running_loop()
@@ -204,8 +205,8 @@ class RealtimeHub:
 
     def _apply(self, decisions: dict) -> None:
         for connection, topics in decisions.items():
-            if topics is None:
-                connection.close(CLOSE_FORBIDDEN)
+            if isinstance(topics, int):
+                connection.close(topics)
                 continue
             for topic, error in topics.items():
                 if error and topic in connection.topics and topic not in connection.pending:

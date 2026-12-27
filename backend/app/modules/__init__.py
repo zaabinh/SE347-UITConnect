@@ -1,5 +1,7 @@
 from app.modules.moderation.models import AdminAuditLog, Report
-from app.modules.auth.models import AuthSession, EmailVerificationToken, PasswordResetToken
+from app.modules.auth.models import (
+    AuthCallbackCode, AuthSession, EmailVerificationToken, PasswordResetToken,
+)
 from app.modules.posts.models import Bookmark, Post, PostLike, PostShare, PostTag, PostView, Tag
 from app.modules.comments.models import Comment
 from app.modules.users.models import Follow, User
@@ -16,6 +18,7 @@ __all__ = [
     "User",
     "AdminAuditLog",
     "AuthSession",
+    "AuthCallbackCode",
     "Post",
     "Comment",
     "EmailVerificationToken",

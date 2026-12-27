@@ -2,10 +2,11 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from datetime import datetime, timedelta
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import sessionmaker
 
 
@@ -13,8 +14,9 @@ def verify_api(engine):
     assert engine.dialect.name == 'mssql'
     assert engine.url.database.startswith('UITConnect_Alembic_Verify_')
     from app.factory import create_app
-    from app.core.security import create_access_token
+    from app.core.security import create_access_token, create_refresh_token, hash_token
     from app.db.session import get_db
+    from app.modules.auth.models import AuthCallbackCode, AuthSession, PasswordResetToken
     from app.modules.users.models import User
     from app.modules.posts.models import PostLike, PostShare, PostView
     from app.modules.moderation.models import AdminAuditLog, Report
@@ -25,15 +27,24 @@ def verify_api(engine):
                      email=f'api_probe_{index}@example.test', full_name=f'API probe {index}',
                      password_hash=uuid4().hex, role='admin' if index == 0 else 'Student',
                      status='active', provider='local', is_verified=True) for index in range(3)]
+    # Each account is signed in once; the session has the account's ID.
+    refresh_tokens = [create_refresh_token(user.id, user.id) for user in accounts]
+    reset_token = uuid4().hex + uuid4().hex[:8]
     with sessions.begin() as db:
         db.add_all(accounts)
+        db.flush()
+        db.add_all(AuthSession(id=user.id, user_id=user.id, refresh_token=hash_token(token),
+                               expires_at=expires_at.replace(tzinfo=None))
+                   for user, (token, expires_at) in zip(accounts, refresh_tokens))
+        db.add(PasswordResetToken(user_id=accounts[1].id, token=hash_token(reset_token),
+                                  expires_at=datetime.utcnow() + timedelta(minutes=5)))
 
     app = create_app()
     def get_test_db():
         with sessions() as db:
             yield db
     app.dependency_overrides[get_db] = get_test_db
-    headers = [{'Authorization': 'Bearer ' + create_access_token(user.id, user.email, user.role)} for user in accounts]
+    headers = [{'Authorization': 'Bearer ' + create_access_token(user.id, user.email, user.role, user.id)} for user in accounts]
 
     def count(model):
         with sessions() as db:
@@ -100,4 +111,35 @@ def verify_api(engine):
             results = list(pool.map(report, range(2)))
         assert sorted(response.status_code for response in results) == [201, 409], [response.text for response in results]
         assert count(Report) == reports_before + 1
+
+        # Two requests with the same one-time token: SQL Server must let exactly one through.
+        def race(url, body):
+            def send(_):
+                with closing(TestClient(app, raise_server_exceptions=False)) as requester:
+                    return requester.post('/api/v1/auth/' + url, json=body).status_code
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                return sorted(pool.map(send, range(2)))
+
+        assert race('refresh', {'refresh_token': refresh_tokens[2][0]}) == [200, 401]
+        listed = client.get('/api/v1/auth/sessions', headers=headers[2])
+        assert [(item['id'], item['is_current']) for item in listed.json()] == [(accounts[2].id, True)], listed.text
+        assert race('reset-password', {'token': reset_token, 'password': 'new-password'}) == [200, 400]
+        assert client.get('/api/v1/auth/me', headers=headers[1]).status_code == 401, 'A reset ends every session.'
+        assert client.delete(f'/api/v1/auth/sessions/{accounts[2].id}', headers=headers[2]).status_code == 204
+        assert client.get('/api/v1/auth/me', headers=headers[2]).status_code == 401
+
+    # A sign-in code points to both the user and the session; deleting the user must remove both.
+    user = User(username='code_probe', email='code_probe@example.test', full_name='Code probe', password_hash='x')
+    with sessions.begin() as db:
+        db.add(user)
+        db.flush()
+        session = AuthSession(user_id=user.id, refresh_token=uuid4().hex, expires_at=datetime.utcnow())
+        db.add(session)
+        db.flush()
+        db.add(AuthCallbackCode(code_hash=uuid4().hex, session_id=session.id, user_id=user.id,
+                                next_path='/feed', expires_at=datetime.utcnow()))
+    with sessions.begin() as db:
+        db.execute(delete(User).where(User.id == user.id))
+    assert count(AuthCallbackCode) == 0
+    print('PASS: concurrent refresh and password reset have one winner; sessions list, revoke and cascade correctly.')
     print('PASS: real SQL Server HTTP contracts, private DTO filtering, read-only GET, atomic shares and concurrent idempotent likes/reports.')

@@ -1,6 +1,6 @@
 # UITConnect V2 — REST API Contract v1
 
-<!-- OPENAPI_CONTRACT_SHA256: dc73e8be7e90d0b2656610bfd01e582d577f3d9c41dceed5505dae2831203cf6 -->
+<!-- OPENAPI_CONTRACT_SHA256: 87f718a7ed49e1d16d8fc38e99e71e8630ab1bf0f008c97ae535ae4fbd5507dc -->
 
 > Tài liệu REST API có thẩm quyền duy nhất, viết theo router đã đăng ký, DTO và application/domain service. OpenAPI 3.1 được sinh từ ứng dụng tại `/openapi.json`; không có bản OpenAPI viết tay cạnh tranh. Giá trị ID/token trong ví dụ chỉ minh họa, không phải credential dùng được.
 
@@ -8,9 +8,9 @@
 
 UITConnect V2 dùng Modular Monolith: FastAPI/Pydantic v2 → application service → domain/repository → SQLAlchemy/SQL Server, Unit of Work và Transactional Outbox. Central router chỉ ghép module; router không sở hữu commit. Unified entrypoint vẫn là `python -m app`.
 
-Base URL local: `http://localhost:8000`; API nghiệp vụ: `{BASE_URL}/api/v1`. Frontend dùng cấu hình API origin tương ứng. Có **71 endpoint nghiệp vụ**, **73 REST operations** nếu tính `GET /` và `GET /health`. Swagger `/docs`, ReDoc `/redoc`, OpenAPI `/openapi.json` và static `/uploads/{filename}` là hạ tầng do framework phục vụ, không được tính thành operation REST trong bảng OpenAPI. Không có alias endpoint cũ hoặc route business ngoài `/api/v1`.
+Base URL local: `http://localhost:8000`; API nghiệp vụ: `{BASE_URL}/api/v1`. Frontend dùng cấu hình API origin tương ứng. Có **75 endpoint nghiệp vụ**, **77 REST operations** nếu tính `GET /` và `GET /health`. Swagger `/docs`, ReDoc `/redoc`, OpenAPI `/openapi.json` và static `/uploads/{filename}` là hạ tầng do framework phục vụ, không được tính thành operation REST trong bảng OpenAPI. Không có alias endpoint cũ hoặc route business ngoài `/api/v1`.
 
-Request/response thường là `application/json`; avatar dùng `multipart/form-data`, ảnh bìa dùng PUT binary tới R2; lỗi là `application/problem+json`; redirect OAuth là 307; 204 không có body. Bearer access JWT được gửi qua `Authorization`; refresh token trong JSON chỉ dùng cho refresh/logout. Không đổi kiến trúc JWT/session/OAuth trong đợt chuẩn hóa này.
+Request/response thường là `application/json`; avatar dùng `multipart/form-data`, ảnh bìa dùng PUT binary tới R2; lỗi là `application/problem+json`; redirect OAuth là 307; 204 không có body. Bearer access JWT được gửi qua `Authorization`; refresh token trong JSON chỉ dùng cho refresh/logout. Google callback chỉ mang one-time code; frontend đổi code tại `/api/v1/auth/google/exchange`, không có token trong URL.
 
 Hai endpoint hạ tầng cũng có contract dưới đây.
 
@@ -70,7 +70,7 @@ Ví dụ request: `GET /health`; body không gửi.
 
 Paths chữ thường, plural resource, kebab-case, không trailing slash. Method/path sai không tự chuyển sang alias v1; trailing slash không thuộc hợp đồng. `operation_id` duy nhất, khai báo rõ theo `{domain}_{operation}`. GET chỉ đọc; POST tạo tài nguyên/sự kiện; PUT đặt trạng thái đích; PATCH sửa một phần; DELETE bỏ tài nguyên/membership.
 
-Success: 200 đọc/cập nhật có representation, 201 tạo, 202 đã tiếp nhận async, 204 không body; OAuth 307. Error chuẩn: 400 quy tắc nghiệp vụ, 401 xác thực, 403 quyền, 404 thiếu, 409 xung đột, 413 upload lớn, 422 validation, 429 bị giới hạn nếu tầng triển khai áp dụng, 500 lỗi nội bộ. 503 do endpoint AI hoặc endpoint media trả khi dịch vụ phía sau tạm thời không dùng được. API chưa có rate limiter chung. Tạo upload intent có quota theo tài khoản và trả 429 khi vượt giới hạn; endpoint AI có quota theo ngày và trả 429 kèm Retry-After (mục 22). 405 cho method không được hỗ trợ.
+Success: 200 đọc/cập nhật có representation, 201 tạo, 202 đã tiếp nhận async, 204 không body; OAuth 307. Error chuẩn: 400 quy tắc nghiệp vụ, 401 xác thực, 403 quyền, 404 thiếu, 409 xung đột, 413 upload lớn, 422 validation, 429 bị giới hạn nếu tầng triển khai áp dụng, 500 lỗi nội bộ. 503 do endpoint AI hoặc endpoint media trả khi dịch vụ phía sau tạm thời không dùng được. Các endpoint auth có rate limit (mục 4), tạo upload intent có quota theo tài khoản (mục 11) và endpoint AI có quota theo ngày (mục 22); auth và AI trả 429 kèm Retry-After, upload trả 429 khi vượt giới hạn. Các endpoint khác chưa có rate limiter. 405 cho method không được hỗ trợ.
 
 **Quyền hiển thị V của post:** deleted/không tồn tại → 404; active → được đọc/tương tác bởi active user; pending/rejected → chỉ tác giả hoặc admin, người khác 403. Kiểm tra này cũng áp dụng views/like/bookmark/share/report/comment. Similar chỉ lấy nguồn active và trả rỗng nếu không active (mục 8). Quyền sửa post vẫn chỉ tác giả; quyền xóa tác giả/admin và giới hạn comment ở mục 6.
 
@@ -102,17 +102,21 @@ Success: 200 đọc/cập nhật có representation, 201 tạo, 202 đã tiếp 
 | `DELETE` | `/api/v1/admin/users/{user_id}/ban` | Thiết lập user active | admin | `Không có` | `AdminUserResponse` | 200 |
 | `PUT` | `/api/v1/admin/users/{user_id}/ban` | Thiết lập user bị ban | admin | `BanUserRequest` | `AdminUserResponse` | 200 |
 | `POST` | `/api/v1/ai/drafts` | Tạo bản nháp bài viết bằng AI | active_user | `AIDraftRequest` | `AIDraftResponse` | 200 |
+| `POST` | `/api/v1/auth/change-password` | Đổi password khi đã đăng nhập | authenticated | `ChangePasswordRequest` | `MessageResponse` | 200 |
 | `POST` | `/api/v1/auth/forgot-password` | Yêu cầu đặt lại password | public | `ForgotPasswordRequest` | `MessageResponse` | 202 |
 | `GET` | `/api/v1/auth/google/callback` | Nhận Google OAuth callback | public | `Không có` | `Redirect + Location` | 307 |
+| `POST` | `/api/v1/auth/google/exchange` | Đổi one-time callback code | public | `OAuthExchangeRequest` | `OAuthExchangeResponse` | 200 |
 | `GET` | `/api/v1/auth/google/login` | Bắt đầu Google OAuth | public | `Không có` | `Redirect + Location` | 307 |
 | `POST` | `/api/v1/auth/login` | Đăng nhập | public | `LoginRequest` | `TokenResponse` | 200 |
 | `POST` | `/api/v1/auth/logout` | Đăng xuất session | public | `LogoutRequest` | `Không body` | 204 |
 | `GET` | `/api/v1/auth/me` | Đọc định danh session hiện tại | authenticated | `Không có` | `CurrentUserIdentityResponse` | 200 |
 | `POST` | `/api/v1/auth/refresh` | Làm mới access token | public | `RefreshTokenRequest` | `TokenResponse` | 200 |
 | `POST` | `/api/v1/auth/register` | Đăng ký tài khoản | public | `RegisterRequest` | `VerificationResponse` | 201 |
-| `POST` | `/api/v1/auth/resend-verification` | Gửi lại xác minh — hiện tắt | public | `ResendVerificationRequest` | `VerificationResponse` | 200 |
+| `POST` | `/api/v1/auth/resend-verification` | Gửi lại email xác minh | public | `ResendVerificationRequest` | `VerificationResponse` | 200 |
 | `POST` | `/api/v1/auth/reset-password` | Đặt lại password | public | `ResetPasswordRequest` | `MessageResponse` | 200 |
-| `POST` | `/api/v1/auth/verify-email` | Xác minh email — hiện tắt | public | `VerifyEmailRequest` | `MessageResponse` | 200 |
+| `GET` | `/api/v1/auth/sessions` | Liệt kê session đang hoạt động | authenticated | `Không có` | `AuthSessionResponse[]` | 200 |
+| `DELETE` | `/api/v1/auth/sessions/{session_id}` | Thu hồi một session | authenticated | `Không có` | `Không body` | 204 |
+| `POST` | `/api/v1/auth/verify-email` | Xác minh email | public | `VerifyEmailRequest` | `MessageResponse` | 200 |
 | `GET` | `/api/v1/feed` | Đọc feed và tìm kiếm | active_user | `Không có` | `PostListResponse` | 200 |
 | `POST` | `/api/v1/media/images` | Upload ảnh lên filesystem | authenticated | `multipart:file` | `UploadImageResponse` | 201 |
 | `POST` | `/api/v1/media/upload-intents` | Khởi tạo upload ảnh bìa | active_user | `CreateUploadIntentRequest` | `UploadIntentResponse` | 201 |
@@ -166,9 +170,21 @@ Nhãn auth trong bảng được định nghĩa chính xác ở mục 14; public
 
 ## 4. Hợp đồng API xác thực (Authentication API Contracts)
 
-Email verification hiện **tắt**: register tạo is_verified=true; verify/resend chỉ validate request rồi trả thông điệp tạm tắt. `require_active_verified_user` là tên helper lịch sử: hiện thực kiểm tra active + profile completed, không kiểm tra is_verified. Không quảng bá các token verification trong ví dụ thành chức năng có sẵn. Profile completion chuyển sang mục Users tại `PUT /api/v1/users/me/profile-completion`.
+Tài khoản local phải xác minh email trước khi đăng nhập. Luồng: register → worker Outbox gửi liên kết `FRONTEND_URL/verify-email?token=...` → frontend gọi verify-email → login. Email chỉ được gửi khi Outbox worker đang chạy; response thành công của register, resend-verification và forgot-password nghĩa là đã xếp hàng, không phải đã giao. `require_active_verified_user` kiểm tra user active, email đã xác minh và profile đã hoàn thành. Profile completion nằm ở mục Users tại `PUT /api/v1/users/me/profile-completion`.
 
-Google callback mặc định mới là `http://localhost:8000/api/v1/auth/google/callback` (hoặc origin công khai tương ứng). Operator phải cập nhật `GOOGLE_REDIRECT_URI` và Authorized redirect URI của Google Cloud cùng lúc deploy. Google redirect giữ query token như trước; đây là giới hạn bảo mật hiện hữu của luồng, không phải OAuth redesign. Không có state/PKCE hay cookie-session mới được cam kết ở v1.
+**Session và token:** mỗi lần đăng nhập tạo một AuthSession. Access token mang ID của session (`sid`) và bị từ chối ngay khi session bị thu hồi, đăng xuất hoặc hết hạn; access token cũ không có `sid` nhận 401 và client cần refresh. Refresh token chỉ dùng một lần. DB chỉ lưu SHA-256 của refresh token, token xác minh, reset token và one-time code.
+
+**Rate limit** (cửa sổ mặc định 60 giây, cấu hình bằng `AUTH_RATE_LIMIT_WINDOW_SECONDS`):
+
+| Phạm vi | Giới hạn mặc định | Áp dụng |
+|---|---|---|
+| Mỗi địa chỉ IP, từng endpoint | 100 (`AUTH_RATE_LIMIT_IP_REQUESTS`) | Mọi endpoint auth public, trừ google/login |
+| Mỗi tài khoản | 10 (`AUTH_RATE_LIMIT_REQUESTS`) | login, change-password; tính cả lần thành công |
+| Mỗi địa chỉ email | 3 lần trong 15 phút | forgot-password, resend-verification |
+
+Bộ đếm dùng chung qua Redis khi có `REDIS_URL`. Khi không có hoặc Redis lỗi, mỗi process tự đếm trong bộ nhớ nên giới hạn thực tế nhân với số instance. Backend không tin `X-Forwarded-For`; sau proxy nhiều user có thể chung một IP, vì vậy giới hạn theo IP được đặt rộng.
+
+**Google OAuth (chưa bật):** chưa có `state`/PKCE và chưa kiểm tra liên kết tài khoản, vì vậy không cấu hình `GOOGLE_CLIENT_ID` ở production cho tới khi hoàn thành #13. Google callback mặc định là `http://localhost:8000/api/v1/auth/google/callback` (hoặc origin công khai tương ứng). Callback redirect chỉ mang one-time code có hạn 5 phút; frontend đổi code bằng `POST /api/v1/auth/google/exchange` và nhận token qua JSON.
 
 ### `POST /api/v1/auth/forgot-password` — Yêu cầu đặt lại password
 
@@ -198,9 +214,9 @@ Ví dụ JSON request:
 }
 ```
 
-**Lỗi:** 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 403 FORBIDDEN: tài khoản banned theo chính sách hiện tại; thông điệp 202 chung chỉ áp dụng nhánh được chấp nhận/không tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 429 RATE_LIMITED kèm `Retry-After` khi vượt giới hạn (mục 4). Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** 202 nghĩa là đã tiếp nhận, chưa bảo đảm email đã giao. Nếu tài khoản đủ điều kiện tồn tại, tạo reset token và email Outbox trong cùng Unit of Work; tài khoản không tồn tại/deleted vẫn trả cùng thông điệp. Không trả reset token cho client. POST lặp có thể tạo yêu cầu mới.
+**Hành vi, side effect và retry:** 202 nghĩa là đã tiếp nhận, chưa bảo đảm email đã giao. Nếu tài khoản active tồn tại, tạo reset token và email Outbox trong cùng Unit of Work; tài khoản không tồn tại, deleted, banned hoặc inactive nhận cùng response. Không trả reset token cho client. Liên kết mới thay liên kết chưa dùng trước đó. Tối đa 3 lần mỗi 15 phút cho một địa chỉ email.
 
 ### `GET /api/v1/auth/google/callback` — Nhận Google OAuth callback
 
@@ -224,13 +240,49 @@ Ví dụ response (giá trị URL/token minh họa):
 
 ```http
 HTTP/1.1 307 Temporary Redirect
-Location: http://localhost:3000/auth/callback?access_token=example-access-jwt-value&refresh_token=example-refresh-token-value&next=%2Ffeed&email=student%40example.com&verified=true&profile_completed=true
+Location: http://localhost:3000/auth/callback?code=example-one-time-code
 X-Request-ID: 44444444-4444-4444-8444-444444444444
 ```
 
-**Lỗi:** 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 400 BAD_REQUEST: Google không trả email; 403 FORBIDDEN: tài khoản banned; 404 NOT_FOUND: tài khoản deleted; 500 INTERNAL_ERROR: cấu hình/provider lỗi. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 429 RATE_LIMITED kèm `Retry-After` khi vượt giới hạn (mục 4). 400 BAD_REQUEST: Google không trả email; 403 FORBIDDEN: tài khoản banned/inactive; 404 NOT_FOUND: tài khoản deleted; 500 INTERNAL_ERROR: cấu hình/provider lỗi. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Đổi code với Google, lấy email, tạo user nếu chưa có và tạo session trong Unit of Work. 307 đến FRONTEND_URL/auth/callback với access_token, refresh_token, next, email, verified, profile_completed trong query như hành vi hiện tại; next là /feed hoặc /complete-profile. Code của provider không bảo đảm tái sử dụng.
+**Hành vi, side effect và retry:** Đổi code với Google, lấy email và tạo user/session nếu cần trong Unit of Work. 307 đến FRONTEND_URL/auth/callback chỉ với short-lived one-time code và next destination; không gửi access/refresh token qua URL. Frontend gửi code đến auth_google_exchange.
+
+### `POST /api/v1/auth/google/exchange` — Đổi one-time callback code
+
+**Định danh:** operation_id `auth_google_exchange`; module `auth`. Đổi one-time callback code.
+
+**Xác thực và quyền:** Public: không yêu cầu Authorization. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+
+**Request:** `Accept: application/json` khi nhận JSON. `Content-Type: application/json` nếu có body JSON.
+
+Không có path/query parameter.
+
+Body bắt buộc: `OAuthExchangeRequest`; toàn bộ field/type/nullability/validation ở mục 12.
+
+Ví dụ JSON request:
+
+```json
+{
+  "code": "example-one-time-oauth-code"
+}
+```
+
+**Response:** `200`, `application/json`, `OAuthExchangeResponse`; mỗi field được định nghĩa ở mục 12. Mọi response có `X-Request-ID` do server tạo.
+
+```json
+{
+  "access_token": "example-access-jwt-value",
+  "refresh_token": "example-refresh-token-value",
+  "token_type": "bearer",
+  "expires_in": 1800,
+  "next_path": "Giá trị minh họa"
+}
+```
+
+**Lỗi:** 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 429 RATE_LIMITED kèm `Retry-After` khi vượt giới hạn (mục 4). 401 UNAUTHORIZED: code sai, hết hạn hoặc đã dùng; 403 FORBIDDEN: user banned/inactive; 404 NOT_FOUND: session đã bị thu hồi. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+
+**Hành vi, side effect và retry:** Nhận OAuthExchangeRequest, tiêu thụ short-lived one-time code đúng một lần và trả OAuthExchangeResponse cùng next_path an toàn. Code hết hạn, đã dùng hoặc session không hợp lệ bị từ chối; operation public và rate-limited.
 
 ### `GET /api/v1/auth/google/login` — Bắt đầu Google OAuth
 
@@ -292,9 +344,9 @@ Ví dụ JSON request:
 }
 ```
 
-**Lỗi:** 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 NOT_FOUND: không có tài khoản hoặc đã deleted; 401 UNAUTHORIZED: sai password; 403 FORBIDDEN: bị banned. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 429 RATE_LIMITED kèm `Retry-After` khi vượt giới hạn (mục 4). 401 UNAUTHORIZED: sai thông tin đăng nhập, không có tài khoản hoặc đã deleted; 403 EMAIL_NOT_VERIFIED: password đúng nhưng chưa xác minh email; 403 FORBIDDEN: password đúng nhưng tài khoản banned/inactive. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** identifier là email hoặc username, được trim/lowercase. Tạo AuthSession và cặp access/refresh token; ghi IP và User-Agent nếu có. POST lặp tạo session mới. Không bắt buộc hoàn thành profile để đăng nhập.
+**Hành vi, side effect và retry:** identifier là email hoặc username, được trim/lowercase. Tạo AuthSession và cặp access/refresh token; ghi IP và User-Agent nếu có. POST lặp tạo session mới. Không bắt buộc hoàn thành profile để đăng nhập. Tài khoản không tồn tại và password sai nhận cùng một lỗi 401; trạng thái tài khoản chỉ được cho biết khi password đúng.
 
 ### `POST /api/v1/auth/logout` — Đăng xuất session
 
@@ -318,15 +370,15 @@ Ví dụ JSON request:
 
 **Response:** `204 No Content`, body rỗng, không gửi JSON `null`/`{}`; `X-Request-ID` có trên response.
 
-**Lỗi:** 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 429 RATE_LIMITED kèm `Retry-After` khi vượt giới hạn (mục 4). Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Xóa session theo refresh_token. Session đã mất vẫn thành công 204, không body. Không thu hồi ngay access JWT đã cấp; client xóa token cục bộ.
+**Hành vi, side effect và retry:** Xóa session theo refresh_token. Session đã mất vẫn thành công 204, không body. Access token của session đó bị từ chối ngay ở request kế tiếp.
 
 ### `GET /api/v1/auth/me` — Đọc định danh session hiện tại
 
 **Định danh:** operation_id `auth_me`; module `auth`. Đọc định danh session hiện tại.
 
-**Xác thực và quyền:** Bearer access JWT hợp lệ; user tồn tại, không deleted/banned. Cho phép profile chưa hoàn thành; không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT hợp lệ của một session còn hoạt động; user tồn tại, không deleted/banned. Cho phép profile chưa hoàn thành; không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -358,9 +410,84 @@ Ví dụ request: `GET /api/v1/auth/me`; body không gửi.
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned. 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned. 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Chỉ đọc CurrentUserIdentityResponse: có email/provider/is_verified/profile_completed của chính user. Cho phép user chưa hoàn thành profile. Không có các bộ đếm của hồ sơ đầy đủ.
+
+### `POST /api/v1/auth/change-password` — Đổi password khi đã đăng nhập
+
+**Định danh:** operation_id `auth_change_password`; module `auth`. Đổi password khi đã đăng nhập.
+
+**Xác thực và quyền:** Bearer access JWT hợp lệ của một session còn hoạt động; user tồn tại, không deleted/banned. Cho phép profile chưa hoàn thành; không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+
+**Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. `Content-Type: application/json` nếu có body JSON.
+
+Không có path/query parameter.
+
+Body bắt buộc: `ChangePasswordRequest`; toàn bộ field/type/nullability/validation ở mục 12.
+
+Ví dụ JSON request:
+
+```json
+{
+  "current_password": "Giá trị minh họa",
+  "new_password": "Giá trị minh họa"
+}
+```
+
+**Response:** `200`, `application/json`, `MessageResponse`; mỗi field được định nghĩa ở mục 12. Mọi response có `X-Request-ID` do server tạo.
+
+```json
+{
+  "message": "Password changed. Other devices have been signed out."
+}
+```
+
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 429 RATE_LIMITED kèm `Retry-After` khi vượt giới hạn (mục 4). 400 BAD_REQUEST: password hiện tại sai (không dùng 401 để client không tự refresh và gửi lại); 403 FORBIDDEN: user banned/inactive. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+
+**Hành vi, side effect và retry:** Kiểm tra password hiện tại, băm password mới, hủy liên kết đặt lại chưa dùng và đăng xuất mọi thiết bị khác trong cùng transaction. Session hiện tại vẫn hoạt động.
+
+### `GET /api/v1/auth/sessions` — Liệt kê session đang hoạt động
+
+**Định danh:** operation_id `auth_list_sessions`; module `auth`. Liệt kê session đang hoạt động.
+
+**Xác thực và quyền:** Bearer access JWT hợp lệ của một session còn hoạt động; user tồn tại, không deleted/banned. Cho phép profile chưa hoàn thành; không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+
+**Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
+
+Không có path/query parameter.
+
+Ví dụ request: `GET /api/v1/auth/sessions`; body không gửi.
+
+**Response:** `200`, `application/json`, `AuthSessionResponse[]`; mỗi field được định nghĩa ở mục 12. Mọi response có `X-Request-ID` do server tạo.
+
+```json
+[]
+```
+
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned. 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+
+**Hành vi, side effect và retry:** Các session chưa hết hạn của chính mình, created_at DESC. is_current đánh dấu session của request này. Không trả token.
+
+### `DELETE /api/v1/auth/sessions/{session_id}` — Thu hồi một session
+
+**Định danh:** operation_id `auth_revoke_session`; module `auth`. Thu hồi một session.
+
+**Xác thực và quyền:** Bearer access JWT hợp lệ của một session còn hoạt động; user tồn tại, không deleted/banned. Cho phép profile chưa hoàn thành; không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+
+**Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
+
+| Vị trí | Trường | Kiểu | Bắt buộc | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| path | `session_id` | `string (uuid)` | Có | format="uuid" | ID session lấy từ auth_list_sessions. |
+
+Ví dụ request: `DELETE /api/v1/auth/sessions/33333333-3333-4333-8333-333333333333`; body không gửi.
+
+**Response:** `204 No Content`, body rỗng, không gửi JSON `null`/`{}`; `X-Request-ID` có trên response.
+
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 NOT_FOUND: session không tồn tại hoặc thuộc user khác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+
+**Hành vi, side effect và retry:** Đăng xuất một thiết bị của chính mình; access token và refresh token của session đó hết hiệu lực ngay. Có thể thu hồi cả session hiện tại.
 
 ### `POST /api/v1/auth/refresh` — Làm mới access token
 
@@ -393,9 +520,9 @@ Ví dụ JSON request:
 }
 ```
 
-**Lỗi:** 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 401 UNAUTHORIZED: session thiếu/hết hạn/token sai; 403 FORBIDDEN: user banned. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 429 RATE_LIMITED kèm `Retry-After` khi vượt giới hạn (mục 4). 401 UNAUTHORIZED: token sai, hết hạn, đã dùng hoặc session đã thu hồi; 403 FORBIDDEN: user banned/inactive. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Kiểm tra refresh token và AuthSession, trả access token mới cùng refresh token cũ (không rotation). Session không hợp lệ được xóa và commit trước khi trả lỗi. Access token có thể khác giữa các lần gọi.
+**Hành vi, side effect và retry:** Mỗi refresh token chỉ dùng được một lần: trả access token và refresh token mới, token cũ hết hiệu lực. Client phải lưu refresh token mới và không gửi hai request refresh song song. Dùng lại token cũ sau hơn 30 giây được coi là token bị lộ: session bị thu hồi, mọi thiết bị dùng session đó phải đăng nhập lại; trong 30 giây đầu chỉ bị từ chối. Session không hợp lệ được xóa và commit trước khi trả lỗi.
 
 ### `POST /api/v1/auth/register` — Đăng ký tài khoản
 
@@ -424,18 +551,18 @@ Ví dụ JSON request:
 
 ```json
 {
-  "message": "Registration successful. You can now log in.",
+  "message": "Registration successful. Check your email to verify your account.",
   "verification_token": null
 }
 ```
 
-**Lỗi:** 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 400 BAD_REQUEST: email/username đã tồn tại hoặc xung đột đăng ký. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 429 RATE_LIMITED kèm `Retry-After` khi vượt giới hạn (mục 4). 400 BAD_REQUEST: email/username đã tồn tại hoặc xung đột đăng ký. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Chuẩn hóa email/username về chữ thường, băm password và tạo tài khoản local Student active, is_verified=true trong Unit of Work. Email verification hiện tắt; không gửi email xác minh. POST lặp không idempotent.
+**Hành vi, side effect và retry:** Chuẩn hóa email/username về chữ thường, băm password, tạo tài khoản local Student active với is_verified=false và đưa email xác minh vào Outbox trong cùng Unit of Work. User phải xác minh email trước khi đăng nhập. verification_token luôn null. POST lặp không idempotent.
 
-### `POST /api/v1/auth/resend-verification` — Gửi lại xác minh — hiện tắt
+### `POST /api/v1/auth/resend-verification` — Gửi lại email xác minh
 
-**Định danh:** operation_id `auth_resend_verification`; module `auth`. Gửi lại xác minh — hiện tắt.
+**Định danh:** operation_id `auth_resend_verification`; module `auth`. Gửi lại email xác minh.
 
 **Xác thực và quyền:** Public: không yêu cầu Authorization. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
@@ -457,14 +584,14 @@ Ví dụ JSON request:
 
 ```json
 {
-  "message": "Email verification is temporarily disabled.",
+  "message": "If the account requires verification, a new email has been queued.",
   "verification_token": null
 }
 ```
 
-**Lỗi:** 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 429 RATE_LIMITED kèm `Retry-After` khi vượt giới hạn (mục 4). Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Vẫn validate email rồi trả message Email verification is temporarily disabled. verification_token=null; không enqueue email.
+**Hành vi, side effect và retry:** Nếu tài khoản active và chưa xác minh, thay token cũ và đưa email mới vào Outbox trong cùng Unit of Work. Mọi trường hợp khác nhận cùng thông điệp, không cho biết tài khoản có tồn tại hay không. verification_token luôn null. Tối đa 3 lần mỗi 15 phút cho một địa chỉ email.
 
 ### `POST /api/v1/auth/reset-password` — Đặt lại password
 
@@ -495,13 +622,13 @@ Ví dụ JSON request:
 }
 ```
 
-**Lỗi:** 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 400 BAD_REQUEST: reset token sai/hết hạn/đã dùng; 404 NOT_FOUND: user mất/deleted; 403 FORBIDDEN: user banned. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 429 RATE_LIMITED kèm `Retry-After` khi vượt giới hạn (mục 4). 400 BAD_REQUEST: reset token sai/hết hạn/đã dùng; 404 NOT_FOUND: user mất/deleted; 403 FORBIDDEN: user banned/inactive. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Kiểm tra reset token chưa dùng/chưa hết hạn, băm password mới, đánh dấu token đã dùng và xóa mọi AuthSession của user trong cùng transaction. POST lặp với token đã dùng bị từ chối.
+**Hành vi, side effect và retry:** Tiêu thụ reset token (30 phút, một lần) bằng một UPDATE có điều kiện, băm password mới và xóa mọi AuthSession của user trong cùng transaction. Hai request đồng thời với cùng token chỉ có một request thành công.
 
-### `POST /api/v1/auth/verify-email` — Xác minh email — hiện tắt
+### `POST /api/v1/auth/verify-email` — Xác minh email
 
-**Định danh:** operation_id `auth_verify_email`; module `auth`. Xác minh email — hiện tắt.
+**Định danh:** operation_id `auth_verify_email`; module `auth`. Xác minh email.
 
 **Xác thực và quyền:** Public: không yêu cầu Authorization. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
@@ -523,13 +650,13 @@ Ví dụ JSON request:
 
 ```json
 {
-  "message": "Email verification is temporarily disabled."
+  "message": "Email verified successfully."
 }
 ```
 
-**Lỗi:** 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 429 RATE_LIMITED kèm `Retry-After` khi vượt giới hạn (mục 4). 400 BAD_REQUEST: token sai/hết hạn/đã dùng; 404 NOT_FOUND: user mất/deleted; 403 FORBIDDEN: user banned/inactive. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Vẫn validate VerifyEmailRequest rồi trả message Email verification is temporarily disabled. Không đọc token, không cập nhật tài khoản, không gửi email.
+**Hành vi, side effect và retry:** Nhận token từ liên kết trong email, đặt is_verified=true và xóa token trong cùng transaction. Token hết hạn sau 24 giờ và chỉ dùng được một lần.
 
 ## 5. Hợp đồng API user và hồ sơ (Users & Profiles API Contracts)
 
@@ -539,7 +666,7 @@ Ví dụ JSON request:
 
 **Định danh:** operation_id `users_get_profile`; module `users`. Đọc hồ sơ theo username.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -572,7 +699,7 @@ Ví dụ request: `GET /api/v1/users/by-username/uit_student`; body không gửi
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 NOT_FOUND: username không tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 NOT_FOUND: username không tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Chỉ đọc public profile; không có email/provider/status. posts_count chỉ tính active với người xem thường; chủ hồ sơ/admin tính cả pending/rejected, loại deleted. Không tự thêm filter trạng thái user đích ngoài lookup username hiện hành.
 
@@ -580,7 +707,7 @@ Ví dụ request: `GET /api/v1/users/by-username/uit_student`; body không gửi
 
 **Định danh:** operation_id `users_list_comments`; module `users`. Liệt kê bình luận của user.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -596,7 +723,7 @@ Ví dụ request: `GET /api/v1/users/by-username/uit_student/comments`; body kh�
 []
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 NOT_FOUND: username không tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 NOT_FOUND: username không tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Mảng không phân trang; created_at DESC, id DESC. Chỉ comment active và post chưa deleted; người xem thường chỉ thấy post active hoặc post do chính người xem sở hữu, admin thấy các trạng thái còn lại. Không có filter/query.
 
@@ -604,7 +731,7 @@ Ví dụ request: `GET /api/v1/users/by-username/uit_student/comments`; body kh�
 
 **Định danh:** operation_id `users_list_posts`; module `users`. Liệt kê bài của user.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -620,7 +747,7 @@ Ví dụ request: `GET /api/v1/users/by-username/uit_student/posts`; body không
 []
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 NOT_FOUND: username không tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 NOT_FOUND: username không tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Mảng không phân trang; created_at DESC, id DESC. Loại deleted; chỉ chủ hồ sơ/admin thấy pending/rejected, người khác chỉ active. title có tiền tố trạng thái cho pending/rejected theo hiện trạng. Không có filter/query.
 
@@ -628,7 +755,7 @@ Ví dụ request: `GET /api/v1/users/by-username/uit_student/posts`; body không
 
 **Định danh:** operation_id `users_get_current`; module `users`. Đọc hồ sơ đầy đủ của mình.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -663,7 +790,7 @@ Ví dụ request: `GET /api/v1/users/me`; body không gửi.
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Chỉ đọc hồ sơ cá nhân cùng email, role, status, created_at và số followers/following/posts. is_current_user=true, is_following=false trong tình huống thông thường.
 
@@ -671,7 +798,7 @@ Ví dụ request: `GET /api/v1/users/me`; body không gửi.
 
 **Định danh:** operation_id `users_update_current`; module `users`. Cập nhật một phần hồ sơ của mình.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. `Content-Type: application/json` nếu có body JSON.
 
@@ -718,7 +845,7 @@ Ví dụ JSON request:
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Chỉ thay các trường thực sự xuất hiện. Trim chuỗi; chuỗi tùy chọn rỗng được lưu null; interest_tags trim/lowercase/deduplicate và [] xóa sở thích. full_name và interest_tags không nhận null. {} hoặc field lạ bị 422. Một transaction, không notification.
 
@@ -726,7 +853,7 @@ Ví dụ JSON request:
 
 **Định danh:** operation_id `users_list_bookmarks`; module `users`. Liệt kê bookmark của mình.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -740,7 +867,7 @@ Ví dụ request: `GET /api/v1/users/me/bookmarks`; body không gửi.
 []
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Chỉ bookmark của user hiện tại, không nhận username của người khác. Mảng không phân trang; thời gian bookmark DESC, post.id DESC. Loại post deleted; post không active chỉ hiện cho chủ post hoặc admin.
 
@@ -748,7 +875,7 @@ Ví dụ request: `GET /api/v1/users/me/bookmarks`; body không gửi.
 
 **Định danh:** operation_id `users_complete_profile`; module `auth`. Hoàn thành profile.
 
-**Xác thực và quyền:** Bearer access JWT hợp lệ; user tồn tại, không deleted/banned. Cho phép profile chưa hoàn thành; không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT hợp lệ của một session còn hoạt động; user tồn tại, không deleted/banned. Cho phép profile chưa hoàn thành; không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. `Content-Type: application/json` nếu có body JSON.
 
@@ -797,7 +924,7 @@ Ví dụ JSON request:
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 400 BAD_REQUEST: username bị user khác sử dụng. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 400 BAD_REQUEST: username bị user khác sử dụng. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Cho phép user đăng nhập chưa hoàn thành profile. Chuẩn hóa username/lowercase, cập nhật full_name; các chuỗi tùy chọn chỉ được gán khi có giá trị truthy và được trim. interest_tags được trim/lowercase/deduplicate; danh sách trống giữ giá trị cũ. Đây là hành vi completion hiện có, không dùng endpoint này để xóa trường; dùng PATCH users/me khi profile đã hoàn thành. Không có notification/session mới.
 
@@ -805,7 +932,7 @@ Ví dụ JSON request:
 
 **Định danh:** operation_id `users_get_by_id`; module `auth/users`. Đọc user công khai theo ID.
 
-**Xác thực và quyền:** Bearer access JWT hợp lệ; user tồn tại, không deleted/banned. Cho phép profile chưa hoàn thành; không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT hợp lệ của một session còn hoạt động; user tồn tại, không deleted/banned. Cho phép profile chưa hoàn thành; không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -828,7 +955,7 @@ Ví dụ request: `GET /api/v1/users/11111111-1111-4111-8111-111111111111`; body
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 NOT_FOUND: user đích thiếu hoặc không active. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 NOT_FOUND: user đích thiếu hoặc không active. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Chỉ đọc PublicUserSummary với đúng sáu trường công khai. Người gọi chỉ cần authenticated; user đích phải active.
 
@@ -836,7 +963,7 @@ Ví dụ request: `GET /api/v1/users/11111111-1111-4111-8111-111111111111`; body
 
 **Định danh:** operation_id `users_unfollow`; module `users`. Thiết lập không follow.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -848,7 +975,7 @@ Ví dụ request: `DELETE /api/v1/users/11111111-1111-4111-8111-111111111111/fol
 
 **Response:** `204 No Content`, body rỗng, không gửi JSON `null`/`{}`; `X-Request-ID` có trên response.
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** DELETE membership của chính người gọi; absent membership vẫn 204 (kể cả ID đích không tồn tại). Không body, không notification. Không cần đọc user đích. Idempotent.
 
@@ -856,7 +983,7 @@ Ví dụ request: `DELETE /api/v1/users/11111111-1111-4111-8111-111111111111/fol
 
 **Định danh:** operation_id `users_follow`; module `users`. Thiết lập đang follow.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -875,7 +1002,7 @@ Ví dụ request: `PUT /api/v1/users/11111111-1111-4111-8111-111111111111/follow
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 400 BAD_REQUEST: tự follow; 404 NOT_FOUND: user đích không tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 400 BAD_REQUEST: tự follow; 404 NOT_FOUND: user đích không tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** PUT thiết lập membership của chính người gọi. Lặp trả 200 following=true; chỉ lần tạo membership mới gửi notification follow. Khóa cặp follower/target trong Unit of Work; xử lý duplicate insert do tranh chấp. User đích được tra theo ID, không áp thêm điều kiện active trong service hiện tại.
 
@@ -885,7 +1012,7 @@ Ví dụ request: `PUT /api/v1/users/11111111-1111-4111-8111-111111111111/follow
 
 **Định danh:** operation_id `posts_create`; module `posts`. Tạo bài viết.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. `Content-Type: application/json` nếu có body JSON.
 
@@ -942,7 +1069,7 @@ Ví dụ JSON request:
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Trim title trước validation minLength=5/maxLength=255; title chỉ có khoảng trắng hoặc quá ngắn sau trim bị 422 trước khi ghi DB. Trim content khi ghi; chuẩn hóa tags. Ảnh mới dùng cover_media_id đã ready thuộc tác giả và chưa gắn bài khác. Gửi URL ảnh mới qua cover_image hoặc gửi đồng thời hai trường ảnh sẽ bị từ chối với 422. User thường tạo pending, tag chưa biết được giữ ở requested_new_tags để admin duyệt; admin tạo active và có thể tạo tag. Notification cho admin khi pending hoặc followers khi active, cùng transaction với bài. Trả Location: /api/v1/posts/{id}. POST lặp tạo bài mới.
 
@@ -950,7 +1077,7 @@ Ví dụ JSON request:
 
 **Định danh:** operation_id `posts_delete`; module `posts`. Xóa mềm bài viết.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -962,7 +1089,7 @@ Ví dụ request: `DELETE /api/v1/posts/42`; body không gửi.
 
 **Response:** `204 No Content`, body rỗng, không gửi JSON `null`/`{}`; `X-Request-ID` có trên response.
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 400 BAD_REQUEST: user thường xóa bài đã có comment active; 403 FORBIDDEN: không phải tác giả/admin; 404 NOT_FOUND: thiếu/deleted. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 400 BAD_REQUEST: user thường xóa bài đã có comment active; 403 FORBIDDEN: không phải tác giả/admin; 404 NOT_FOUND: thiếu/deleted. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Tác giả hoặc admin đặt status=deleted. User thường không xóa bài đã có comment active; admin được phép; khi xóa bài người khác, tác giả nhận notification và email outbox. Một transaction. Gọi lại khi đã deleted trả 404; không có body thành công.
 
@@ -970,7 +1097,7 @@ Ví dụ request: `DELETE /api/v1/posts/42`; body không gửi.
 
 **Định danh:** operation_id `posts_get_by_id`; module `posts`. Đọc chi tiết bài viết.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -1016,7 +1143,7 @@ Ví dụ request: `GET /api/v1/posts/42`; body không gửi.
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 NOT_FOUND: bài thiếu/deleted; 403 FORBIDDEN: bài pending/rejected của người khác với user thường. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 NOT_FOUND: bài thiếu/deleted; 403 FORBIDDEN: bài pending/rejected của người khác với user thường. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** GET chỉ đọc, không tăng views_count và không thêm PostView. Quyền hiển thị V ở mục 2 áp dụng.
 
@@ -1024,7 +1151,7 @@ Ví dụ request: `GET /api/v1/posts/42`; body không gửi.
 
 **Định danh:** operation_id `posts_update`; module `posts`. Cập nhật một phần bài viết.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. `Content-Type: application/json` nếu có body JSON.
 
@@ -1079,7 +1206,7 @@ Ví dụ JSON request:
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 403 FORBIDDEN: không phải tác giả hoặc không có quyền hiển thị; 404 NOT_FOUND: thiếu/deleted. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 403 FORBIDDEN: không phải tác giả hoặc không có quyền hiển thị; 404 NOT_FOUND: thiếu/deleted. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Chỉ tác giả được sửa, kể cả admin cũng không sửa bài người khác qua endpoint này. title được trim trước validation minLength=5/maxLength=255; title rỗng/quá ngắn sau trim bị 422 trước khi ghi DB. Omitted giữ nguyên, cover_media_id=null gỡ ảnh, UUID thay ảnh đã xác minh thuộc tác giả. Không gửi đồng thời hai trường cover. cover_image=null vẫn gỡ ảnh; null của title/content/tags/status và {} bị 422. User thường sửa sẽ đưa bài về pending; status được gửi không trao quyền duyệt. Admin tác giả có thể đặt pending/active/rejected. Đồng bộ tags nếu có, trong cùng transaction. PUT moderation là luồng admin duyệt riêng.
 
@@ -1087,7 +1214,7 @@ Ví dụ JSON request:
 
 **Định danh:** operation_id `posts_unbookmark`; module `posts`. Thiết lập chưa bookmark.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -1099,7 +1226,7 @@ Ví dụ request: `DELETE /api/v1/posts/42/bookmarks/me`; body không gửi.
 
 **Response:** `204 No Content`, body rỗng, không gửi JSON `null`/`{}`; `X-Request-ID` có trên response.
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: bài thiếu/deleted; 403 FORBIDDEN: không có quyền xem. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: bài thiếu/deleted; 403 FORBIDDEN: không có quyền xem. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Quyền hiển thị V. Xóa bookmark của chính user; absent membership vẫn 204. Khóa post trong Unit of Work; không body/notification, idempotent với bài còn truy cập được.
 
@@ -1107,7 +1234,7 @@ Ví dụ request: `DELETE /api/v1/posts/42/bookmarks/me`; body không gửi.
 
 **Định danh:** operation_id `posts_bookmark`; module `posts`. Thiết lập đã bookmark.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -1125,7 +1252,7 @@ Ví dụ request: `PUT /api/v1/posts/42/bookmarks/me`; body không gửi.
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: bài thiếu/deleted; 403 FORBIDDEN: không có quyền xem. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: bài thiếu/deleted; 403 FORBIDDEN: không có quyền xem. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Quyền hiển thị V. PUT membership riêng tư của chính user; lặp vẫn bookmarked=true, không thêm hàng; không notification. Khóa post trong Unit of Work.
 
@@ -1133,7 +1260,7 @@ Ví dụ request: `PUT /api/v1/posts/42/bookmarks/me`; body không gửi.
 
 **Định danh:** operation_id `posts_unlike`; module `posts`. Thiết lập chưa like.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -1145,7 +1272,7 @@ Ví dụ request: `DELETE /api/v1/posts/42/likes/me`; body không gửi.
 
 **Response:** `204 No Content`, body rỗng, không gửi JSON `null`/`{}`; `X-Request-ID` có trên response.
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: bài thiếu/deleted; 403 FORBIDDEN: không có quyền xem. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: bài thiếu/deleted; 403 FORBIDDEN: không có quyền xem. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Quyền hiển thị V. Xóa membership của chính user; absent membership vẫn 204, không body/notification. Khóa post trong Unit of Work, idempotent với bài còn truy cập được.
 
@@ -1153,7 +1280,7 @@ Ví dụ request: `DELETE /api/v1/posts/42/likes/me`; body không gửi.
 
 **Định danh:** operation_id `posts_like`; module `posts`. Thiết lập đã like.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -1171,7 +1298,7 @@ Ví dụ request: `PUT /api/v1/posts/42/likes/me`; body không gửi.
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: bài thiếu/deleted; 403 FORBIDDEN: không có quyền xem. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: bài thiếu/deleted; 403 FORBIDDEN: không có quyền xem. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Quyền hiển thị V. PUT membership của chính user; gọi lại vẫn liked=true, không thêm hàng/notification. Lần tạo mới thông báo tác giả nếu khác người gọi. Khóa post trong Unit of Work.
 
@@ -1179,7 +1306,7 @@ Ví dụ request: `PUT /api/v1/posts/42/likes/me`; body không gửi.
 
 **Định danh:** operation_id `posts_create_report`; module `posts/moderation`. Báo cáo bài viết.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. `Content-Type: application/json` nếu có body JSON.
 
@@ -1215,7 +1342,7 @@ Ví dụ JSON request:
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 409 CONFLICT: đã report bài này; 404 NOT_FOUND: thiếu/deleted; 403 FORBIDDEN: không có quyền xem. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 409 CONFLICT: đã report bài này; 404 NOT_FOUND: thiếu/deleted; 403 FORBIDDEN: không có quyền xem. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Quyền hiển thị V. Tạo Report pending, trim details, thông báo admin và tác giả nếu khác người gọi. Report và notification cùng Unit of Work. Mỗi user chỉ một report cho cùng post theo kiểm tra hiện tại; không Idempotency-Key.
 
@@ -1223,7 +1350,7 @@ Ví dụ JSON request:
 
 **Định danh:** operation_id `posts_share`; module `posts`. Tạo bài chia sẻ.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. `Content-Type: application/json` nếu có body JSON.
 
@@ -1250,7 +1377,7 @@ Ví dụ JSON request:
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: nguồn thiếu/deleted; 403 FORBIDDEN: không có quyền xem. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: nguồn thiếu/deleted; 403 FORBIDDEN: không có quyền xem. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Quyền hiển thị V. Body có thể bỏ hẳn hoặc null. Tạo PostShare và một bài mới có original_post_id, share_caption, nội dung và tag từ nguồn. Ảnh bìa được tra từ bài gốc khi đọc; user thường pending, admin active. Notification cho tác giả nguồn và followers nếu bài mới active. Location trỏ bài chia sẻ mới. Hai POST giống nhau tạo hai bài khác nhau, không idempotent.
 
@@ -1258,7 +1385,7 @@ Ví dụ JSON request:
 
 **Định danh:** operation_id `posts_record_view`; module `posts`. Ghi nhận một lượt xem.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -1270,7 +1397,7 @@ Ví dụ request: `POST /api/v1/posts/42/views`; body không gửi.
 
 **Response:** `204 No Content`, body rỗng, không gửi JSON `null`/`{}`; `X-Request-ID` có trên response.
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: bài thiếu/deleted; 403 FORBIDDEN: không có quyền xem. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: bài thiếu/deleted; 403 FORBIDDEN: không có quyền xem. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Sau khi kiểm tra quyền hiển thị V, thêm một PostView trong Unit of Work; 204 không body. Mỗi POST là một sự kiện mới, không deduplicate theo user và không idempotent. Client gọi riêng sau GET khi thực sự muốn ghi nhận lượt xem.
 
@@ -1282,7 +1409,7 @@ Reply dùng CreateCommentRequest.parent_id trên chính endpoint tạo comment. 
 
 **Định danh:** operation_id `comments_list`; module `comments`. Đọc cây bình luận.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -1298,7 +1425,7 @@ Ví dụ request: `GET /api/v1/posts/42/comments`; body không gửi.
 []
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 NOT_FOUND: post thiếu/deleted; 403 FORBIDDEN: không có quyền xem post. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 NOT_FOUND: post thiếu/deleted; 403 FORBIDDEN: không có quyền xem post. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Quyền hiển thị V của post. Trả comment active và giữ tổ tiên đã xóa nếu còn reply hiển thị ở bất kỳ cấp nào (status=deleted, content=`[deleted]`, likes_count=0, is_liked=false). Sắp xếp từng nhóm cùng cấp theo created_at ASC, id ASC. Không phân trang/filter; comment active có parent bị ẩn không tự được nâng thành gốc. GET không ghi dữ liệu.
 
@@ -1306,7 +1433,7 @@ Ví dụ request: `GET /api/v1/posts/42/comments`; body không gửi.
 
 **Định danh:** operation_id `comments_create`; module `comments`. Tạo bình luận hoặc reply.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. `Content-Type: application/json` nếu có body JSON.
 
@@ -1350,7 +1477,7 @@ Ví dụ JSON request:
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: post/parent thiếu hoặc parent không active/khác post; 403 FORBIDDEN: không có quyền xem post. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: post/parent thiếu hoặc parent không active/khác post; 403 FORBIDDEN: không có quyền xem post. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Quyền hiển thị V. parent_id=null/bỏ qua tạo gốc; parent_id có giá trị phải là comment active thuộc cùng post. Trim content trước validation minLength=1; nội dung chỉ có khoảng trắng bị 422 và không ghi comment/notification. Thông báo tác giả post và tác giả parent nếu khác người gọi; hai thông báo có thể cùng một người. Một Unit of Work. POST lặp tạo comment mới.
 
@@ -1358,7 +1485,7 @@ Ví dụ JSON request:
 
 **Định danh:** operation_id `comments_create_report`; module `comments/moderation`. Báo cáo bình luận.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. `Content-Type: application/json` nếu có body JSON.
 
@@ -1395,7 +1522,7 @@ Ví dụ JSON request:
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 409 CONFLICT: user đã report comment; 404 NOT_FOUND: post/comment thiếu, comment ẩn/khác post; 403 FORBIDDEN: không có quyền xem post. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 409 CONFLICT: user đã report comment; 404 NOT_FOUND: post/comment thiếu, comment ẩn/khác post; 403 FORBIDDEN: không có quyền xem post. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Post phải thỏa quyền hiển thị V, comment phải active và thuộc đúng post. Tạo Report có cả post_id/comment_id; thông báo admin và tác giả comment nếu khác người gọi trong cùng transaction. Không dùng một report của post khác.
 
@@ -1403,7 +1530,7 @@ Ví dụ JSON request:
 
 **Định danh:** operation_id `comments_update`; module `comments`. Sửa bình luận.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. `Content-Type: application/json` nếu có body JSON.
 
@@ -1447,7 +1574,7 @@ Ví dụ JSON request:
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 403 FORBIDDEN: không phải tác giả; 404 NOT_FOUND: comment không tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 403 FORBIDDEN: không phải tác giả; 404 NOT_FOUND: comment không tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Chỉ tác giả được sửa comment active, nội dung được trim và validate. Trả về replies theo quy tắc comments_list, số lượt thích và trạng thái thích của người gọi.
 
@@ -1455,7 +1582,7 @@ Ví dụ JSON request:
 
 **Định danh:** operation_id `comments_delete`; module `comments`. Xóa bình luận.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -1468,7 +1595,7 @@ Ví dụ request: `DELETE /api/v1/posts/42/comments/42`; body không gửi.
 
 **Response:** `204 No Content`, body rỗng, không gửi JSON `null`/`{}`; `X-Request-ID` có trên response.
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 403 FORBIDDEN: không có quyền; 404 NOT_FOUND: comment không tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 403 FORBIDDEN: không có quyền; 404 NOT_FOUND: comment không tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Tác giả hoặc admin xóa mềm comment. Nếu còn reply hiển thị, giữ vị trí trong cây và che nội dung như comments_list.
 
@@ -1476,7 +1603,7 @@ Ví dụ request: `DELETE /api/v1/posts/42/comments/42`; body không gửi.
 
 **Định danh:** operation_id `comments_like`; module `comments`. Like bình luận.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -1512,7 +1639,7 @@ Ví dụ request: `PUT /api/v1/posts/42/comments/42/likes/me`; body không gửi
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: comment không tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: comment không tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Tạo membership like theo khóa user/comment, thao tác lặp idempotent.
 
@@ -1520,7 +1647,7 @@ Ví dụ request: `PUT /api/v1/posts/42/comments/42/likes/me`; body không gửi
 
 **Định danh:** operation_id `comments_unlike`; module `comments`. Unlike bình luận.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -1556,7 +1683,7 @@ Ví dụ request: `DELETE /api/v1/posts/42/comments/42/likes/me`; body không g�
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: comment không tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: comment không tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Xóa membership like, thao tác lặp idempotent.
 
@@ -1570,7 +1697,7 @@ Recommendation trending giữ công thức `likes*4 + comments*3 + shares*2 + vi
 
 **Định danh:** operation_id `feed_list`; module `feed`. Đọc feed và tìm kiếm.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -1631,7 +1758,7 @@ Ví dụ request: `GET /api/v1/feed?page=1&page_size=10&mode=for-you&sort=latest
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Chỉ post active. search tìm substring title/content và full_name/username của tác giả (tên không phân biệt hoa thường, dấu), không tìm email; tag được slugify rồi khớp chính xác Tag.slug. mode=following chỉ người đang follow (không tự thêm bài mình); for-you ưu tiên cá nhân hóa theo hành vi hiện tại. Offset pagination. mode=trending hoặc sort=trending ưu tiên nhánh trending bất kể mode còn lại (kể cả following). latest ở nhánh following theo created_at/id DESC; most-liked/most-commented theo số tương tác DESC rồi created_at/id DESC. Nhánh latest for-you lấy tối đa 200 ứng viên mới để xếp theo tag_overlap*4 + follow_bonus(3) + likes*2 + active_comments*2.5 + shares*1.5 + views*.2, tie-break post.id DESC. Feed trending lấy tối đa 300 ứng viên mới, score=(likes*4+active_comments*3+shares*5+views)*exp(-age_hours/72), score/id DESC. total phản ánh cửa sổ có thể phục vụ ở các nhánh 200/300, không phải toàn bộ kho bài.
 
@@ -1639,7 +1766,7 @@ Ví dụ request: `GET /api/v1/feed?page=1&page_size=10&mode=for-you&sort=latest
 
 **Định danh:** operation_id `recommendations_list_collaborative`; module `feed`. Gợi ý cộng tác.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -1703,7 +1830,7 @@ Ví dụ request: `GET /api/v1/recommendations/collaborative?page=1&page_size=10
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Chỉ post active trong days_back, loại bài mình đã like. Chọn tối đa 500 user ứng viên theo user.id ASC, lấy tối đa 20 người tương tự đạt min_similarity (tie-break user.id DESC). Giữ weights interest tags 25%, liked posts 35%, following 25%, commented posts 15%. Tập bài lấy post có ít nhất một like, không chỉ like của nhóm tương tự; score = tổng like của bài * (số user tương tự đã like / số user tương tự được chọn) * (0.7 nếu người gọi đã xem, ngược lại 1). Bài có score=0 vẫn có thể nằm trong tập kết quả. Xếp score/id DESC rồi offset. total là số candidate đã chấm; similar_user_count response hiện luôn 0 (chưa cung cấp thống kê thật). Không ghi dữ liệu.
 
@@ -1711,7 +1838,7 @@ Ví dụ request: `GET /api/v1/recommendations/collaborative?page=1&page_size=10
 
 **Định danh:** operation_id `recommendations_list_similar`; module `feed`. Gợi ý bài tương tự.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -1773,7 +1900,7 @@ Ví dụ request: `GET /api/v1/recommendations/posts/42/similar?limit=5&min_simi
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Chỉ dùng nguồn active; nếu nguồn không tồn tại hoặc không active (kể cả pending của chính tác giả/admin), trả 200 items=[] thay vì 404/403. Không lộ dữ liệu nguồn ẩn. Content-based TF/cosine cho title/content và Jaccard cho tags, giữ trọng số title 20%, content 40%, tag 40%. Loại nguồn; chỉ candidate active; lọc min_similarity và xếp similarity DESC, post.id DESC, tối đa limit. meta.page=1, page_size=total=len(items), total_pages=1 nếu có kết quả, ngược lại 0. Không phải tổng trước limit; không ghi view.
 
@@ -1781,7 +1908,7 @@ Ví dụ request: `GET /api/v1/recommendations/posts/42/similar?limit=5&min_simi
 
 **Định danh:** operation_id `recommendations_list_profile`; module `feed`. Gợi ý theo hồ sơ.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -1844,7 +1971,7 @@ Ví dụ request: `GET /api/v1/recommendations/profile?page=1&page_size=10&min_s
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Chỉ post active trong days_back, loại bài đã like; chấm theo profile: direct interest tags 40%, keywords major/career_goal/bio 30%, behavior tags 30%. Lọc min_score, score/post.id DESC trước offset. Không có candidate cap 200/300 của feed; total là số bài đạt lọc. Không ghi dữ liệu.
 
@@ -1852,7 +1979,7 @@ Ví dụ request: `GET /api/v1/recommendations/profile?page=1&page_size=10&min_s
 
 **Định danh:** operation_id `recommendations_get_profile_analysis`; module `feed`. Phân tích hồ sơ cho gợi ý.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -1886,7 +2013,7 @@ Ví dụ request: `GET /api/v1/recommendations/profile-analysis`; body không g�
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Chỉ user hiện tại; cùng profile_summary như endpoint summary và recommendation_message dựa trên thiếu interest_tags/major/career_goal. Nội dung thông điệp là mô tả, không phải mã trạng thái ổn định. Không ghi dữ liệu.
 
@@ -1894,7 +2021,7 @@ Ví dụ request: `GET /api/v1/recommendations/profile-analysis`; body không g�
 
 **Định danh:** operation_id `recommendations_get_profile_summary`; module `feed`. Tóm tắt hồ sơ cho gợi ý.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -1924,7 +2051,7 @@ Ví dụ request: `GET /api/v1/recommendations/profile-summary`; body không g�
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Chỉ user hiện tại. profile_strength là số trường có giá trị trong interest_tags/major/academic_year/career_goal/bio chia 5. recommendations_count đếm post active chưa like, chưa áp min_score/days_back. profile_completeness có năm cờ has_interest_tags, has_major, has_academic_year, has_career_goal, has_bio. Không ghi dữ liệu.
 
@@ -1932,7 +2059,7 @@ Ví dụ request: `GET /api/v1/recommendations/profile-summary`; body không g�
 
 **Định danh:** operation_id `recommendations_list_trending`; module `feed`. Gợi ý bài xu hướng.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -1996,7 +2123,7 @@ Ví dụ request: `GET /api/v1/recommendations/trending?page=1&page_size=10&hour
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Chỉ post active trong hours, tag lọc substring tên tag (ILIKE). Tính điểm trên TOÀN BỘ tập đủ điều kiện rồi xếp score DESC, post.id DESC trước khi offset; total là số bài đủ điều kiện. Trọng số giữ nguyên like=4, comment=3, share=2, view=.5 và exponential time decay có sàn .1 (mục 8). trend_rank là vị trí toàn cục (page−1)*page_size+index. Không ghi view; empty/out-of-range trả items=[].
 
@@ -2004,7 +2131,7 @@ Ví dụ request: `GET /api/v1/recommendations/trending?page=1&page_size=10&hour
 
 **Định danh:** operation_id `tags_list`; module `posts`. Danh mục tag cho người dùng.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -2018,7 +2145,7 @@ Ví dụ request: `GET /api/v1/tags`; body không gửi.
 []
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Mảng TagResponse không phân trang, theo name ASC; không filter/query, không tự tạo tag.
 
@@ -2026,7 +2153,7 @@ Ví dụ request: `GET /api/v1/tags`; body không gửi.
 
 **Định danh:** operation_id `recommendations_list_trending_tags`; module `feed`. Gợi ý tag xu hướng.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -2052,7 +2179,7 @@ Ví dụ request: `GET /api/v1/tags/trending?limit=10&hours=24`; body không g�
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Chỉ post active trong hours. Mỗi post đóng góp like*4 + comment*3 + view vào mỗi tag (không tính share); tổng score DESC, tag.id DESC; giới hạn limit. Trả items và updated_at, không meta/page. Rỗng trả items=[].
 
@@ -2064,7 +2191,7 @@ Recipient ownership được kiểm tra ở server. Notification của người 
 
 **Định danh:** operation_id `notifications_list`; module `notifications`. Đọc thông báo của mình.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -2082,7 +2209,7 @@ Ví dụ request: `GET /api/v1/notifications?unread_only=false`; body không g�
 []
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Chỉ recipient user hiện tại. unread_only=true chỉ chưa đọc, false trả tất cả; created_at DESC, id DESC. Khi có limit hoặc before_id thì sắp theo id DESC; lấy trang kế bằng id nhỏ nhất đã nhận. Không tự đánh dấu đã đọc. Tín hiệu WebSocket chỉ báo client đọc lại REST, xem docs/NOTIFICATION_REALTIME_SPEC.md.
 
@@ -2090,7 +2217,7 @@ Ví dụ request: `GET /api/v1/notifications?unread_only=false`; body không g�
 
 **Định danh:** operation_id `notifications_mark_all_read`; module `notifications`. Đánh dấu tất cả đã đọc.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -2106,7 +2233,7 @@ Ví dụ request: `PUT /api/v1/notifications/read-all`; body không gửi.
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Chỉ recipient. Cập nhật mọi notification chưa đọc trong một Unit of Work; gọi lặp trả updated_count=0.
 
@@ -2114,7 +2241,7 @@ Ví dụ request: `PUT /api/v1/notifications/read-all`; body không gửi.
 
 **Định danh:** operation_id `notifications_unread_count`; module `notifications`. Đếm thông báo chưa đọc.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -2130,7 +2257,7 @@ Ví dụ request: `GET /api/v1/notifications/unread-count`; body không gửi.
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Chỉ recipient user hiện tại; chỉ đọc.
 
@@ -2138,7 +2265,7 @@ Ví dụ request: `GET /api/v1/notifications/unread-count`; body không gửi.
 
 **Định danh:** operation_id `notifications_delete`; module `notifications`. Xóa thông báo đã đọc.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -2150,7 +2277,7 @@ Ví dụ request: `DELETE /api/v1/notifications/42`; body không gửi.
 
 **Response:** `204 No Content`, body rỗng, không gửi JSON `null`/`{}`; `X-Request-ID` có trên response.
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 400 BAD_REQUEST: thông báo chưa đọc; 404 NOT_FOUND: thiếu hoặc thuộc người khác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 400 BAD_REQUEST: thông báo chưa đọc; 404 NOT_FOUND: thiếu hoặc thuộc người khác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Chỉ recipient và notification đã đọc. Xóa hàng trong Unit of Work; 204 không body. Gọi lại sau khi xóa trả 404.
 
@@ -2158,7 +2285,7 @@ Ví dụ request: `DELETE /api/v1/notifications/42`; body không gửi.
 
 **Định danh:** operation_id `notifications_mark_read`; module `notifications`. Đánh dấu thông báo đã đọc.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -2186,7 +2313,7 @@ Ví dụ request: `PUT /api/v1/notifications/42/read`; body không gửi.
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 NOT_FOUND: notification thiếu hoặc thuộc recipient khác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 NOT_FOUND: notification thiếu hoặc thuộc recipient khác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Chỉ recipient. Đặt is_read=true trong Unit of Work; PUT lặp giữ true, không thêm notification.
 
@@ -2198,7 +2325,7 @@ Toàn bộ operation ở đây yêu cầu role admin và active/completed profil
 
 **Định danh:** operation_id `admin_get_analytics`; module `moderation`. Đọc thống kê quản trị.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -2223,7 +2350,7 @@ Ví dụ request: `GET /api/v1/admin/analytics/overview`; body không gửi.
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile/không phải admin. 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile/không phải admin. 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Các số *_today là cửa sổ 24 giờ trượt, *_week là 7 ngày trượt tính theo UTC hiện tại (không phải ngày/tuần lịch). Users/comments/reports đếm theo created_at; posts chỉ active. pending_reports/pending_posts là tổng hiện tại. Chỉ đọc.
 
@@ -2231,7 +2358,7 @@ Ví dụ request: `GET /api/v1/admin/analytics/overview`; body không gửi.
 
 **Định danh:** operation_id `admin_list_pending_posts`; module `moderation`. Liệt kê bài chờ duyệt.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -2265,7 +2392,7 @@ Ví dụ request: `GET /api/v1/admin/posts/pending?page=1&page_size=20`; body kh
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Chỉ status=pending; offset page/page_size; created_at DESC, id DESC. requested_new_tags là tag người viết đề nghị. Không ghi dữ liệu.
 
@@ -2273,7 +2400,7 @@ Ví dụ request: `GET /api/v1/admin/posts/pending?page=1&page_size=20`; body kh
 
 **Định danh:** operation_id `admin_moderate_post`; module `moderation`. Duyệt hoặc từ chối bài.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. `Content-Type: application/json` nếu có body JSON.
 
@@ -2305,7 +2432,7 @@ Ví dụ JSON request:
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: thiếu/deleted; 409 POST_ALREADY_MODERATED: đã có quyết định khác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: thiếu/deleted; 409 POST_ALREADY_MODERATED: đã có quyết định khác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Khóa post (và tags khi approve). Chỉ pending chuyển active/rejected; cùng trạng thái đích trả 200 không side effect; trạng thái terminal khác trả 409. active: tạo/liên kết requested_new_tags, xóa hàng đợi tag, audit approve, thông báo tác giả và followers; rejected: reason bắt buộc (thiếu/rỗng trả 422), xóa requested_new_tags, audit reject kèm reason, thông báo tác giả kèm reason. Cả hai quyết định đưa email cho tác giả vào outbox. Mọi thay đổi cùng Unit of Work.
 
@@ -2313,7 +2440,7 @@ Ví dụ JSON request:
 
 **Định danh:** operation_id `admin_list_reports`; module `moderation`. Quản trị danh sách report.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -2353,7 +2480,7 @@ Ví dụ request: `GET /api/v1/admin/reports?page=1&page_size=20`; body không g
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Offset page/page_size; status_filter bằng status, reason so khớp chính xác. created_at DESC, id DESC. Không query sort tùy ý. Không ghi dữ liệu.
 
@@ -2361,7 +2488,7 @@ Ví dụ request: `GET /api/v1/admin/reports?page=1&page_size=20`; body không g
 
 **Định danh:** operation_id `admin_moderate_report`; module `moderation`. Thiết lập quyết định report.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. `Content-Type: application/json` nếu có body JSON.
 
@@ -2398,7 +2525,7 @@ Ví dụ JSON request:
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 400 BAD_REQUEST: cặp status/action sai, action không đúng target, ban bản thân/admin; 404 NOT_FOUND: report/target/user thiếu; 409 REPORT_ALREADY_MODERATED: quyết định terminal khác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 400 BAD_REQUEST: cặp status/action sai, action không đúng target, ban bản thân/admin; 404 NOT_FOUND: report/target/user thiếu; 409 REPORT_ALREADY_MODERATED: quyết định terminal khác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Khóa report và post liên quan; action chỉ khác none khi status=resolved, resolved bắt buộc action cụ thể. Action phải đúng loại target. Có thể ẩn post (rejected), ẩn comment (hidden), ban tác giả; ghi audit, notification tác giả/reporter và email outbox cho tác giả trong cùng transaction. Tác giả chỉ được báo khi bài/bình luận thực sự chuyển sang ẩn; notes không gửi cho user. Report đã rời pending: cùng status và action trả 200 không lặp side effect (notes khác không cập nhật); quyết định khác trả 409. pending→pending vẫn có thể ghi audit/notification; không quảng bá idempotency cho nhánh này.
 
@@ -2406,7 +2533,7 @@ Ví dụ JSON request:
 
 **Định danh:** operation_id `admin_list_tags`; module `moderation`. Quản trị danh mục tag.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -2420,7 +2547,7 @@ Ví dụ request: `GET /api/v1/admin/tags`; body không gửi.
 []
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile/không phải admin. 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile/không phải admin. 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Mảng không phân trang, name ASC. Không filter/query. Chỉ đọc.
 
@@ -2428,7 +2555,7 @@ Ví dụ request: `GET /api/v1/admin/tags`; body không gửi.
 
 **Định danh:** operation_id `admin_create_tag`; module `moderation`. Tạo tag.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. `Content-Type: application/json` nếu có body JSON.
 
@@ -2455,7 +2582,7 @@ Ví dụ JSON request:
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 400 BAD_REQUEST: tag có tên/slug đã tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 400 BAD_REQUEST: tag có tên/slug đã tồn tại. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Trim/lowercase name, sinh slug từ tên; khóa tags trong Unit of Work. Tên/slug đã có bị 400 theo chính sách hiện tại. POST lặp không idempotent. Không audit/notification riêng trong service tag.
 
@@ -2463,7 +2590,7 @@ Ví dụ JSON request:
 
 **Định danh:** operation_id `admin_delete_tag`; module `moderation`. Xóa tag.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -2475,7 +2602,7 @@ Ví dụ request: `DELETE /api/v1/admin/tags/42`; body không gửi.
 
 **Response:** `204 No Content`, body rỗng, không gửi JSON `null`/`{}`; `X-Request-ID` có trên response.
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: tag thiếu. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: tag thiếu. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Khóa tags; xóa tag và liên kết PostTag theo cascade trong cùng Unit of Work, 204 không body. Gọi lại trả 404. Không thêm audit/notification riêng.
 
@@ -2483,7 +2610,7 @@ Ví dụ request: `DELETE /api/v1/admin/tags/42`; body không gửi.
 
 **Định danh:** operation_id `admin_update_tag`; module `moderation`. Đổi tên tag.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. `Content-Type: application/json` nếu có body JSON.
 
@@ -2512,7 +2639,7 @@ Ví dụ JSON request:
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: tag thiếu; 409 CONFLICT: tên/slug trùng tag khác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: tag thiếu; 409 CONFLICT: tên/slug trùng tag khác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** PATCH name bắt buộc vì đây là trường sửa duy nhất; trim/lowercase và sinh lại slug. Khóa tags trong Unit of Work. Không thêm audit/notification riêng.
 
@@ -2520,7 +2647,7 @@ Ví dụ JSON request:
 
 **Định danh:** operation_id `admin_list_users`; module `moderation`. Quản trị danh sách user.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -2559,7 +2686,7 @@ Ví dụ request: `GET /api/v1/admin/users?page=1&page_size=20&sort_by=created_a
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Offset page/page_size. search substring username/email/full_name, status_filter lọc lowercase status. sort_by là cột được chọn, sort_order ASC/DESC, cùng giá trị phá hòa user.id ASC. Trả AdminUserResponse có email, không password_hash. Không ghi dữ liệu.
 
@@ -2567,7 +2694,7 @@ Ví dụ request: `GET /api/v1/admin/users?page=1&page_size=20&sort_by=created_a
 
 **Định danh:** operation_id `admin_unban_user`; module `moderation`. Thiết lập user active.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -2592,7 +2719,7 @@ Ví dụ request: `DELETE /api/v1/admin/users/11111111-1111-4111-8111-1111111111
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: user thiếu/deleted. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: user thiếu/deleted. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Khóa user; deleted như không tồn tại. Lần đổi sang active ghi audit với query reason, notification account_status và email outbox cùng transaction; đã active trả 200 không side effect mới. Có JSON response dù method DELETE.
 
@@ -2600,7 +2727,7 @@ Ví dụ request: `DELETE /api/v1/admin/users/11111111-1111-4111-8111-1111111111
 
 **Định danh:** operation_id `admin_ban_user`; module `moderation`. Thiết lập user bị ban.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành và role=admin (không phân biệt hoa thường). Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. `Content-Type: application/json` nếu có body JSON.
 
@@ -2632,7 +2759,7 @@ Ví dụ JSON request:
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 400 BAD_REQUEST: tự ban hoặc ban admin; 404 NOT_FOUND: thiếu/deleted. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 400 BAD_REQUEST: tự ban hoặc ban admin; 404 NOT_FOUND: thiếu/deleted. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Khóa user trong Unit of Work. Không ban chính mình/admin; deleted như không tồn tại. Lần đổi sang banned ghi audit log, notification account_status và email outbox kèm reason (nếu có) cùng transaction. Đã banned trả 200 không ghi audit/notification mới; không tự xóa session.
 
@@ -2644,7 +2771,7 @@ Ví dụ JSON request:
 
 **Định danh:** operation_id `media_upload_image`; module `media`. Upload ảnh lên filesystem.
 
-**Xác thực và quyền:** Bearer access JWT hợp lệ; user tồn tại, không deleted/banned. Cho phép profile chưa hoàn thành; không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT hợp lệ của một session còn hoạt động; user tồn tại, không deleted/banned. Cho phép profile chưa hoàn thành; không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. `Content-Type: multipart/form-data; boundary=...`.
 
@@ -2675,7 +2802,7 @@ Content-Type: image/png
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 400 BAD_REQUEST: MIME không hỗ trợ hoặc signature sai; 413 PAYLOAD_TOO_LARGE: file >5 MiB hoặc request >6 MiB; 500 INTERNAL_ERROR: không lưu được ảnh. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 400 BAD_REQUEST: MIME không hỗ trợ hoặc signature sai; 413 PAYLOAD_TOO_LARGE: file >5 MiB hoặc request >6 MiB; 500 INTERNAL_ERROR: không lưu được ảnh. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Transitional v1: nhận multipart field file bắt buộc. Yêu cầu tài khoản active nhưng không yêu cầu profile đã hoàn thành, để trang complete-profile upload được avatar. Content-Type của file phải image/jpeg hoặc image/png và magic bytes phải khớp (JPEG FF D8 FF; PNG 89 50 4E 47 0D 0A 1A 0A). File tối đa 5 MiB (5,242,880 byte); toàn request tối đa 6 MiB (6,291,456 byte) kể cả multipart, có chặn cả body streaming. Lưu UUID.jpg/png dưới UPLOAD_DIR, trả URL PUBLIC_API_URL hoặc request base URL + /uploads/{filename}. Xóa file ghi dở nếu upload lỗi. POST lặp tạo file mới. Không transaction DB, không ownership reservation/attach/confirm/visibility lifecycle.
 
@@ -2683,7 +2810,7 @@ Content-Type: image/png
 
 **Định danh:** operation_id `media_create_upload_intent`; module `media`. Khởi tạo upload ảnh bìa.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. `Content-Type: application/json` nếu có body JSON.
 
@@ -2720,7 +2847,7 @@ Ví dụ JSON request:
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 413 quá 5 MiB. 415 sai tên hoặc loại ảnh. 429 vượt quota. 503 thiếu cấu hình hoặc R2 lỗi. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 413 quá 5 MiB. 415 sai tên hoặc loại ảnh. 429 vượt quota. 503 thiếu cấu hình hoặc R2 lỗi. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Cần profile đầy đủ. Mỗi tài khoản tối đa 10 intent trong 10 phút và 3 lượt chờ hoặc đang xác minh. Mỗi POST tạo một intent mới. URL PUT hết hạn sau 300 giây. Gửi raw file với Content-Type đã ký, không gửi JWT đến R2. Response có Cache-Control no-store.
 
@@ -2728,7 +2855,7 @@ Ví dụ JSON request:
 
 **Định danh:** operation_id `media_complete_upload`; module `media`. Xác minh ảnh bìa.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -2751,7 +2878,7 @@ Ví dụ request: `PUT /api/v1/media/33333333-3333-4333-8333-333333333333/comple
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 nếu khác owner. 409 chưa upload hoặc sai trạng thái. 410 hết hạn. 413 quá lớn. 415 sai loại. 422 ảnh lỗi. 503 tạm thời không xử lý được. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 nếu khác owner. 409 chưa upload hoặc sai trạng thái. 410 hết hạn. 413 quá lớn. 415 sai loại. 422 ảnh lỗi. 503 tạm thời không xử lý được. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Chỉ owner. Đọc snapshot giới hạn dung lượng, so khớp khai báo, giải mã và ghi lại ảnh sạch qua key riêng. Gọi lại trả cùng kết quả ready. Nếu đang xử lý, trả 202 MediaVerifyingResponse và Retry-After 2 giây.
 
@@ -2759,7 +2886,7 @@ Ví dụ request: `PUT /api/v1/media/33333333-3333-4333-8333-333333333333/comple
 
 **Định danh:** operation_id `media_get_access_url`; module `media`. Cấp URL đọc ảnh bìa.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -2780,7 +2907,7 @@ Ví dụ request: `GET /api/v1/media/33333333-3333-4333-8333-333333333333/access
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 không tồn tại hoặc không được đọc. 409 ảnh chưa ready. 503 lỗi R2. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 không tồn tại hoặc không được đọc. 409 ảnh chưa ready. 503 lỗi R2. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Kiểm tra quyền mỗi lần cấp URL, Cache-Control private, no-store. Bài active có TTL 300 giây. Bài pending, rejected hoặc ảnh chưa gắn cho phép owner và admin với TTL 60 giây. post_id tùy chọn để kiểm tra cả bài share và bài gốc. Bài đã xóa không được cấp URL mới.
 
@@ -2788,7 +2915,7 @@ Ví dụ request: `GET /api/v1/media/33333333-3333-4333-8333-333333333333/access
 
 **Định danh:** operation_id `media_delete`; module `media`. Hủy ảnh chưa sử dụng.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. Không có request body.
 
@@ -2807,7 +2934,7 @@ Ví dụ request: `DELETE /api/v1/media/33333333-3333-4333-8333-333333333333`; b
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 nếu thiếu hoặc khác owner. 409 đang xác minh hoặc còn liên kết bài. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 nếu thiếu hoặc khác owner. 409 đang xác minh hoặc còn liên kết bài. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Chỉ owner. Đặt trạng thái deleting và trả 202. Job dọn object sau khi URL upload hết hạn cộng 60 giây. Gọi lại khi đã xóa xong trả 204.
 
@@ -2900,6 +3027,17 @@ topic và từng key_points được trim trước khi kiểm tra; mỗi key_poi
 | `items` | `AdminUserResponse[]` | Có | Không | — | Danh sách tài nguyên con theo thứ tự đã nêu ở endpoint. |
 | `meta` | `PaginationMeta` | Có | Không | — | PaginationMeta của tập kết quả. |
 
+### `AuthSessionResponse`
+
+| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `id` | `string` | Có | Không | — | ID tài nguyên; user là string, post/comment/report/notification/tag là integer. |
+| `ip_address` | `string / null` | Có | Có | — | IP ghi nhận khi tạo session. |
+| `user_agent` | `string / null` | Có | Có | — | User-Agent ghi nhận khi tạo session. |
+| `created_at` | `string (date-time)` | Có | Không | format="date-time" | Thời điểm tạo theo UTC ISO 8601 có hậu tố Z. |
+| `expires_at` | `string (date-time)` | Có | Không | format="date-time" | Thời điểm UTC session hết hạn. |
+| `is_current` | `boolean` | Có | Không | — | true nếu đây là session của request hiện tại. |
+
 ### `BanUserRequest`
 
 | Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
@@ -2917,6 +3055,15 @@ topic và từng key_points được trim trước khi kiểm tra; mỗi key_poi
 | Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
 |---|---|---|---|---|---|
 | `bookmarked` | `boolean` | Có | Không | — | Trạng thái mong muốn bookmark=true sau PUT. |
+
+### `ChangePasswordRequest`
+
+`additionalProperties=false`: không chấp nhận field lạ.
+
+| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `current_password` | `string` | Có | Không | minLength=6; maxLength=128 | Password hiện tại. |
+| `new_password` | `string` | Có | Không | minLength=6; maxLength=128 | Password mới; xem ràng buộc độ dài. |
 
 ### `CollaborativePostListResponse`
 
@@ -3027,7 +3174,7 @@ title được strip trước minLength=5/maxLength=255; title quá ngắn sau t
 | `role` | `string` | Có | Không | — | Vai trò user (ví dụ Student, admin); đây là chuỗi, không phải enum đóng trong schema. |
 | `status` | `string` | Có | Không | — | Trạng thái theo loại tài nguyên; xem bảng quy ước bên dưới. |
 | `provider` | `string` | Có | Không | — | Nguồn đăng nhập local/google theo dữ liệu tài khoản. |
-| `is_verified` | `boolean` | Có | Không | — | Cờ xác minh hiện lưu; không đồng nghĩa middleware đang bắt buộc email verification. |
+| `is_verified` | `boolean` | Có | Không | — | Email đã được xác minh. Bắt buộc để đăng nhập và dùng các endpoint active_user/admin. |
 | `profile_completed` | `boolean` | Có | Không | — | Kết quả policy hoàn thành profile, dùng để điều hướng client. |
 
 ### `CurrentUserProfileResponse`
@@ -3110,7 +3257,7 @@ title được strip trước minLength=5/maxLength=255; title quá ngắn sau t
 |---|---|---|---|---|---|
 | `media_id` | `string (uuid)` | Có | Không | format="uuid" | UUID tài nguyên ảnh bìa. |
 | `url` | `string` | Có | Không | — | URL ngắn hạn được ký cho một object R2. Không lưu vào DB hoặc log. |
-| `expires_at` | `string (date-time)` | Có | Không | format="date-time" | Thời điểm URL hết hạn (UTC). |
+| `expires_at` | `string (date-time)` | Có | Không | format="date-time" | Thời điểm UTC session hết hạn. |
 
 ### `MediaDeletionResponse`
 
@@ -3174,6 +3321,24 @@ title được strip trước minLength=5/maxLength=255; title quá ngắn sau t
 | `comment_id` | `integer / null` | Có | Có | — | ID comment đích/liên quan. |
 | `report_id` | `integer / null` | Có | Có | — | ID report liên quan. |
 | `created_at` | `string (date-time)` | Có | Không | format="date-time" | Thời điểm tạo theo UTC ISO 8601 có hậu tố Z. |
+
+### `OAuthExchangeRequest`
+
+`additionalProperties=false`: không chấp nhận field lạ.
+
+| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `code` | `string` | Có | Không | minLength=20; maxLength=100 | Mã ứng dụng ổn định dùng cho logic client. |
+
+### `OAuthExchangeResponse`
+
+| Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `access_token` | `string` | Có | Không | — | JWT access dùng Authorization: Bearer. |
+| `refresh_token` | `string` | Có | Không | — | JWT refresh gắn AuthSession; chỉ gửi tới luồng auth thích hợp. |
+| `token_type` | `string` | Không | Không | mặc định="bearer" | Kiểu token, mặc định bearer. |
+| `expires_in` | `integer` | Có | Không | — | Thời gian sống access token tính bằng giây, lấy từ cấu hình runtime. |
+| `next_path` | `string` | Có | Không | — | Safe frontend-local redirect destination after Google sign-in. |
 
 ### `PaginationMeta`
 
@@ -3499,7 +3664,7 @@ Ràng buộc ngoài JSON Schema: ít nhất một key; full_name/interest_tags k
 | `method` | `string` | Không | Không | mặc định="PUT" | PUT trực tiếp lên R2. |
 | `url` | `string` | Có | Không | — | URL ngắn hạn được ký cho một object R2. Không lưu vào DB hoặc log. |
 | `headers` | `object` | Có | Không | — | Chỉ gửi Content-Type theo chữ ký. |
-| `expires_at` | `string (date-time)` | Có | Không | format="date-time" | Thời điểm URL hết hạn (UTC). |
+| `expires_at` | `string (date-time)` | Có | Không | format="date-time" | Thời điểm UTC session hết hạn. |
 | `max_size_bytes` | `integer` | Có | Không | — | Giới hạn 5 MiB. |
 
 ### `UserCommentResponse`
@@ -3549,7 +3714,7 @@ Ràng buộc ngoài JSON Schema: ít nhất một key; full_name/interest_tags k
 | Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
 |---|---|---|---|---|---|
 | `message` | `string` | Có | Không | — | Thông điệp cho người dùng; client không phân tích chuỗi để quyết định logic. |
-| `verification_token` | `string / null` | Không | Có | — | Trường tùy chọn còn trong DTO; hiện null vì verification tắt. |
+| `verification_token` | `string / null` | Không | Có | — | Trường cũ còn trong DTO, luôn null; token chỉ được gửi qua email. |
 
 ### `VerifyEmailRequest`
 
@@ -3566,9 +3731,10 @@ Tất cả lỗi HTTP được handler chuẩn hóa về RFC 9457 `application/p
 | Code | HTTP | Điều kiện |
 |---|---|---|
 | `BAD_REQUEST` | 400 | Quy tắc nghiệp vụ không hợp lệ: duplicate register/tag create, reset token sai, tự follow/ban, xóa bài có comment, xóa notification chưa đọc, cặp status/action moderation sai, MIME/signature ảnh sai. |
-| `UNAUTHORIZED` | 401 | Thiếu/sai/hết hạn JWT, sai password, refresh session/token sai; kèm WWW-Authenticate: Bearer. |
+| `UNAUTHORIZED` | 401 | Thiếu/sai/hết hạn JWT, sai thông tin đăng nhập, session đã thu hồi, refresh token sai/đã dùng; kèm WWW-Authenticate: Bearer. |
+| `EMAIL_NOT_VERIFIED` | 403 | Đăng nhập đúng password nhưng chưa xác minh email. |
 | `FORBIDDEN` | 403 | Banned/inactive, chưa hoàn thành profile, thiếu role/ownership/visibility. |
-| `NOT_FOUND` | 404 | Resource thiếu/deleted, notification không thuộc recipient, parent/comment sai post; login với tài khoản thiếu hiện cũng dùng 404. |
+| `NOT_FOUND` | 404 | Resource thiếu/deleted, notification không thuộc recipient, parent/comment sai post; login với tài khoản thiếu dùng 401. |
 | `CONFLICT` | 409 | Report trùng, update tag trùng hoặc xung đột nghiệp vụ không có code riêng. |
 | `CONCURRENT_MODIFICATION` | 409 | Không lấy được SQL Server aggregate lock trong thời gian chờ; cân nhắc retry theo tính idempotent. |
 | `POST_ALREADY_MODERATED` | 409 | Post đã có trạng thái terminal khác quyết định yêu cầu. |
@@ -3576,7 +3742,7 @@ Tất cả lỗi HTTP được handler chuẩn hóa về RFC 9457 `application/p
 | `PAYLOAD_TOO_LARGE` | 413 | File ảnh >5 MiB hoặc request multipart >6 MiB. |
 | `VALIDATION_ERROR` | 422 | Sai kiểu, thiếu field, giới hạn/pattern/enum sai, empty PATCH, null/extra bị cấm. |
 | `AI_CONTENT_BLOCKED` | 422 | Nhà cung cấp AI từ chối nội dung đã nhập; không có `errors`. |
-| `RATE_LIMITED` | 429 | Vượt quota tạo upload intent ảnh bìa. |
+| `RATE_LIMITED` | 429 | Vượt giới hạn của các endpoint auth (mục 4, kèm `Retry-After`) hoặc quota tạo upload intent ảnh bìa. |
 | `AI_QUOTA_EXCEEDED` | 429 | User hết lượt AI trong ngày UTC; `Retry-After` là số giây tới lần đặt lại. |
 | `METHOD_NOT_ALLOWED` | 405 | Dùng method chưa đăng ký. |
 | `INTERNAL_ERROR` | 500 | Lỗi không dự kiến, DB/storage/provider/config; detail đã che thông tin nội bộ. |
@@ -3640,10 +3806,10 @@ Ví dụ thiếu Bearer token:
 
 | Nhãn | Endpoint/operation | Quyền bắt buộc |
 |---|---|---|
-| public | `auth_forgot_password`, `auth_google_callback`, `auth_google_login`, `auth_login`, `auth_logout`, `auth_refresh`, `auth_register`, `auth_resend_verification`, `auth_reset_password`, `auth_verify_email`, `system_root`, `system_health` | Public: không yêu cầu Authorization. |
-| authenticated | `auth_me`, `media_upload_image`, `users_complete_profile`, `users_get_by_id` | Bearer access JWT hợp lệ; user tồn tại, không deleted/banned. Cho phép profile chưa hoàn thành; không yêu cầu role cụ thể. |
-| active_user | `ai_generate_draft`, `feed_list`, `notifications_list`, `notifications_mark_all_read`, `notifications_unread_count`, `notifications_delete`, `notifications_mark_read`, `posts_create`, `posts_delete`, `posts_get_by_id`, `posts_update`, `posts_unbookmark`, `posts_bookmark`, `comments_list`, `comments_create`, `comments_create_report`, `posts_unlike`, `posts_like`, `posts_create_report`, `posts_share`, `posts_record_view`, `recommendations_list_collaborative`, `recommendations_list_similar`, `recommendations_list_profile`, `recommendations_get_profile_analysis`, `recommendations_get_profile_summary`, `recommendations_list_trending`, `tags_list`, `recommendations_list_trending_tags`, `users_get_profile`, `users_list_comments`, `users_list_posts`, `users_get_current`, `users_update_current`, `users_list_bookmarks`, `users_unfollow`, `users_follow`, `comments_update`, `comments_delete`, `comments_like`, `comments_unlike`, `media_create_upload_intent`, `media_complete_upload`, `media_get_access_url`, `media_delete` | Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. |
-| admin | `admin_get_analytics`, `admin_list_pending_posts`, `admin_moderate_post`, `admin_list_reports`, `admin_moderate_report`, `admin_list_tags`, `admin_create_tag`, `admin_delete_tag`, `admin_update_tag`, `admin_list_users`, `admin_unban_user`, `admin_ban_user` | Bearer access JWT; user active, profile đã hoàn thành và role=admin (không phân biệt hoa thường). |
+| public | `auth_forgot_password`, `auth_google_callback`, `auth_google_exchange`, `auth_google_login`, `auth_login`, `auth_logout`, `auth_refresh`, `auth_register`, `auth_resend_verification`, `auth_reset_password`, `auth_verify_email`, `system_root`, `system_health` | Public: không yêu cầu Authorization. |
+| authenticated | `auth_me`, `auth_change_password`, `auth_list_sessions`, `auth_revoke_session`, `media_upload_image`, `users_complete_profile`, `users_get_by_id` | Bearer access JWT hợp lệ của một session còn hoạt động; user tồn tại, không deleted/banned. Cho phép profile chưa hoàn thành; không yêu cầu role cụ thể. |
+| active_user | `ai_generate_draft`, `feed_list`, `notifications_list`, `notifications_mark_all_read`, `notifications_unread_count`, `notifications_delete`, `notifications_mark_read`, `posts_create`, `posts_delete`, `posts_get_by_id`, `posts_update`, `posts_unbookmark`, `posts_bookmark`, `comments_list`, `comments_create`, `comments_create_report`, `posts_unlike`, `posts_like`, `posts_create_report`, `posts_share`, `posts_record_view`, `recommendations_list_collaborative`, `recommendations_list_similar`, `recommendations_list_profile`, `recommendations_get_profile_analysis`, `recommendations_get_profile_summary`, `recommendations_list_trending`, `tags_list`, `recommendations_list_trending_tags`, `users_get_profile`, `users_list_comments`, `users_list_posts`, `users_get_current`, `users_update_current`, `users_list_bookmarks`, `users_unfollow`, `users_follow`, `comments_update`, `comments_delete`, `comments_like`, `comments_unlike`, `media_create_upload_intent`, `media_complete_upload`, `media_get_access_url`, `media_delete` | Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. |
+| admin | `admin_get_analytics`, `admin_list_pending_posts`, `admin_moderate_post`, `admin_list_reports`, `admin_moderate_report`, `admin_list_tags`, `admin_create_tag`, `admin_delete_tag`, `admin_update_tag`, `admin_list_users`, `admin_unban_user`, `admin_ban_user` | Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành và role=admin (không phân biệt hoa thường). |
 
 Ownership bổ sung: users/me và bookmarks chỉ chính mình; notification chỉ recipient; post update chỉ tác giả; post delete tác giả/admin; membership me chỉ người gọi; post visibility V áp dụng interaction/comment; similar chỉ dùng nguồn active và trả rỗng nếu không đủ điều kiện. Profile công khai/author DTO không có email; auth/me/current profile chỉ chính mình; AdminUserResponse có email dành riêng admin. Role kiểm tra server-side, client ẩn nút không thay quyền.
 
@@ -3653,7 +3819,7 @@ get_current_user không yêu cầu status=active cho mọi trường hợp ngoà
 
 URL-based major version `/api/v1`. Thay field đang có, type/nullable/required, method/path, semantics/quyền, success status hoặc loại bỏ operation là breaking change cần cập nhật backend, frontend, frozen map/tests và tài liệu cùng release; khi cần phục vụ external consumers lâu dài phải lên kế hoạch major version thực sự. Thêm field response optional hoặc capability độc lập có thể tương thích nếu consumer bỏ qua field lạ; không tự tạo v2 chỉ vì đổi tên mỹ thuật. Không có compatibility alias được giữ lại trong migration này và không có external consumer nào trong repository cần alias.
 
-Đợt migration này là breaking change có phối hợp: namespace /api/v1; PUT update cũ → PATCH; toggle like/bookmark → PUT/DELETE state; follow POST → PUT; notification read POST → PUT; approve/reject gộp PUT moderation; private bookmarks thành users/me; feed có page/page_size/items/meta; public author loại bỏ dữ liệu riêng tư; lỗi ProblemDetails thay detail-only; create=201, queued reset=202, delete/logout=204; GET post không còn tự ghi view, client gọi POST views riêng. Chi tiết đầy đủ ở mapping mục 17. Không đổi JWT rotation/session model hoặc thuật toán recommendation.
+Đợt migration này là breaking change có phối hợp: namespace /api/v1; PUT update cũ → PATCH; toggle like/bookmark → PUT/DELETE state; follow POST → PUT; notification read POST → PUT; approve/reject gộp PUT moderation; private bookmarks thành users/me; feed có page/page_size/items/meta; public author loại bỏ dữ liệu riêng tư; lỗi ProblemDetails thay detail-only; create=201, queued reset=202, delete/logout=204; GET post không còn tự ghi view, client gọi POST views riêng. Chi tiết đầy đủ ở mapping mục 17. Đợt migration đó không đổi thuật toán recommendation; refresh rotation và session được bổ sung sau ở AU-03 (mục 4).
 
 **OAuth deployment:** cập nhật Google provider và GOOGLE_REDIRECT_URI trước khi chuyển traffic tới callback v1; callback cũ không còn được đăng ký. Frontend/auth API origin và mọi consumer phải deploy tương thích cùng đợt. Không có DB migration schema mới cho việc đổi contract. Alembic vẫn chạy thành bước riêng; startup không chạy DDL/create_all. Docker Compose, Render và GitHub Actions giữ entrypoint `python -m app`, quy trình migrations không được nhập vào app startup.
 
@@ -3661,7 +3827,7 @@ Code helper/DTO alias nội bộ không phải HTTP compatibility route. File ta
 
 ## 16. Kiểm chứng hợp đồng API (API Contract Verification)
 
-Nguồn sự thật: `app.factory.create_app().openapi()` và route đăng ký thực tế; `/openapi.json` dùng cùng schema. Không mở DB để export OpenAPI. Frozen migration inventory: `backend/tests/api_v1_contract.json` (58 legacy business → 70 v1 business, cộng 1 endpoint AI mới); hạ tầng thêm 2, tổng 73. FastAPI/Pydantic dùng dependencies đã pin của backend; tránh export bằng môi trường Python khác version.
+Nguồn sự thật: `app.factory.create_app().openapi()` và route đăng ký thực tế; `/openapi.json` dùng cùng schema. Không mở DB để export OpenAPI. Frozen migration inventory: `backend/tests/api_v1_contract.json` (58 legacy business → 70 v1 business, cộng 1 endpoint AI và 4 endpoint auth mới); hạ tầng thêm 2, tổng 77. FastAPI/Pydantic dùng dependencies đã pin của backend; tránh export bằng môi trường Python khác version.
 
 Từ thư mục backend, dùng interpreter `.venv/Scripts/python.exe` trên Windows (hoặc `.venv/bin/python` trên POSIX) tương ứng cài requirements:
 
@@ -3756,9 +3922,9 @@ Operation mới `POST /api/v1/posts/{post_id}/views` thay side effect cũ của 
 
 ## 18. Inventory frontend sử dụng API (Frontend API Consumption Inventory)
 
-Bao phủ **73 operations**: **57 Integrated**, **0 Mocked**, **4 Planned**, **12 No Consumer**.
+Bao phủ **77 operations**: **60 Integrated**, **0 Mocked**, **2 Planned**, **15 No Consumer**.
 
-Integrated xác nhận call site trong luồng ứng dụng đang được mount/import từ page; không đồng nghĩa đã chạy browser hoặc production smoke. Chỉ có helper chưa được gọi là No Consumer. Planned cần ý định rõ ràng; Google Deferred thuộc nhóm này. Mocked nghĩa là luồng thay response API bằng mock; các card mẫu độc lập không biến analytics API thật thành Mocked.
+Integrated xác nhận call site trong luồng ứng dụng đang được mount/import từ page; không đồng nghĩa đã chạy browser hoặc production smoke. Chỉ có helper chưa được gọi là No Consumer. Planned cần ý định rõ ràng; Google provider sign-in vẫn Deferred, còn callback exchange được tích hợp để nhận one-time code. Mocked nghĩa là luồng thay response API bằng mock; các card mẫu độc lập không biến analytics API thật thành Mocked.
 
 Bảng ghi call site và các page tới được qua local import/re-export/dynamic import. Import graph là bằng chứng tĩnh hỗ trợ, không phân tích điều kiện runtime; ghi chú chỉ rõ call gián tiếp qua interceptor, fallback hoặc component chưa mount. API client dùng origin từ NEXT_PUBLIC_API_URL và tự ghép /api/v1. Cập nhật dữ liệu máy backend/tests/frontend_api_inventory.json và chạy renderer; validator kiểm tra coverage, tham chiếu nguồn và page reachability.
 
@@ -3779,16 +3945,20 @@ Bảng ghi call site và các page tới được qua local import/re-export/dyn
 | `PUT /api/v1/admin/users/{user_id}/ban` | `admin_ban_user` | [features/admin/api.ts :: banUser](../frontend/features/admin/api.ts) | [features/admin/screens/DashboardPage.tsx :: banUser](../frontend/features/admin/screens/DashboardPage.tsx)<br>Pages: [app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx) | Integrated | Đông (QuangDong-2006) | Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment. |
 | `POST /api/v1/ai/drafts` | `ai_generate_draft` | [features/ai/api.ts :: generateDraft](../frontend/features/ai/api.ts) | [features/ai/AiDraftPanel.tsx :: generateDraft](../frontend/features/ai/AiDraftPanel.tsx)<br>Pages: [app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx) | Integrated | Duy (DuyNgBa) | Chỉ hiện ở trang tạo bài khi build với NEXT_PUBLIC_AI_DRAFT_ENABLED=true; mặc định ẩn. User xem trước rồi mới đưa bản nháp vào form. |
 | `POST /api/v1/auth/forgot-password` | `auth_forgot_password` | [features/auth/api.ts :: requestPasswordReset](../frontend/features/auth/api.ts) | [features/auth/screens/ForgotPasswordPage.tsx :: requestPasswordReset](../frontend/features/auth/screens/ForgotPasswordPage.tsx)<br>Pages: [app/forgot-password/page.tsx](../frontend/app/forgot-password/page.tsx) | Integrated | Thiện (Thien-create) | Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment. |
-| `GET /api/v1/auth/google/callback` | `auth_google_callback` | — | — | Planned | Thiện (Thien-create) | Deferred — Future Phase. Backend callback cũ còn đăng ký, provider là caller nếu bật lại OAuth. features/auth/screens/AuthCallbackPage.tsx chỉ nhận redirect/token, không gọi callback backend. Không là blocker release. |
+| `GET /api/v1/auth/google/callback` | `auth_google_callback` | — | — | Planned | Thiện (Thien-create) | Google provider calls this backend callback directly; provider sign-in remains opt-in and has not had browser or deployment smoke tests. |
+| `POST /api/v1/auth/google/exchange` | `auth_google_exchange` | [features/auth/api.ts :: exchangeGoogleCallback](../frontend/features/auth/api.ts) | [features/auth/screens/AuthCallbackPage.tsx :: exchangeGoogleCallback](../frontend/features/auth/screens/AuthCallbackPage.tsx)<br>Pages: [app/auth/callback/page.tsx](../frontend/app/auth/callback/page.tsx) | Integrated | Thiện (Thien-create) | The frontend callback page exchanges the short-lived one-time code. Google provider sign-in remains opt-in and has not had browser or deployment smoke tests. |
 | `GET /api/v1/auth/google/login` | `auth_google_login` | [features/auth/RegisterForm.tsx :: googleLoginUrl](../frontend/features/auth/RegisterForm.tsx) | — | Planned | Thiện (Thien-create) | Deferred — Future Phase. URL tồn tại nhưng nút Google bị JSX comment; không có luồng web đang bật. |
 | `POST /api/v1/auth/login` | `auth_login` | [features/auth/api.ts :: login](../frontend/features/auth/api.ts) | [features/auth/LoginForm.tsx :: login](../frontend/features/auth/LoginForm.tsx)<br>Pages: [app/login/page.tsx](../frontend/app/login/page.tsx)<br>[app/page.tsx](../frontend/app/page.tsx) | Integrated | Thiện (Thien-create) | Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment. |
 | `POST /api/v1/auth/logout` | `auth_logout` | [features/auth/api.ts :: logout](../frontend/features/auth/api.ts) | [features/navigation/Sidebar.tsx :: logout](../frontend/features/navigation/Sidebar.tsx)<br>[features/navigation/Topbar.tsx :: logout](../frontend/features/navigation/Topbar.tsx)<br>Pages: [app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/post/[id]/share/page.tsx](../frontend/app/post/[id]/share/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx)<br>[app/profile/[id]/page.tsx](../frontend/app/profile/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Thiện (Thien-create) | POST khi có refresh token lưu; sau đó xóa session cục bộ. |
 | `GET /api/v1/auth/me` | `auth_me` | [features/auth/api.ts :: fetchCurrentUser](../frontend/features/auth/api.ts) | [features/auth/useAuthGuard.ts :: fetchCurrentUser](../frontend/features/auth/useAuthGuard.ts)<br>[features/auth/LoginForm.tsx :: fetchCurrentUser](../frontend/features/auth/LoginForm.tsx)<br>[features/users/screens/CompleteProfilePage.tsx :: fetchCurrentUser](../frontend/features/users/screens/CompleteProfilePage.tsx)<br>[features/posts/components/PostDetailView.tsx :: fetchCurrentUser](../frontend/features/posts/components/PostDetailView.tsx)<br>[features/posts/screens/EditPostPage.tsx :: fetchCurrentUser](../frontend/features/posts/screens/EditPostPage.tsx)<br>[features/users/api.ts :: fetchCurrentUser](../frontend/features/users/api.ts)<br>Pages: [app/complete-profile/page.tsx](../frontend/app/complete-profile/page.tsx)<br>[app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/login/page.tsx](../frontend/app/login/page.tsx)<br>[app/page.tsx](../frontend/app/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/post/[id]/share/page.tsx](../frontend/app/post/[id]/share/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx)<br>[app/profile/[id]/page.tsx](../frontend/app/profile/[id]/page.tsx)<br>[app/profile/current-user/page.tsx](../frontend/app/profile/current-user/page.tsx)<br>[app/profile/edit/page.tsx](../frontend/app/profile/edit/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Thiện (Thien-create) | Session restore qua useAuthGuard; updateMyProfile gọi auth/me sau PATCH. DTO khác users/me. |
-| `POST /api/v1/auth/refresh` | `auth_refresh` | [shared/api/axios.ts :: refreshAccessToken](../frontend/shared/api/axios.ts) | [shared/api/axios.ts :: refreshAccessToken](../frontend/shared/api/axios.ts)<br>Pages: [app/auth/callback/page.tsx](../frontend/app/auth/callback/page.tsx)<br>[app/complete-profile/page.tsx](../frontend/app/complete-profile/page.tsx)<br>[app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/forgot-password/page.tsx](../frontend/app/forgot-password/page.tsx)<br>[app/login/page.tsx](../frontend/app/login/page.tsx)<br>[app/page.tsx](../frontend/app/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/post/[id]/share/page.tsx](../frontend/app/post/[id]/share/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx)<br>[app/profile/[id]/page.tsx](../frontend/app/profile/[id]/page.tsx)<br>[app/profile/current-user/page.tsx](../frontend/app/profile/current-user/page.tsx)<br>[app/profile/edit/page.tsx](../frontend/app/profile/edit/page.tsx)<br>[app/register/page.tsx](../frontend/app/register/page.tsx)<br>[app/reset-password/page.tsx](../frontend/app/reset-password/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Thiện (Thien-create) | Interceptor gọi khi gặp 401, retry một lần và chia sẻ refreshPromise; pages là nơi có request chịu interceptor, không trực tiếp refresh. |
+| `POST /api/v1/auth/change-password` | `auth_change_password` | — | — | No Consumer | Thiện (Thien-create) | Backend sẵn sàng. Trang cài đặt chưa có giao diện cho chức năng này. |
+| `GET /api/v1/auth/sessions` | `auth_list_sessions` | — | — | No Consumer | Thiện (Thien-create) | Backend sẵn sàng. Trang cài đặt chưa có giao diện cho chức năng này. |
+| `DELETE /api/v1/auth/sessions/{session_id}` | `auth_revoke_session` | — | — | No Consumer | Thiện (Thien-create) | Backend sẵn sàng. Trang cài đặt chưa có giao diện cho chức năng này. |
+| `POST /api/v1/auth/refresh` | `auth_refresh` | [shared/api/axios.ts :: refreshAccessToken](../frontend/shared/api/axios.ts) | [shared/api/axios.ts :: refreshAccessToken](../frontend/shared/api/axios.ts)<br>Pages: [app/auth/callback/page.tsx](../frontend/app/auth/callback/page.tsx)<br>[app/complete-profile/page.tsx](../frontend/app/complete-profile/page.tsx)<br>[app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/forgot-password/page.tsx](../frontend/app/forgot-password/page.tsx)<br>[app/login/page.tsx](../frontend/app/login/page.tsx)<br>[app/page.tsx](../frontend/app/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/post/[id]/share/page.tsx](../frontend/app/post/[id]/share/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx)<br>[app/profile/[id]/page.tsx](../frontend/app/profile/[id]/page.tsx)<br>[app/profile/current-user/page.tsx](../frontend/app/profile/current-user/page.tsx)<br>[app/profile/edit/page.tsx](../frontend/app/profile/edit/page.tsx)<br>[app/register/page.tsx](../frontend/app/register/page.tsx)<br>[app/reset-password/page.tsx](../frontend/app/reset-password/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx)<br>[app/verify-email/page.tsx](../frontend/app/verify-email/page.tsx) | Integrated | Thiện (Thien-create) | Interceptor gọi khi gặp 401, retry một lần và chia sẻ refreshPromise; pages là nơi có request chịu interceptor, không trực tiếp refresh. |
 | `POST /api/v1/auth/register` | `auth_register` | [features/auth/api.ts :: register](../frontend/features/auth/api.ts) | [features/auth/RegisterForm.tsx :: register](../frontend/features/auth/RegisterForm.tsx)<br>Pages: [app/page.tsx](../frontend/app/page.tsx)<br>[app/register/page.tsx](../frontend/app/register/page.tsx) | Integrated | Thiện (Thien-create) | Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment. |
-| `POST /api/v1/auth/resend-verification` | `auth_resend_verification` | — | — | Planned | Thiện (Thien-create) | Backend chỉ trả thông báo tạm tắt. Trang verify-email giải thích trạng thái và dẫn về đăng nhập, không gửi yêu cầu. |
+| `POST /api/v1/auth/resend-verification` | `auth_resend_verification` | [features/auth/api.ts :: resendVerification](../frontend/features/auth/api.ts) | [features/auth/VerifyEmailForm.tsx :: resendVerification](../frontend/features/auth/VerifyEmailForm.tsx)<br>Pages: [app/verify-email/page.tsx](../frontend/app/verify-email/page.tsx) | Integrated | Thiện (Thien-create) | Trang verify-email cho phép gửi lại liên kết sau khi đăng ký hoặc khi liên kết hết hạn. |
 | `POST /api/v1/auth/reset-password` | `auth_reset_password` | [features/auth/api.ts :: resetPassword](../frontend/features/auth/api.ts) | [features/auth/screens/ResetPasswordPage.tsx :: resetPassword](../frontend/features/auth/screens/ResetPasswordPage.tsx)<br>Pages: [app/reset-password/page.tsx](../frontend/app/reset-password/page.tsx) | Integrated | Thiện (Thien-create) | Luồng ứng dụng gọi API thật; chưa khẳng định kiểm thử trình duyệt/deployment. |
-| `POST /api/v1/auth/verify-email` | `auth_verify_email` | — | — | Planned | Thiện (Thien-create) | Backend chỉ trả thông báo tạm tắt. Trang verify-email giải thích trạng thái và dẫn về đăng nhập, không gửi yêu cầu. |
+| `POST /api/v1/auth/verify-email` | `auth_verify_email` | [features/auth/api.ts :: verifyEmail](../frontend/features/auth/api.ts) | [features/auth/VerifyEmailForm.tsx :: verifyEmail](../frontend/features/auth/VerifyEmailForm.tsx)<br>Pages: [app/verify-email/page.tsx](../frontend/app/verify-email/page.tsx) | Integrated | Thiện (Thien-create) | Trang verify-email gửi token từ liên kết trong email, mỗi lần mở trang một lần. |
 | `GET /api/v1/feed` | `feed_list` | [features/feed/api.ts :: getFeed](../frontend/features/feed/api.ts) | [features/feed/components/PostList.tsx :: getFeed](../frontend/features/feed/components/PostList.tsx)<br>Pages: [app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Chiều (hoaichieu-eng), Duy (DuyNgBa) | Feed dùng search/tag/mode/sort. Không thay thế kết quả similar bằng bài từ feed. |
 | `POST /api/v1/media/images` | `media_upload_image` | [features/media/api.ts :: uploadImage](../frontend/features/media/api.ts) | [features/media/AvatarPicker.tsx :: uploadImage](../frontend/features/media/AvatarPicker.tsx)<br>[features/users/screens/CompleteProfilePage.tsx :: uploadImage](../frontend/features/users/screens/CompleteProfilePage.tsx)<br>[features/users/screens/EditProfilePage.tsx :: uploadImage](../frontend/features/users/screens/EditProfilePage.tsx)<br>Pages: [app/complete-profile/page.tsx](../frontend/app/complete-profile/page.tsx)<br>[app/profile/edit/page.tsx](../frontend/app/profile/edit/page.tsx) | Integrated | Đông (QuangDong-2006) | Upload multipart cho avatar và các client cũ. |
 | `GET /api/v1/notifications` | `notifications_list` | [features/notifications/api.ts :: getMyNotifications](../frontend/features/notifications/api.ts) | [features/notifications/NotificationMenu.tsx :: getMyNotifications](../frontend/features/notifications/NotificationMenu.tsx)<br>Pages: [app/create/page.tsx](../frontend/app/create/page.tsx)<br>[app/dashboard/page.tsx](../frontend/app/dashboard/page.tsx)<br>[app/edit/[id]/page.tsx](../frontend/app/edit/[id]/page.tsx)<br>[app/feed/page.tsx](../frontend/app/feed/page.tsx)<br>[app/post/[id]/page.tsx](../frontend/app/post/[id]/page.tsx)<br>[app/post/[id]/share/page.tsx](../frontend/app/post/[id]/share/page.tsx)<br>[app/post/create/page.tsx](../frontend/app/post/create/page.tsx)<br>[app/profile/[id]/page.tsx](../frontend/app/profile/[id]/page.tsx)<br>[app/tags/[slug]/page.tsx](../frontend/app/tags/[slug]/page.tsx) | Integrated | Đăng (hmhdang) | NotificationMenu tải trang đầu khi mở, tải thêm bằng before_id; tín hiệu WebSocket chỉ kích hoạt đọc lại REST. |
@@ -3858,12 +4028,12 @@ GitHub PR inventory trả danh sách rỗng khi rà soát; không có PR/review 
 
 Consistency và backward compatibility là hai kiểm tra độc lập: implementation và tài liệu có thể cùng đổi mà vẫn làm client cũ hỏng. Giữ check hiện có `python -m scripts.check_api_contract --check-docs`; bổ sung baseline OpenAPI thực tế, JSON sắp xếp ổn định và công cụ oasdiff 1.39.0 được pin cùng SHA-256 archive theo platform.
 
-**Trạng thái baseline: approved (15/12/2026).** Bình (zaabinh), owner API governance (#1), duyệt baseline v1 trong [PR #12](https://github.com/zaabinh/SE347-UITConnect/pull/12). Snapshot tại `docs/openapi/approved-v1.json`, metadata tại `docs/openapi/approved-v1.metadata.json`, nguồn commit `fa33563a353ff183d1962e4cfcad368c40eb1005`; nội dung trùng byte với candidate `docs/openapi/candidate-v1.json` (nguồn `85ca80210a02919705498c585f641d951d159364`), không có thay đổi API trong bước duyệt. Candidate được giữ làm bằng chứng provenance; cả hai được sinh bằng FastAPI, không phải OpenAPI viết tay.
+**Trạng thái baseline: approved (15/12/2026).** Bình (zaabinh), owner API governance (#1), duyệt baseline v1 trong [PR #12](https://github.com/zaabinh/SE347-UITConnect/pull/12). Snapshot tại `docs/openapi/approved-v1.json`, metadata tại `docs/openapi/approved-v1.metadata.json`, nguồn commit `fa33563a353ff183d1962e4cfcad368c40eb1005`. Candidate hiện tại là một snapshot riêng, chưa được duyệt; thay đổi tích hợp thêm `POST /api/v1/auth/google/exchange`, `POST /api/v1/auth/change-password`, `GET /api/v1/auth/sessions` và `DELETE /api/v1/auth/sessions/{session_id}`. Tuyệt đối không chép candidate lên approved baseline để làm compatibility check đạt. Cả hai snapshot được sinh bằng FastAPI, không phải OpenAPI viết tay.
 
 Tái tạo từ repository/backend với đúng dependency lock của source:
 
 ```sh
-python -m scripts.api_baseline --source 85ca80210a02919705498c585f641d951d159364
+python -m scripts.api_baseline --source <full-source-commit-sha>
 python -m scripts.api_baseline --verify
 python -m scripts.check_api_contract --check-docs --export "${TMPDIR:-/tmp}/uitconnect-openapi.json"
 python -m scripts.install_oasdiff
@@ -3896,7 +4066,7 @@ Checklist này tách bằng chứng mã nguồn khỏi xác minh môi trường.
 | B — Register/login | Thiện + Na | Pending | auth router; LoginForm/RegisterForm; frontend/tests/api-v1.test.cjs | Chạy account thử, kiểm tra profile-completion redirect, lỗi duplicate/password/banned và không lộ secret. |
 | B — Access/refresh/logout | Thiện + Na | Pending | frontend/shared/api/axios.ts; auth application | Kiểm tra hết hạn access, refresh retry một lần, session hết hạn, logout xóa storage; account admin thử riêng. |
 | B — Session restore/errors/redirects | Thiện + Na | Pending | frontend/features/auth/useAuthGuard.ts; features/users/screens/CompleteProfilePage.tsx | Reload protected page, user chưa hoàn thành profile, 401/403 ProblemDetails, frontend redirect và profile-completion v1. |
-| B — Google OAuth/callback v1 | Thiện | N/A | Auth routes còn đăng ký; RegisterForm nút Google đang comment | N/A — Future Phase / Deferred. Không triển khai hoặc thêm callback; chỉ ghi actual legacy implementation ở mục 4; không chặn release vì chưa tích hợp Google. |
+| B — Google OAuth/callback v1 | Thiện | N/A | Auth routes còn đăng ký; RegisterForm nút Google đang comment | Google provider sign-in vẫn opt-in/deferred; callback đổi code provider thành one-time code rồi frontend gọi exchange. Local contract coverage không xác nhận Google provider đã cấu hình hoặc chạy trên browser/deployment. |
 | C — Xác định frontend đã deploy | Bình + Na | Pending | Mục 17 legacy mapping; chưa có previous deployed frontend artifact | API v1 không giữ alias legacy. Nếu frontend production còn gọi route cũ, rollout backend trước sẽ breaking: cần kế hoạch cutover có kiểm soát cùng đợt release, không giả định tương thích. |
 | C — DB → backend → smoke → frontend → E2E | Bình + Na | Pending | docker-compose.yml db-init dependency; render.yaml không có preDeployCommand | Chạy một migration job riêng, chờ thành công, deploy backend python -m app, smoke backend, deploy frontend đã build đúng origin, rồi E2E. Render phải thực thi migration riêng trước deploy; config hiện không tự đảm bảo bước đó. |
 | C — Backend phục vụ frontend trước rollout | Bình + Na + maintainer domain liên quan (mục 19) | Pending | Approved baseline v1 đã có (mục 20); artifacts frontend trước/mới chưa được đối chiếu | Chạy smoke với frontend artifact trước và mới; chỉ tiếp tục nếu các request thực tế còn hợp lệ. Dừng rollout nếu thiếu baseline/cutover plan cho legacy routes. |
@@ -3937,7 +4107,7 @@ Bộ đếm hiện nằm trong bộ nhớ của một process và chỉ dùng �
 
 **Định danh:** operation_id `ai_generate_draft`; module `ai`. Tạo bản nháp bài viết bằng AI.
 
-**Xác thực và quyền:** Bearer access JWT; user active, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
+**Xác thực và quyền:** Bearer access JWT của session còn hoạt động; user active, email đã xác minh, profile đã hoàn thành (policy hiện tại: username không rỗng sau trim). Không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
 **Request:** `Accept: application/json` khi nhận JSON. `Authorization: Bearer <access_token>` bắt buộc. `Content-Type: application/json` nếu có body JSON.
 
@@ -3976,6 +4146,6 @@ Ví dụ JSON request:
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token; 404 NOT_FOUND khi user của session đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 422 AI_CONTENT_BLOCKED: nhà cung cấp AI từ chối nội dung; 429 AI_QUOTA_EXCEEDED: user hết lượt trong ngày, kèm Retry-After tính bằng giây tới 00:00 UTC; 503 AI_UNAVAILABLE: tính năng tắt, quá tải, timeout, hết ngân sách chung, không đếm được quota hoặc AI Service trả kết quả không hợp lệ. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 422 AI_CONTENT_BLOCKED: nhà cung cấp AI từ chối nội dung; 429 AI_QUOTA_EXCEEDED: user hết lượt trong ngày, kèm Retry-After tính bằng giây tới 00:00 UTC; 503 AI_UNAVAILABLE: tính năng tắt, quá tải, timeout, hết ngân sách chung, không đếm được quota hoặc AI Service trả kết quả không hợp lệ. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
 **Hành vi, side effect và retry:** Trả bản nháp để người dùng tự sửa rồi đăng qua POST /api/v1/posts; không tạo bài, không ghi DB và không lưu nội dung. Mặc định tắt bằng AI_DRAFT_ENABLED. CoreAPI chỉ gửi topic, key_points, tone, language và tối đa 100 tên tag công khai; không gửi thông tin user. suggested_tags chỉ gồm tag đang tồn tại, tối đa 5, có thể rỗng. Chờ tối đa 20 giây theo cấu hình mặc định và không tự retry. Mỗi bản nháp tính một lượt trong ngày UTC. Lỗi có thể đã tốn token vẫn tính lượt, lỗi khi AI Service chưa xử lý thì không (mục 22). POST lặp tạo bản nháp khác và tính lượt mới. Frontend hiển thị title/content như văn bản thường, không render HTML.

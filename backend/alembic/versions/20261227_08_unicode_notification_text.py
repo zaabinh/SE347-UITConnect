@@ -8,8 +8,8 @@ from alembic import op
 
 from scripts.migration_policy import require_phase
 
-revision = "20261227_06"
-down_revision = "20261227_05"
+revision = "20261227_08"
+down_revision = "20261227_07"
 branch_labels = depends_on = None
 migration_phase = "expand"
 
