@@ -9,6 +9,10 @@
   ],
   [
     "DELETE",
+    "/api/v1/media/{media_id}"
+  ],
+  [
+    "DELETE",
     "/api/v1/notifications/{notification_id}"
   ],
   [
@@ -62,6 +66,10 @@
   [
     "GET",
     "/api/v1/feed"
+  ],
+  [
+    "GET",
+    "/api/v1/media/{media_id}/access-url"
   ],
   [
     "GET",
@@ -185,6 +193,10 @@
   ],
   [
     "POST",
+    "/api/v1/media/upload-intents"
+  ],
+  [
+    "POST",
     "/api/v1/posts"
   ],
   [
@@ -218,6 +230,10 @@
   [
     "PUT",
     "/api/v1/admin/users/{user_id}/ban"
+  ],
+  [
+    "PUT",
+    "/api/v1/media/{media_id}/completion"
   ],
   [
     "PUT",

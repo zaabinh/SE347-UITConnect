@@ -1,6 +1,7 @@
 """Private R2 operations; no database work or network access at import time."""
 
 import re
+from functools import lru_cache
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
@@ -9,6 +10,24 @@ from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
 from .policy import MAX_BYTES, UPLOAD_TTL, MediaError
+
+
+@lru_cache(maxsize=1)
+def configured_storage():
+    """Build the client lazily. Unconfigured R2 never falls back to the local disk."""
+    from app.core.config import settings
+    if not settings.r2_enabled:
+        raise MediaError("MEDIA_STORAGE_UNAVAILABLE")
+    try:
+        return R2Storage(R2Config(
+            endpoint_url=settings.r2_endpoint_url or f"https://{settings.r2_account_id}.r2.cloudflarestorage.com",
+            uploads_bucket=settings.r2_uploads_bucket,
+            media_bucket=settings.r2_media_bucket,
+            access_key_id=settings.r2_access_key_id.get_secret_value(),
+            secret_access_key=settings.r2_secret_access_key.get_secret_value(),
+        ))
+    except (ValueError, BotoCoreError):
+        raise MediaError("MEDIA_STORAGE_UNAVAILABLE") from None
 
 
 @dataclass(frozen=True)

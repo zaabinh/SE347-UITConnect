@@ -30,3 +30,23 @@ services:
         sync: false
       - key: UPLOAD_DIR
         value: uploads
+      - key: R2_ENABLED
+        value: "true"
+      - key: R2_ENDPOINT_URL
+        sync: false
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_UPLOADS_BUCKET
+        sync: false
+      - key: R2_MEDIA_BUCKET
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: MEDIA_VERIFICATION_TIMEOUT_SECONDS
+        value: "15"
+      - key: MEDIA_VERIFICATION_CONCURRENCY
+        value: "1"
+      - key: MEDIA_VERIFICATION_MEMORY_MIB
+        value: "384"

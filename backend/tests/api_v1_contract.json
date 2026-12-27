@@ -766,6 +766,52 @@
       "status": 200,
       "request": null,
       "security": "active_user"
+    },
+    {
+      "legacy": [],
+      "method": "POST",
+      "path": "/api/v1/media/upload-intents",
+      "operation_id": "media_create_upload_intent",
+      "response": "UploadIntentResponse",
+      "status": 201,
+      "request": "CreateUploadIntentRequest",
+      "security": "active_user"
+    },
+    {
+      "legacy": [],
+      "method": "PUT",
+      "path": "/api/v1/media/{media_id}/completion",
+      "operation_id": "media_complete_upload",
+      "response": "MediaReadyResponse",
+      "status": 200,
+      "request": null,
+      "security": "active_user",
+      "alternate_success": {
+        "202": "MediaVerifyingResponse"
+      }
+    },
+    {
+      "legacy": [],
+      "method": "GET",
+      "path": "/api/v1/media/{media_id}/access-url",
+      "operation_id": "media_get_access_url",
+      "response": "MediaAccessUrlResponse",
+      "status": 200,
+      "request": null,
+      "security": "active_user"
+    },
+    {
+      "legacy": [],
+      "method": "DELETE",
+      "path": "/api/v1/media/{media_id}",
+      "operation_id": "media_delete",
+      "response": "MediaDeletionResponse",
+      "status": 202,
+      "request": null,
+      "security": "active_user",
+      "alternate_success": {
+        "204": null
+      }
     }
   ]
 }

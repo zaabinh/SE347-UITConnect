@@ -498,6 +498,41 @@ test('create and edit submit only chosen tags and preserve requests for moderati
   }
 });
 
+test('post cover sends only raw bytes to R2 and waits for verification before attaching', async (t) => {
+  reset();
+  const id = '33333333-3333-4333-8333-333333333333';
+  const url = 'https://example.r2.cloudflarestorage.com/temporary/cover';
+  const file = new File(['png'], 'cover.png', { type: 'image/png' });
+  const put = t.mock.method(global, 'fetch', async () => ({ ok: true }));
+  let verifying = false;
+  let completed = 0;
+  reply = (request, entry) => {
+    if (entry.operation_id === 'media_create_upload_intent') {
+      assert.deepEqual(body(request), { purpose: 'post_cover', filename: file.name, content_type: file.type, size_bytes: file.size });
+      return { data: { media_id: id, upload: { url, headers: { 'Content-Type': file.type }, max_size_bytes: 5242880 } } };
+    }
+    assert.equal(request.url, `/media/${id}/completion`);
+    assert.equal(verifying, true);
+    return ++completed === 1
+      ? { status: 202, data: { media_id: id, status: 'verifying', retry_after_seconds: 1 } }
+      : { data: { media_id: id, status: 'ready' } };
+  };
+  const cover = await media.uploadPostCover(file, () => { verifying = true; });
+  assert.equal(cover, id);
+  assert.equal(completed, 2);
+  assert.equal(put.mock.callCount(), 1);
+  const [target, options] = put.mock.calls[0].arguments;
+  assert.equal(target, url);
+  assert.equal(options.method, 'PUT');
+  assert.equal(options.body, file);
+  assert.equal(options.credentials, 'omit');
+  assert.deepEqual(options.headers, { 'Content-Type': file.type });
+  reply = undefined;
+  await posts.createPost({ title: 'Cover test', content: 'Body', tags: [], cover_media_id: cover });
+  assert.equal(body().cover_media_id, id);
+  assert.equal(body().cover_image, undefined);
+});
+
 test('image upload sends authenticated multipart file and returns server URL', async () => {
   reset();
   reply = () => ({ data: { url: 'https://api.example.test/uploads/image.png' } });
