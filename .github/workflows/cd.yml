@@ -1,0 +1,122 @@
+# Release develop to production: images -> migrations -> VPS and Render.
+# Called by ci.yml after its tests pass. Vercel deploys the frontend by itself.
+name: CD
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-release
+  cancel-in-progress: false
+
+jobs:
+  latest:
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.check.outputs.release }}
+    steps:
+      - name: Skip a commit that develop has already moved past
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # An older commit's tests can finish last; it must not replace a newer release.
+          head="$(gh api "repos/$GITHUB_REPOSITORY/commits/develop" --jq .sha)"
+          if [ "$head" = "$GITHUB_SHA" ]; then
+            echo 'release=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipped: develop is now at $head, which has its own release."
+          fi
+
+  images:
+    needs: latest
+    if: needs.latest.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      AI_IMAGE: ghcr.io/zaabinh/uitconnect-ai:${{ github.sha }}
+      WORKER_IMAGE: ghcr.io/zaabinh/uitconnect-worker:${{ github.sha }}
+      # Links the package to this repository, which gives its workflows access to it.
+      SOURCE_LABEL: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the AI service image with its embedding model
+        run: docker build --build-arg BUNDLE_MODEL=true --label "$SOURCE_LABEL" --tag "$AI_IMAGE" ai-service
+      - name: Test the AI service image without network
+        run: |
+          docker run --rm --network none --read-only --tmpfs /tmp:size=8m \
+            -v "$PWD/ai-service/test_service.py:/srv/test_service.py:ro" \
+            -v "$PWD/ai-service/test_generation.py:/srv/test_generation.py:ro" \
+            "$AI_IMAGE" python -m unittest test_service test_generation
+      - name: Build the outbox worker image
+        run: docker build --label "$SOURCE_LABEL" --tag "$WORKER_IMAGE" backend
+      - name: Push both images
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GHCR_TOKEN"
+          docker push --quiet "$AI_IMAGE"
+          docker push --quiet "$WORKER_IMAGE"
+
+  migrate:
+    needs: images
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/database-migrations.yml
+    with:
+      environment: production
+    secrets: inherit
+
+  vps:
+    needs: migrate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      packages: read
+    steps:
+      - name: Pull and run the images on the VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          for config_name in VPS_HOST VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            if [ -z "${!config_name}" ]; then
+              echo "::error::Missing $config_name in the production environment. See deploy/vps/README.md."
+              exit 1
+            fi
+          done
+          umask 077
+          printf '%s\n' "$VPS_SSH_KEY" > "$RUNNER_TEMP/vps_key"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$RUNNER_TEMP/vps_hosts"
+          # This key can only start deploy.sh on the VPS; the commit is its argument.
+          ssh -i "$RUNNER_TEMP/vps_key" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/vps_hosts" -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=20 -o ServerAliveInterval=30 \
+            "deploy@$VPS_HOST" "$GITHUB_SHA" <<< "$GHCR_TOKEN"
+
+  render:
+    needs: migrate
+    runs-on: ubuntu-latest
+    environment: production
+    permissions: {}
+    steps:
+      - name: Start the Render deployment after the migration
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo '::warning::RENDER_DEPLOY_HOOK_URL is not set. Render deploys by itself and may start before the migration. See deploy/vps/README.md.'
+            exit 0
+          fi
+          curl --fail --silent --show-error --retry 3 --max-time 60 --output /dev/null \
+            --request POST "$RENDER_DEPLOY_HOOK_URL"

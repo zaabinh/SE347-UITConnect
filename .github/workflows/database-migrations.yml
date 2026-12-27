@@ -18,6 +18,18 @@ on:
         description: Backfill verified and all old application workers retired
         type: boolean
         default: false
+  # cd.yml runs this for each merge to develop, always without allow_contract.
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+      revision:
+        type: string
+        default: head
+      allow_contract:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
