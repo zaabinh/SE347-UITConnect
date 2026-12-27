@@ -6,7 +6,7 @@
   },
   "generator": "FastAPI create_app().openapi(), sorted JSON, UTF-8, LF",
   "notes": "No approved PR/tag found. Initial API v1 baseline requires team acceptance separately from breaking changes.",
-  "sha256": "195b437916b80434456b44553a27118b1ad50ece7ad3ad47180ab74f1b8ad239",
-  "source_commit": "d849daa16174cf88cb02c6638fe8b6ddbb52f8de",
+  "sha256": "f756cbd958a71eb7634ea189dc6c2d288b19bab05b47fe7abf3cdb96bbee84f8",
+  "source_commit": "a0a976f99ba62c4baa72b8b1a38612234774363a",
   "status": "candidate"
 }
