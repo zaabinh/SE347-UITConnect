@@ -90,7 +90,7 @@ class Settings(BaseSettings):
     seed_admin_full_name: str = "Administrator"
     resend_api_key: SecretStr = SecretStr("")
     mail_from: str = "UITConnect <uitconnect@zaabinh.id.vn>"
-    mail_logo_example: str = ""
+    mail_logo_url: str = Field(default="", pattern=r"^(https://\S+)?$")
 
     @field_validator("app_env", mode="before")
     @classmethod
