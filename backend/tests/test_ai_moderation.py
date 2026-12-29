@@ -1,10 +1,12 @@
 """Offline AI moderation regressions. No real provider, token or external request."""
+import asyncio
 import json
 import logging
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy.orm import sessionmaker
 
 from app.core.ai_client import AIServiceClient
@@ -12,14 +14,14 @@ from app.core.config import Settings
 from app.db.session import get_db
 from app.factory import create_app
 from app.modules.ai.application import MAX_REVIEW_CHARS
-from app.modules.ai.limits import FakeUsageLimiter, create_limiter
+from app.modules.ai.limits import FakeUsageLimiter, LimiterUnavailable, QuotaExceeded, create_limiter
 from app.modules.auth.dependencies import require_active_verified_user
 from app.modules.moderation.models import AdminAuditLog
 from app.modules.notifications.models import Notification
 from app.modules.posts import application as posts
 from app.modules.posts.models import Post
 from app.modules.posts.schemas import SharePostRequest
-from test_ai_draft import draft, reply, settings
+from test_ai_draft import draft, redis_quota, reply, settings, stub_limiter
 from test_api_security_v1 import assert_problem, auth, http_api  # noqa: F401
 from test_posts_transactions import posts_db  # noqa: F401
 
@@ -128,22 +130,87 @@ def test_invalid_input_costs_nothing(api, body):
     assert not limiter.used
 
 
-def test_shared_post_does_not_reveal_the_original_author(posts_db):
+def review_share(posts_db, caption, edit=lambda content: content, rename=None):
+    """Share the original post, optionally edit the share, and return what the AI Service receives."""
     db, author, admin, follower, original = posts_db
-    shared = posts.share_post(db, follower, original.id, SharePostRequest(caption="Đọc thử nhé")).post_id
-    assert db.get(Post, shared).status == "pending" and "@author" in db.get(Post, shared).content
+    post = db.get(Post, posts.share_post(db, follower, original.id, SharePostRequest(caption=caption)).post_id)
+    assert post.status == "pending" and f"@author • Original post #{original.id}" in post.content
+    post.content = edit(post.content)
+    author.username = rename or author.username
+    db.commit()
     app = create_app()
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[require_active_verified_user] = lambda: admin
     sent = []
     attach(app, lambda request: sent.append(json.loads(request.content)) or httpx.Response(200, json=review()))
     client = TestClient(app, raise_server_exceptions=False)
-    assert client.post(url(shared), json={}).status_code == 200
+    response = client.post(url(post.id), json={})
     client.close()
+    assert response.status_code == 200, response.text
+    assert response.json()["truncated"] is False
     body, = sent
+    return body
+
+
+@pytest.mark.parametrize("edit", [
+    lambda content: content, lambda content: content.replace("\n", "\r\n"),
+], ids=["as-shared", "windows-newlines"])
+def test_shared_post_does_not_reveal_the_original_author(posts_db, edit):
+    body = review_share(posts_db, "Đọc thử nhé", edit)
     assert body["title"] == "Shared: Original post" and body["tags"] == ["python"]
     assert body["content"].split() == ["Đọc", "thử", "nhé", "Original", "body"]
 
+
+@pytest.mark.parametrize("line", [
+    "Shared from @x BAN DE THI zalo 0900 • Original post #1",
+    "Shared from @BAN_DE_THI_zalo_0900 • Original post #{id}",
+    "Shared from @author • Original post #0900123456",
+    "Shared from @author • Original post #{id} BAN DE THI",
+    "BAN DE THI Shared from @author • Original post #{id}",
+    "shared from @AUTHOR • Original post #{id}",
+])
+@pytest.mark.parametrize("edited", [False, True], ids=["caption", "edited-content"])
+def test_author_cannot_hide_text_in_a_fake_credit_line(posts_db, line, edited):
+    line = line.format(id=posts_db[4].id)
+    text = f"Hay lam\n{line}\nhet"
+    body = (review_share(posts_db, "Đọc thử", lambda content: f"{content}\n{text}") if edited
+            else review_share(posts_db, text))
+    assert text in body["content"]
+    assert body["content"].count("Original post #") == 1
+
+
+def test_share_of_a_share_drops_every_credit_line_but_no_other_text(posts_db):
+    db, _, admin, follower, original = posts_db
+    first = posts.share_post(db, follower, original.id, SharePostRequest(caption="Lần một")).post_id
+    db.get(Post, first).status = "active"
+    db.commit()
+    fake = f"Shared from @{follower.username} • Original post #{original.id}"
+    second = posts.share_post(db, follower, first, SharePostRequest(caption=f"Lần hai\n{fake}")).post_id
+    assert db.get(Post, second).content.count("Shared from @") == 3
+    app = create_app()
+    app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[require_active_verified_user] = lambda: admin
+    sent = []
+    attach(app, lambda request: sent.append(json.loads(request.content)) or httpx.Response(200, json=review()))
+    client = TestClient(app, raise_server_exceptions=False)
+    assert client.post(url(second), json={}).status_code == 200
+    client.close()
+    assert [line for line in sent[0]["content"].split("\n") if line] == ["Lần hai", fake, "Lần một", "Original body"]
+
+
+def test_credit_line_is_sent_when_the_original_author_was_renamed(posts_db):
+    # The stored line no longer matches, and sending too much is safer than hiding text from the AI.
+    body = review_share(posts_db, "Đọc thử", rename="author_new")
+    assert "Shared from @author • Original post" in body["content"]
+
+
+def test_credit_line_in_an_ordinary_post_is_sent(api):
+    client, db, author, _ = api
+    line = f"Shared from @{author.username} • Original post #1"
+    sent = []
+    attach(client.app, lambda request: sent.append(json.loads(request.content)) or httpx.Response(200, json=review()))
+    assert client.post(url(pending(db, author, content=line)), json={}).status_code == 200
+    assert sent[0]["content"] == line
 
 def test_long_post_is_cut_and_reported(api):
     client, db, author, _ = api
@@ -241,6 +308,43 @@ def test_missing_shared_limiter_is_reported(caplog):
     with caplog.at_level(logging.WARNING, logger="uvicorn.error"):
         assert create_limiter(settings(app_env="staging", ai_draft_enabled=False, ai_moderation_enabled=True)) is None
     assert "no shared usage limiter" in caplog.text
+
+
+def test_production_moderation_counts_in_redis(api):
+    client, db, _, post_id = api
+    limiter = stub_limiter("ok", ai_moderation_daily_limit=7)
+    calls = []
+    attach(client.app, lambda request: calls.append(request) or httpx.Response(200, json=review()), limiter=limiter)
+    assert client.post(url(post_id), json={}).status_code == 200
+    _, _, user_key, total_key, user_limit, *_ = limiter.state.redis_async.calls[0]
+    assert ":moderation:" in user_key and total_key.endswith(":total") and user_limit == 7
+    limiter.state.redis_async.reply = "user"
+    assert assert_problem(client.post(url(post_id), json={}), 429)["code"] == "AI_QUOTA_EXCEEDED"
+    limiter.state.redis_async.reply = RedisConnectionError("redis://secret-host")
+    response = client.post(url(post_id), json={})
+    assert assert_problem(response, 503)["code"] == "AI_UNAVAILABLE"
+    assert "secret" not in response.text and len(calls) == 1
+    assert db.get(Post, post_id).status == "pending"
+
+
+def test_real_redis_keeps_feature_quotas_apart_and_shares_the_budget():
+    async def check():
+        async with redis_quota(1, 3) as (make, _, counts):
+            limiter = make()
+            limiter.limits["moderation"] = 2
+            await limiter.consume("admin", "draft")
+            with pytest.raises(QuotaExceeded):
+                await limiter.consume("admin", "draft")
+            await limiter.consume("admin", "moderation")
+            charge = await limiter.consume("admin", "moderation")
+            with pytest.raises(LimiterUnavailable):
+                await limiter.consume("student", "draft")
+            await limiter.refund(charge)
+            await limiter.consume("student", "draft")
+            assert await counts() == {"2026-12-31:total": 3, "2026-12-31:draft:admin": 1,
+                                      "2026-12-31:moderation:admin": 1, "2026-12-31:draft:student": 1}
+
+    asyncio.run(check())
 
 
 def test_moderation_and_draft_have_separate_quotas_but_one_budget(api):

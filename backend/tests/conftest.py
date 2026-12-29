@@ -7,6 +7,8 @@ os.environ["DATABASE_URL"] = "sqlite+pysqlite:///:memory:"
 os.environ["APP_ENV"] = "test"
 # The same goes for Redis: an empty URL turns it off.
 os.environ["REDIS_URL"] = ""
+# And for R2: a developer's .env may hold real buckets and keys.
+os.environ["R2_ENABLED"] = "false"
 os.environ.setdefault("CORS_ALLOWED_ORIGINS", "http://localhost:3000")
 os.environ.setdefault("FRONTEND_URL", "http://localhost:3000")
 

@@ -276,7 +276,7 @@ Lưu log thao tác admin.
 | `action_type` | `String(50)` | Not null, index | Loại hành động: approve_post, reject_post, moderate_report, ban_user... |
 | `target_type` | `String(50)` | Not null, index | Loại đối tượng: post, report, user... |
 | `target_id` | `String(100)` | Not null | ID đối tượng bị tác động. |
-| `notes` | `Text` | Nullable | Ghi chú chi tiết. |
+| `notes` | `UnicodeText` | Nullable | Ghi chú chi tiết. |
 | `created_at` | `DateTime` | Default `func.now()`, index | Thời điểm ghi log. |
 
 ---
@@ -293,8 +293,8 @@ Lưu thông báo dạng pull-based. Frontend lấy thông báo khi mở dropdown
 | `user_id` | `UNIQUEIDENTIFIER` | FK `users.id`, not null, index | Người nhận thông báo. |
 | `actor_id` | `UNIQUEIDENTIFIER` | FK `users.id`, nullable | Người tạo ra sự kiện. |
 | `type` | `String(50)` | Not null | Loại thông báo. |
-| `title` | `String(255)` | Not null | Tiêu đề thông báo. |
-| `message` | `Text` | Nullable | Nội dung thông báo. |
+| `title` | `Unicode(255)` | Not null | Tiêu đề thông báo. |
+| `message` | `UnicodeText` | Nullable | Nội dung thông báo. |
 | `is_read` | `Boolean` | Default `0` | Đã đọc hay chưa. |
 | `post_id` | `Integer` | FK `posts.id`, nullable | Bài liên quan. |
 | `comment_id` | `Integer` | FK `comments.id`, nullable | Comment liên quan. |

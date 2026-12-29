@@ -1,6 +1,6 @@
 # UITConnect V2 — REST API Contract v1
 
-<!-- OPENAPI_CONTRACT_SHA256: 7a50eb0eda1aaf31ca62ac6b9af35170cbb3c0521451913a1830cb5fd5b08647 -->
+<!-- OPENAPI_CONTRACT_SHA256: 72559bb17a9b1a4546e576e3222b1c19d0eb6529d8ad17fece6773d1d8f60b7e -->
 
 > Tài liệu REST API có thẩm quyền duy nhất, viết theo router đã đăng ký, DTO và application/domain service. OpenAPI 3.1 được sinh từ ứng dụng tại `/openapi.json`; không có bản OpenAPI viết tay cạnh tranh. Giá trị ID/token trong ví dụ chỉ minh họa, không phải credential dùng được.
 
@@ -119,7 +119,7 @@ Success: 200 đọc/cập nhật có representation, 201 tạo, 202 đã tiếp 
 | `DELETE` | `/api/v1/auth/sessions/{session_id}` | Thu hồi một session | authenticated | `Không có` | `Không body` | 204 |
 | `POST` | `/api/v1/auth/verify-email` | Xác minh email | public | `VerifyEmailRequest` | `MessageResponse` | 200 |
 | `GET` | `/api/v1/feed` | Đọc feed và tìm kiếm | active_user | `Không có` | `PostListResponse` | 200 |
-| `POST` | `/api/v1/media/images` | Upload ảnh lên filesystem | authenticated | `multipart:file` | `UploadImageResponse` | 201 |
+| `POST` | `/api/v1/media/images` | Upload avatar | authenticated | `multipart:file` | `UploadImageResponse` | 201 |
 | `POST` | `/api/v1/media/upload-intents` | Khởi tạo upload ảnh bìa | active_user | `CreateUploadIntentRequest` | `UploadIntentResponse` | 201 |
 | `DELETE` | `/api/v1/media/{media_id}` | Hủy ảnh chưa sử dụng | active_user | `Không có` | `MediaDeletionResponse` | 202 |
 | `GET` | `/api/v1/media/{media_id}/access-url` | Cấp URL đọc ảnh bìa | active_user | `Không có` | `MediaAccessUrlResponse` | 200 |
@@ -1092,7 +1092,7 @@ Ví dụ request: `DELETE /api/v1/posts/42`; body không gửi.
 
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 400 BAD_REQUEST: user thường xóa bài đã có comment active; 403 FORBIDDEN: không phải tác giả/admin; 404 NOT_FOUND: thiếu/deleted. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Tác giả hoặc admin đặt status=deleted. User thường không xóa bài đã có comment active; admin được phép và thông báo tác giả khi xóa bài người khác. Một transaction. Gọi lại khi đã deleted trả 404; không có body thành công.
+**Hành vi, side effect và retry:** Tác giả hoặc admin đặt status=deleted. User thường không xóa bài đã có comment active; admin được phép; khi xóa bài người khác, tác giả nhận notification và email outbox. Một transaction. Gọi lại khi đã deleted trả 404; không có body thành công.
 
 ### `GET /api/v1/posts/{post_id}` — Đọc chi tiết bài viết
 
@@ -2415,7 +2415,8 @@ Ví dụ JSON request:
 
 ```json
 {
-  "status": "active"
+  "status": "rejected",
+  "reason": "Bài viết chưa đúng chủ đề của diễn đàn."
 }
 ```
 
@@ -2434,7 +2435,7 @@ Ví dụ JSON request:
 
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: thiếu/deleted; 409 POST_ALREADY_MODERATED: đã có quyết định khác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Khóa post (và tags khi approve). Chỉ pending chuyển active/rejected; cùng trạng thái đích trả 200 không side effect; trạng thái terminal khác trả 409. active: tạo/liên kết requested_new_tags, xóa hàng đợi tag, audit approve, thông báo tác giả và followers; rejected: xóa requested_new_tags, audit reject, thông báo tác giả. Mọi thay đổi cùng Unit of Work.
+**Hành vi, side effect và retry:** Khóa post (và tags khi approve). Chỉ pending chuyển active/rejected; cùng trạng thái đích trả 200 không side effect; trạng thái terminal khác trả 409. active: tạo/liên kết requested_new_tags, xóa hàng đợi tag, audit approve, thông báo tác giả và followers; rejected: reason bắt buộc (thiếu/rỗng trả 422), xóa requested_new_tags, audit reject kèm reason, thông báo tác giả kèm reason. Cả hai quyết định đưa email cho tác giả vào outbox. Mọi thay đổi cùng Unit of Work.
 
 ### `GET /api/v1/admin/reports` — Quản trị danh sách report
 
@@ -2527,7 +2528,7 @@ Ví dụ JSON request:
 
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 400 BAD_REQUEST: cặp status/action sai, action không đúng target, ban bản thân/admin; 404 NOT_FOUND: report/target/user thiếu; 409 REPORT_ALREADY_MODERATED: quyết định terminal khác. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Khóa report và post liên quan; action chỉ khác none khi status=resolved, resolved bắt buộc action cụ thể. Action phải đúng loại target. Có thể ẩn post (rejected), ẩn comment (hidden), ban tác giả; ghi audit và notification tác giả/reporter trong cùng transaction. Report đã rời pending: cùng status và action trả 200 không lặp side effect (notes khác không cập nhật); quyết định khác trả 409. pending→pending vẫn có thể ghi audit/notification; không quảng bá idempotency cho nhánh này.
+**Hành vi, side effect và retry:** Khóa report và post liên quan; action chỉ khác none khi status=resolved, resolved bắt buộc action cụ thể. Action phải đúng loại target. Có thể ẩn post (rejected), ẩn comment (hidden), ban tác giả; ghi audit, notification tác giả/reporter và email outbox cho tác giả trong cùng transaction. Tác giả chỉ được báo khi bài/bình luận thực sự chuyển sang ẩn; notes không gửi cho user. Report đã rời pending: cùng status và action trả 200 không lặp side effect (notes khác không cập nhật); quyết định khác trả 409. pending→pending vẫn có thể ghi audit/notification; không quảng bá idempotency cho nhánh này.
 
 ### `GET /api/v1/admin/tags` — Quản trị danh mục tag
 
@@ -2721,7 +2722,7 @@ Ví dụ request: `DELETE /api/v1/admin/users/11111111-1111-4111-8111-1111111111
 
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 404 NOT_FOUND: user thiếu/deleted. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Khóa user; deleted như không tồn tại. Lần đổi sang active ghi audit với query reason và notification account_status cùng transaction; đã active trả 200 không side effect mới. Có JSON response dù method DELETE.
+**Hành vi, side effect và retry:** Khóa user; deleted như không tồn tại. Lần đổi sang active ghi audit với query reason, notification account_status và email outbox cùng transaction; đã active trả 200 không side effect mới. Có JSON response dù method DELETE.
 
 ### `PUT /api/v1/admin/users/{user_id}/ban` — Thiết lập user bị ban
 
@@ -2761,15 +2762,17 @@ Ví dụ JSON request:
 
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 409 CONCURRENT_MODIFICATION nếu không lấy được khóa aggregate sau 10 giây; retry theo ngữ nghĩa thao tác. 400 BAD_REQUEST: tự ban hoặc ban admin; 404 NOT_FOUND: thiếu/deleted. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Khóa user trong Unit of Work. Không ban chính mình/admin; deleted như không tồn tại. Lần đổi sang banned ghi audit log và notification account_status cùng transaction. Đã banned trả 200 không ghi audit/notification mới; không tự xóa session.
+**Hành vi, side effect và retry:** Khóa user trong Unit of Work. Không ban chính mình/admin; deleted như không tồn tại. Lần đổi sang banned ghi audit log, notification account_status và email outbox kèm reason (nếu có) cùng transaction. Đã banned trả 200 không ghi audit/notification mới; không tự xóa session.
 
 ## 11. Hợp đồng API media (Media API Contracts)
 
-Ảnh bìa dùng R2 riêng tư. Client tạo intent, PUT trực tiếp vào bucket tạm và gọi completion. Backend kiểm tra JPEG/PNG một frame, tối đa 5 MiB, 4096 px mỗi chiều, 8 triệu pixel, rồi mã hóa lại vào bucket media. Gắn cover_media_id khi tạo hoặc sửa bài. Cấp URL đọc theo quyền và không lưu URL có chữ ký. API multipart cũ vẫn dùng cho avatar, file cũ trong /uploads được giữ nguyên. Không tự chuyển về ổ đĩa khi R2 lỗi.
+Ảnh bìa dùng R2 riêng tư. Client tạo intent, PUT trực tiếp vào bucket tạm và gọi completion. Backend kiểm tra JPEG/PNG một frame, tối đa 5 MiB, 4096 px mỗi chiều, 8 triệu pixel, rồi mã hóa lại vào bucket media. Gắn cover_media_id khi tạo hoặc sửa bài. Cấp URL đọc theo quyền và không lưu URL có chữ ký. Không tự chuyển về ổ đĩa khi R2 lỗi.
 
-### `POST /api/v1/media/images` — Upload ảnh lên filesystem
+Avatar dùng API multipart `POST /api/v1/media/images`, cùng bộ kiểm tra ảnh và cùng bucket media với ảnh bìa, dưới prefix `avatars/`. `GET` và `HEAD /uploads/{filename}` không cần đăng nhập: trả file cũ trên ổ đĩa nếu còn, nếu không thì đọc avatar từ R2. Chỉ nhận tên dạng uuid4.jpg hoặc uuid4.png nên không đọc được ảnh bìa. Ảnh có Cache-Control `public, max-age=31536000, immutable`. Tên sai hoặc thiếu ảnh trả 404, R2 lỗi trả 503 và không được cache. Ai có địa chỉ đều xem được avatar.
 
-**Định danh:** operation_id `media_upload_image`; module `media`. Upload ảnh lên filesystem.
+### `POST /api/v1/media/images` — Upload avatar
+
+**Định danh:** operation_id `media_upload_image`; module `media`. Upload avatar.
 
 **Xác thực và quyền:** Bearer access JWT hợp lệ của một session còn hoạt động; user tồn tại, không deleted/banned. Cho phép profile chưa hoàn thành; không yêu cầu role cụ thể. Quyền sở hữu/đối tượng cụ thể được nêu trong hành vi dưới đây.
 
@@ -2802,9 +2805,9 @@ Content-Type: image/png
 }
 ```
 
-**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 400 BAD_REQUEST: MIME không hỗ trợ hoặc signature sai; 413 PAYLOAD_TOO_LARGE: file >5 MiB hoặc request >6 MiB; 500 INTERNAL_ERROR: không lưu được ảnh. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
+**Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 400 BAD_REQUEST: MIME không hỗ trợ hoặc signature sai; 413 PAYLOAD_TOO_LARGE: file >5 MiB hoặc request >6 MiB; 422 MEDIA_INVALID_IMAGE: ảnh hỏng hoặc vượt giới hạn pixel; 500 INTERNAL_ERROR: không lưu được ảnh; 503 MEDIA_VERIFICATION_BUSY: chờ khoảng 10 giây vẫn chưa đến lượt kiểm tra hoặc kiểm tra quá thời gian; 503 MEDIA_STORAGE_UNAVAILABLE: thiếu cấu hình hoặc R2 lỗi. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Transitional v1: nhận multipart field file bắt buộc. Yêu cầu tài khoản active nhưng không yêu cầu profile đã hoàn thành, để trang complete-profile upload được avatar. Content-Type của file phải image/jpeg hoặc image/png và magic bytes phải khớp (JPEG FF D8 FF; PNG 89 50 4E 47 0D 0A 1A 0A). File tối đa 5 MiB (5,242,880 byte); toàn request tối đa 6 MiB (6,291,456 byte) kể cả multipart, có chặn cả body streaming. Lưu UUID.jpg/png dưới UPLOAD_DIR, trả URL PUBLIC_API_URL hoặc request base URL + /uploads/{filename}. Xóa file ghi dở nếu upload lỗi. POST lặp tạo file mới. Không transaction DB, không ownership reservation/attach/confirm/visibility lifecycle.
+**Hành vi, side effect và retry:** Nhận multipart field file bắt buộc. Yêu cầu tài khoản active nhưng không yêu cầu profile đã hoàn thành, để trang complete-profile upload được avatar. Content-Type của file phải image/jpeg hoặc image/png và magic bytes phải khớp (JPEG FF D8 FF; PNG 89 50 4E 47 0D 0A 1A 0A). File tối đa 5 MiB (5,242,880 byte); toàn request tối đa 6 MiB (6,291,456 byte) kể cả multipart, có chặn cả body streaming. Khi có cấu hình R2: kiểm tra và mã hóa lại ảnh theo giới hạn ở mục 11, rồi lưu vào bucket media tại avatars/{uuid4}.jpg hoặc .png. Khi không có cấu hình R2: development và test lưu ảnh gốc dưới UPLOAD_DIR, staging và production trả 503. R2 lỗi thì trả 503, không ghi ra ổ đĩa. Trả URL PUBLIC_API_URL hoặc request base URL + /uploads/{filename}. POST lặp tạo file mới. Không ghi DB nên avatar bị thay hoặc không lưu vẫn còn trong R2.
 
 ### `POST /api/v1/media/upload-intents` — Khởi tạo upload ảnh bìa
 
@@ -3067,7 +3070,7 @@ topic và từng key_points được trim trước khi kiểm tra; mỗi key_poi
 
 | Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
 |---|---|---|---|---|---|
-| `reason` | `string / null` | Không | Có | maxLength=1000 | Lý do report hoặc lý do ban/unban tùy request. |
+| `reason` | `string / null` | Không | Có | maxLength=1000 | Lý do report, lý do từ chối bài hoặc lý do ban/unban tùy request. Lý do từ chối và lý do ban được gửi cho user. |
 
 ### `Body_media_upload_image`
 
@@ -3162,7 +3165,7 @@ title được strip trước minLength=5/maxLength=255; title quá ngắn sau t
 
 | Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
 |---|---|---|---|---|---|
-| `reason` | `string` | Có | Không | enum=["spam", "harassment", "hate_speech", "violence", "misinformation", "other"] | Lý do report hoặc lý do ban/unban tùy request. |
+| `reason` | `string` | Có | Không | enum=["spam", "harassment", "hate_speech", "violence", "misinformation", "other"] | Lý do report, lý do từ chối bài hoặc lý do ban/unban tùy request. Lý do từ chối và lý do ban được gửi cho user. |
 | `details` | `string / null` | Không | Có | maxLength=2000 | Mô tả bổ sung cho report. |
 
 ### `CreateTagRequest`
@@ -3321,6 +3324,7 @@ title được strip trước minLength=5/maxLength=255; title quá ngắn sau t
 | Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
 |---|---|---|---|---|---|
 | `status` | `string` | Có | Không | enum=["active", "rejected"] | Trạng thái theo loại tài nguyên; xem bảng quy ước bên dưới. |
+| `reason` | `string / null` | Không | Có | maxLength=1000 | Lý do report, lý do từ chối bài hoặc lý do ban/unban tùy request. Lý do từ chối và lý do ban được gửi cho user. |
 
 ### `ModerateReportRequest`
 
@@ -3498,7 +3502,7 @@ title được strip trước minLength=5/maxLength=255; title quá ngắn sau t
 | `reporter_id` | `string / null` | Có | Có | — | ID user tạo report. |
 | `post_id` | `integer / null` | Có | Có | — | ID post liên quan; SharePostResponse là bài chia sẻ mới. |
 | `comment_id` | `integer / null` | Có | Có | — | ID comment đích/liên quan. |
-| `reason` | `string` | Có | Không | — | Lý do report hoặc lý do ban/unban tùy request. |
+| `reason` | `string` | Có | Không | — | Lý do report, lý do từ chối bài hoặc lý do ban/unban tùy request. Lý do từ chối và lý do ban được gửi cho user. |
 | `details` | `string / null` | Có | Có | — | Mô tả bổ sung cho report. |
 | `status` | `string` | Có | Không | — | Trạng thái theo loại tài nguyên; xem bảng quy ước bên dưới. |
 | `reviewed_by` | `string / null` | Có | Có | — | ID admin xử lý report; null trước khi xử lý. |
@@ -3671,7 +3675,7 @@ Ràng buộc ngoài JSON Schema: ít nhất một key; full_name/interest_tags k
 
 | Field | Kiểu | Bắt buộc | Nullable | Ràng buộc / mặc định | Ý nghĩa |
 |---|---|---|---|---|---|
-| `url` | `string` | Có | Không | — | URL công khai của file đã lưu dưới /uploads. |
+| `url` | `string` | Có | Không | — | URL công khai của ảnh, dạng /uploads/{filename}. |
 
 ### `UploadIntentResponse`
 
@@ -3915,7 +3919,7 @@ Kiểm tra tích hợp cần SQL Server/migration/provider/email thật phải c
 | `GET /users/{username}/comments` | `GET /api/v1/users/by-username/{username}/comments` | Chuyển prefix/path/method theo bảng; DTO/error/status chuẩn hóa ở contract chi tiết. |
 | `GET /users/{username}/posts` | `GET /api/v1/users/by-username/{username}/posts` | Chuyển prefix/path/method theo bảng; DTO/error/status chuẩn hóa ở contract chi tiết. |
 | `POST /api/admin/posts/{post_id}/approve` | `PUT /api/v1/admin/posts/{post_id}/moderation` | Gộp moderation, body {"status":"active"}; terminal trùng 200/khác 409. |
-| `POST /api/admin/posts/{post_id}/reject` | `PUT /api/v1/admin/posts/{post_id}/moderation` | Gộp moderation, body {"status":"rejected"}; terminal trùng 200/khác 409. |
+| `POST /api/admin/posts/{post_id}/reject` | `PUT /api/v1/admin/posts/{post_id}/moderation` | Gộp moderation, body {"status":"rejected","reason":"..."}; terminal trùng 200/khác 409. |
 | `POST /api/admin/reports/{report_id}/moderate` | `PUT /api/v1/admin/reports/{report_id}/moderation` | Chuyển prefix/path/method theo bảng; DTO/error/status chuẩn hóa ở contract chi tiết. |
 | `POST /api/admin/tags` | `POST /api/v1/admin/tags` | Chuyển prefix/path/method theo bảng; DTO/error/status chuẩn hóa ở contract chi tiết. |
 | `POST /api/admin/users/{user_id}/ban` | `PUT /api/v1/admin/users/{user_id}/ban` | Chuyển prefix/path/method theo bảng; DTO/error/status chuẩn hóa ở contract chi tiết. |
@@ -4127,7 +4131,7 @@ Có AI Draft và AI xem trước bài chờ duyệt (chỉ admin). Discussion As
 | Không kết nối được AI Service, AI Service trả 429 (bận), 503 (chưa sẵn sàng) hoặc từ chối request trước khi sinh nội dung | Không, hoàn lại cả lượt của user và lượt chung |
 | CoreAPI chưa gửi request: input sai, tính năng tắt, hết slot, đang cooldown | Không |
 
-Bộ đếm hiện nằm trong bộ nhớ của một process và chỉ dùng ở development/test. Ở staging/production endpoint trả 503 cho tới khi có bộ đếm Redis dùng chung, kể cả khi đã bật `AI_DRAFT_ENABLED` hoặc `AI_MODERATION_ENABLED`. Giai đoạn thử nghiệm chỉ dùng dữ liệu giả, không bật cho người dùng thật.
+Ở staging/production bộ đếm nằm trong Redis và dùng chung cho mọi instance. Thiếu `REDIS_URL` hoặc Redis lỗi thì endpoint trả 503, kể cả khi đã bật `AI_DRAFT_ENABLED` hoặc `AI_MODERATION_ENABLED`. Ở development/test bộ đếm nằm trong bộ nhớ của một process. Giai đoạn thử nghiệm chỉ dùng dữ liệu giả, không bật cho người dùng thật.
 
 ### `POST /api/v1/ai/drafts` — Tạo bản nháp bài viết bằng AI
 
@@ -4217,4 +4221,4 @@ Ví dụ JSON request:
 
 **Lỗi:** 401 UNAUTHORIZED khi thiếu/sai/hết hạn access token, session đã bị thu hồi hoặc user đã deleted; 403 FORBIDDEN khi user banned/inactive/chưa xác minh email/chưa hoàn thành profile/không phải admin. 422 VALIDATION_ERROR khi path/query/body không hợp lệ; 500 INTERNAL_ERROR khi có lỗi không dự kiến. 404 NOT_FOUND: bài thiếu/deleted; 409 POST_ALREADY_MODERATED: bài không còn pending; 409 AI_CONTEXT_CHANGED: title, content hoặc tag bị sửa trong lúc chờ AI; 422 AI_CONTENT_BLOCKED: nhà cung cấp AI từ chối đọc bài; 429 AI_QUOTA_EXCEEDED: admin hết lượt trong ngày, kèm Retry-After; 503 AI_UNAVAILABLE: như ai_generate_draft. Dùng `ProblemDetails` và mẫu mục 13; mã/điều kiện ở đây bổ sung cho lỗi validation/xác thực chung. Các status dự phòng khai báo OpenAPI không có nghĩa mọi nhánh đều phát sinh chúng.
 
-**Hành vi, side effect và retry:** Gợi ý cho admin về một bài đang pending. Không có kết luận duyệt hay từ chối, không đổi trạng thái bài, không ghi DB, không thông báo tác giả; admin vẫn quyết định qua PUT /api/v1/admin/posts/{post_id}/moderation. Mặc định tắt bằng AI_MODERATION_ENABLED. CoreAPI chỉ gửi title, tối đa 8000 ký tự đầu của content và tối đa 20 tên tag (gồm tag đang đề nghị); không gửi thông tin tác giả, không gửi ảnh, và bỏ dòng ghi nguồn chứa username ở bài share. truncated=true khi có phần chưa được gửi. quote=null khi đoạn trích không có trong phần đã gửi. flags rỗng nghĩa là AI không thấy dấu hiệu rõ ràng, không phải bài chắc chắn hợp lệ. Sau khi AI trả lời, CoreAPI đọc lại bài và bỏ kết quả nếu bài đã đổi. Chờ tối đa 20 giây theo cấu hình mặc định, không tự retry; cách tính lượt ở mục 22. Frontend hiển thị kết quả như văn bản thường, không render HTML.
+**Hành vi, side effect và retry:** Gợi ý cho admin về một bài đang pending. Không có kết luận duyệt hay từ chối, không đổi trạng thái bài, không ghi DB, không thông báo tác giả; admin vẫn quyết định qua PUT /api/v1/admin/posts/{post_id}/moderation. Mặc định tắt bằng AI_MODERATION_ENABLED. CoreAPI chỉ gửi title, tối đa 8000 ký tự đầu của content và tối đa 20 tên tag (gồm tag đang đề nghị); không gửi thông tin tác giả, không gửi ảnh, và bỏ dòng ghi nguồn do hệ thống tạo ở bài share (chỉ khi khớp đúng username hiện tại của tác giả gốc và id bài gốc; mọi dòng khác đều được gửi). truncated=true khi có phần chưa được gửi. quote=null khi đoạn trích không có trong phần đã gửi. flags rỗng nghĩa là AI không thấy dấu hiệu rõ ràng, không phải bài chắc chắn hợp lệ. Sau khi AI trả lời, CoreAPI đọc lại bài và bỏ kết quả nếu bài đã đổi. Chờ tối đa 20 giây theo cấu hình mặc định, không tự retry; cách tính lượt ở mục 22. Frontend hiển thị kết quả như văn bản thường, không render HTML.

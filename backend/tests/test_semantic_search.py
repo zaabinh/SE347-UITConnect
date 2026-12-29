@@ -14,7 +14,7 @@ from sqlalchemy.orm import sessionmaker
 from app.core import config
 from app.core.ai_client import AIServiceClient, AIUnavailable, MODEL, REVISION, PassageTooLong, create_client
 from app.modules.feed.models import PostEmbedding
-from app.modules.feed.search import Document, fold, fuse, pack, similarity
+from app.modules.feed.search import Document, concept_scores, fold, fuse, pack, similarity
 from app.modules.posts.models import Post
 from scripts.index_embeddings import reconcile
 from scripts.migrate import alembic_config
@@ -245,7 +245,7 @@ def test_embedding_expand_offline(monkeypatch):
         database_url="mssql+pyodbc://offline/unused?driver=ODBC+Driver+18+for+SQL+Server"))
     cfg = alembic_config()
     cfg.output_buffer = StringIO()
-    assert ScriptDirectory.from_config(cfg).get_current_head() == "20261227_07"
+    assert ScriptDirectory.from_config(cfg).get_current_head() == "20261227_08"
     command.upgrade(cfg, "20261122_03:20261227_05", sql=True)
     ddl = cfg.output_buffer.getvalue()
     assert "CREATE TABLE post_embeddings" in ddl
@@ -274,3 +274,13 @@ def test_missing_index_table_falls_back(feed_client):
     result = client.get("/api/v1/feed?search=dien%20toan")
     assert [item["id"] for item in result.json()["items"]] == [second.id]
     assert not fake.calls
+
+
+def test_concept_support_requires_whole_terms_and_current_vector():
+    docs = [Document(1, "SQL Server", ""), Document(2, "NoSQL", ""),
+            Document(3, "database", "")]
+    scores = {1: .445, 2: .445}
+    boosted = concept_scores("CƠ SỞ DỮ LIỆU", docs, scores)
+    assert fuse([], boosted, .46, 60) == [1]
+    assert concept_scores("piano lessons", docs, scores) == scores
+    assert concept_scores("database design", docs, scores) == scores

@@ -1,6 +1,10 @@
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from app.core.schemas import UtcDateTime
+
+
+def _blank_to_none(value: str | None) -> str | None:
+    return (value or "").strip() or None
 
 
 class CreateReportRequest(BaseModel):
@@ -23,10 +27,23 @@ class ModerateReportRequest(BaseModel):
 
 class ModeratePostRequest(BaseModel):
     status: Literal["active", "rejected"]
+    # Shown to the author. Required when rejecting.
+    reason: str | None = Field(default=None, max_length=1000)
+
+    _strip_reason = field_validator("reason")(_blank_to_none)
+
+    @model_validator(mode="after")
+    def rejection_has_reason(self):
+        if self.status == "rejected" and not self.reason:
+            raise ValueError("A reason is required to reject a post.")
+        return self
 
 
 class BanUserRequest(BaseModel):
+    # Emailed to the user and kept in the audit log.
     reason: str | None = Field(default=None, max_length=1000)
+
+    _strip_reason = field_validator("reason")(_blank_to_none)
 
 
 ReportCreate = CreateReportRequest

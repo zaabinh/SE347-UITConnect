@@ -1,7 +1,7 @@
 # AI Draft & Discussion: Architecture and API Proposal
 
 > **Issue:** [#7 AI-01](https://github.com/zaabinh/SE347-UITConnect/issues/7) · **PR:** [#11](https://github.com/zaabinh/SE347-UITConnect/pull/11)
-> **Trạng thái:** AI Draft đã triển khai từ AI Service tới giao diện (PR #38, #40, #41, #42), mặc định tắt. Chưa có `RedisUsageLimiter`. Discussion vẫn là Proposed. Cập nhật 27/12/2026.
+> **Trạng thái:** AI Draft đã triển khai từ AI Service tới giao diện (PR #38, #40, #41, #42), mặc định tắt. Đã có `RedisUsageLimiter`. Discussion vẫn là Proposed. Cập nhật 28/12/2026.
 > **Phạm vi:** AI Draft (P0) và Discussion Assistant (P1). Embedding, semantic search và tag suggestion do Chiều phụ trách (#9, #25, PR #29, #30, #32).
 > **Nguồn chuẩn:** Ranh giới hệ thống theo [ARCHITECTURE.md](../development/ARCHITECTURE.md). Public API theo [API_CONTRACT.md](../API_CONTRACT.md). DTO của AI Draft trong file này đã vào contract, DTO của Discussion là **đề xuất để review**.
 
@@ -59,7 +59,7 @@ backend/app/modules/ai/
   schemas.py        Public DTO
   application.py    Điều phối use case
   context.py        Lấy context công khai (chưa có, thuộc Discussion)
-  limits.py         UsageLimiter, FakeUsageLimiter, RedisUsageLimiter (chưa có)
+  limits.py         UsageLimiter, FakeUsageLimiter, RedisUsageLimiter
 backend/app/core/ai_client.py    AIServiceClient dùng chung với embedding
 ai-service/
   generation.py     Router Draft, Moderation
@@ -387,7 +387,8 @@ Các con số là điểm khởi đầu, cần chỉnh theo số đo thực tế
 - **Không hoàn lượt** khi AI Service có thể đã phát sinh token: timeout hoặc mất kết nối sau khi đã gửi, 500, 502, 504, output không hợp lệ, `content_blocked`.
 - Nếu hoàn lượt thất bại vì Redis lỗi, endpoint vẫn trả 503 và lượt đó coi như đã dùng.
 - Redis lỗi thì endpoint AI trả 503. Chức năng khác không bị ảnh hưởng.
-- `FakeUsageLimiter` đếm trong bộ nhớ, dùng cho test và phát triển. Staging và production trả 503 cho tới khi có `RedisUsageLimiter`.
+- `FakeUsageLimiter` đếm trong bộ nhớ, dùng cho test và phát triển. Staging và production dùng `RedisUsageLimiter`; thiếu `REDIS_URL` thì trả 503.
+- Redis giữ quota phải đặt `maxmemory-policy noeviction`. Chính sách tự xóa key có thể xóa bộ đếm và cấp lại quota trong ngày. Khi Redis khởi động lại mà không lưu dữ liệu, bộ đếm trong ngày về 0.
 
 **Giới hạn mỗi request.**
 
@@ -418,7 +419,7 @@ Nguồn: [Gemini API pricing](https://aistudio.google.com/docs/pricing), đọc 
 | Tên tag công khai | JWT, service token, mật khẩu |
 | Discussion: title và content của bài `active` | Discussion: bài `pending`, `rejected`, `hidden`, `deleted` |
 | Discussion: content của comment `active` thuộc bài đó | Report, dữ liệu moderation, lịch sử xem, bookmark |
-| Moderation Support: title, content, tag của một bài `pending` khi admin bấm nút | Tác giả, ảnh bìa, dòng ghi nguồn chứa username ở bài share |
+| Moderation Support: title, content, tag của một bài `pending` khi admin bấm nút | Tác giả, ảnh bìa, dòng ghi nguồn do hệ thống tạo ở bài share |
 
 Nội dung bài và comment có thể tự chứa thông tin cá nhân do người viết gõ vào. Bản MVP không lọc được hết, nên UI cần ghi rõ nội dung sẽ được gửi tới Google Gemini.
 
@@ -441,6 +442,7 @@ Theo [điều khoản Gemini API](https://ai.google.dev/gemini-api/terms), với
 | Prompt injection trong bài hoặc comment | Tách dữ liệu khỏi chỉ thị, output theo schema, model không có tool và không có quyền ghi |
 | Nguồn trích bịa | CoreAPI chỉ nhận id có trong context đã gửi. Moderation Support chỉ giữ đoạn trích có trong bài |
 | Admin tin AI thay vì đọc bài | Không có kết luận duyệt hay từ chối, UI nhắc tự đọc và có liên kết mở bài |
+| Người đăng giấu nội dung trong dòng giống dòng ghi nguồn của bài share | CoreAPI chỉ bỏ dòng khớp đúng username hiện tại của tác giả gốc và id bài gốc, mọi dòng khác vẫn gửi. Nếu tác giả gốc đổi username sau khi bài được share, dòng ghi nguồn cũ (có username cũ) cũng được gửi |
 | Người viết chèn câu lệnh để AI báo bài sạch | Prompt coi nội dung là dữ liệu, không có thao tác tự động nào dựa trên kết quả |
 | Lạm dụng chi phí | Quota user, quota chung, giới hạn input và output, feature flag |
 | Lộ secret | Key chỉ ở AI Service, che lỗi provider, không ghi header hoặc prompt vào log |
@@ -496,7 +498,7 @@ Mỗi lời gọi ghi `request_id`, `feature`, `status`, `prompt_version`, `mode
 | 3 | Bốn thay đổi trên AI Service | Chiều đã merge ở PR #30 |
 | 4 | Gói Gemini | Free với dữ liệu giả trong giai đoạn thử nghiệm |
 | 5 | Quyền riêng tư và người dùng dưới 18 tuổi | Chưa giải quyết. Chưa bật cho người dùng thật |
-| 6 | Redis | Bình đã bàn giao client dùng chung ở PR #48. Duy làm `RedisUsageLimiter`. Cần chốt việc mất số đếm khi Redis khởi động lại trước khi bật ở production |
+| 6 | Redis | Bình đã bàn giao client dùng chung ở PR #48. Đã có `RedisUsageLimiter`. Cần chốt việc mất số đếm khi Redis khởi động lại trước khi bật ở production |
 | 7 | Hoàn lượt khi AI Service chưa xử lý request | Bình đã duyệt ở PR #41 |
 | 8 | Moderation Support (UC-05a) | Bình đã đồng ý phạm vi gợi ý cho admin. Chưa bật cho người dùng thật, cùng điều kiện với dòng 4 và 5 |
 
@@ -507,6 +509,6 @@ Mỗi lời gọi ghi `request_id`, `feature`, `status`, `prompt_version`, `mode
 3. **Đã xong, CoreAPI (PR #41):** module `ai`, `UsageLimiter`, `POST /api/v1/ai/drafts`, cập nhật OpenAPI theo quy trình API-01.
 4. **Đã xong, frontend (PR #42):** khung "Soạn nháp với AI", mặc định ẩn.
 5. **Moderation Support:** `/internal/v1/moderation`, `POST /api/v1/ai/posts/{post_id}/moderation-suggestions` và nút ở danh sách bài chờ duyệt, mặc định tắt.
-6. **Tiếp theo:** `RedisUsageLimiter`, chạy trọn luồng với Gemini thật và bộ đánh giá ở mục 9.
+6. **Tiếp theo:** chạy trọn luồng với Gemini thật và bộ đánh giá ở mục 9. `RedisUsageLimiter` đã có.
 7. **Sau đó:** Discussion Assistant ở cả hai phía.
 8. **Bàn giao cho Bình:** README, `.env.example`, kết quả test và số đo.

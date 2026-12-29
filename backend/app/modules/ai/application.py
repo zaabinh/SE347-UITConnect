@@ -1,5 +1,4 @@
 import logging
-import re
 import unicodedata
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -26,8 +25,6 @@ MAX_TAGS = 100
 MAX_TAG_LENGTH = 100
 MAX_REVIEW_CHARS = 8000
 MAX_REVIEW_TAGS = 20
-# posts.domain.make_shared_post writes this line. It names a user, so it never leaves CoreAPI.
-SHARE_ATTRIBUTION = re.compile(r"^Shared from @.+ • Original post #\d+\r?$", re.MULTILINE)
 
 
 def unavailable() -> ApplicationError:
@@ -109,10 +106,13 @@ class PostText:
 def read_pending_post(db: Session, current_user, post_id: int) -> PostText:
     """Copy a pending post, then end the read transaction so no connection waits for the AI call."""
     post = posts.get_post_detail(db, current_user, post_id)
+    attributions = posts.get_share_attributions(db, post_id)
     release_read_session(db)
     if post.status != "pending":
         raise ApplicationError(409, "Post has already been moderated.", "POST_ALREADY_MODERATED")
-    content = SHARE_ATTRIBUTION.sub("", post.content) if post.original_post_id else post.content
+    # Only exact credit lines are dropped, because they name users. A look-alike line was typed by the
+    # author, so the AI has to see it.
+    content = "\n".join(line for line in post.content.split("\n") if line.strip() not in attributions)
     tags = (tag.strip() for tag in [*post.tags, *post.requested_new_tags])
     return PostText(post.title.strip(), content.strip(), tuple(sorted(tag for tag in tags if tag)))
 

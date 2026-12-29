@@ -22,7 +22,7 @@
 
 - CoreAPI có module `ai` với `POST /api/v1/ai/drafts` (PR #41), mặc định tắt bằng `AI_DRAFT_ENABLED`.
 - Module `ai` có `POST /api/v1/ai/posts/{post_id}/moderation-suggestions` cho admin, mặc định tắt bằng `AI_MODERATION_ENABLED`.
-- Redis dùng chung đã có (PR #48) nhưng chưa dùng cho quota AI. Staging và production trả 503 cho tới khi có `RedisUsageLimiter`.
+- Quota AI ở staging và production đếm trong Redis dùng chung (`RedisUsageLimiter`). Thiếu `REDIS_URL` hoặc Redis lỗi thì endpoint AI trả 503.
 - `ai-service/` đã có embedding (PR #29) và runtime riêng cho generation (PR #30). Semantic search dùng `AIServiceClient` (PR #32), mặc định tắt.
 - AI Service có endpoint nội bộ `/internal/v1/draft` và `/internal/v1/moderation` chạy với provider giả hoặc Gemini, mặc định tắt. Chưa có Discussion.
 - Với cấu hình mặc định, feed và recommendation dùng thống kê, trọng số và độ tương đồng văn bản:
@@ -89,7 +89,7 @@
 - **AI không quyết định:** Kết quả không có "nên duyệt" hoặc "nên từ chối". API không đổi trạng thái bài, không ghi DB và không thông báo cho tác giả.
 - **Nhãn:** Dùng chung sáu lý do của report (`spam`, `harassment`, `hate_speech`, `violence`, `misinformation`, `other`).
 - **Đoạn trích:** CoreAPI chỉ giữ đoạn trích có thật trong phần đã gửi. Nhãn không có đoạn trích hợp lệ vẫn hiển thị kèm lý do.
-- **Dữ liệu gửi đi:** Title, content và tag. Không gửi thông tin tác giả hoặc ảnh.
+- **Dữ liệu gửi đi:** Title, content và tag. Không gửi thông tin tác giả hoặc ảnh. Ở bài share, CoreAPI chỉ bỏ đúng dòng ghi nguồn do hệ thống tạo; dòng tương tự do người đăng tự viết vẫn được gửi, để không ai giấu được nội dung khỏi AI.
 - **Giới hạn:** AI chỉ đọc 8000 ký tự đầu, không xem ảnh, có thể sai hoặc bỏ sót. Danh sách nhãn trống không có nghĩa là bài hợp lệ.
 - **Trước khi bật cho người dùng thật:** Cần gói Gemini trả phí, báo cho người đăng biết bài có thể được AI đọc và chốt cách xử lý người dùng dưới 18 tuổi.
 
