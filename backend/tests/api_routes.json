@@ -93,6 +93,10 @@
   ],
   [
     "GET",
+    "/api/v1/notifications/preferences"
+  ],
+  [
+    "GET",
     "/api/v1/notifications/unread-count"
   ],
   [
@@ -162,6 +166,10 @@
   [
     "PATCH",
     "/api/v1/admin/tags/{tag_id}"
+  ],
+  [
+    "PATCH",
+    "/api/v1/notifications/preferences"
   ],
   [
     "PATCH",

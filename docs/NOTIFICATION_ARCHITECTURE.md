@@ -17,7 +17,7 @@ Baseline `develop` tại `d4f433e` (25/12/2026). Tài liệu thiết kế, khôn
 | WebSocket, resync, Redis relay tùy chọn | | Có | |
 | Email reset password qua Outbox | Có | Không đổi | |
 | Email khác, HTML template | | | Có |
-| Preferences (ST-02) | | | Có |
+| Preferences in-app (ST-02, #45) | Có, chưa có giao diện | | Lựa chọn email |
 | Unique constraint chống trùng, `notification.dispatch` | | | Có |
 
 ## 2. Notification Matrix
@@ -80,7 +80,7 @@ Các giới hạn khác
 
 ## 4. Kiến trúc
 
-SQL Server là nguồn dữ liệu bền vững. CoreAPI giữ Notifications và WebSocket Hub. Hub, Redis relay và client realtime nằm trong #36. Preferences, durable dispatch và community email là planned.
+SQL Server là nguồn dữ liệu bền vững. CoreAPI giữ Notifications và WebSocket Hub. Hub, Redis relay và client realtime nằm trong #36. Durable dispatch và community email là planned.
 
 ```mermaid
 flowchart LR
@@ -201,9 +201,13 @@ Outbox hiện claim có lease 5 phút, retry backoff tối đa 1 giờ, dùng ev
 
 ## 7. ST-02 Preferences
 
-Đề xuất lưu theo user/type/channel với unique key; không có row thì dùng registry defaults. I/R mặc định bật cho community, email community tắt. Moderation quan trọng giữ I bật; email security/transactional thiết yếu luôn bật và không xuất hiện như toggle có thể tắt. Admin queue chỉ áp dụng cho admin. Quyết định với owner sản phẩm trước khi cho tắt I cho từng type.
+Người dùng tự bật/tắt sáu loại in-app: `post_like`, `comment`, `reply`, `post_share`, `follow`, `new_post`. Tất cả mặc định bật. Các loại còn lại (kết quả kiểm duyệt, report, trạng thái tài khoản, hàng chờ admin) luôn được gửi và API từ chối tắt. Danh sách và mặc định nằm ở `OPTIONAL_TYPES` trong `notifications/domain.py`.
 
-Đánh giá policy khi tạo record và khi enqueue email, áp dụng opt-out mới nhất trước gửi nếu thiết kế delivery hỗ trợ. Với email thiết yếu bỏ qua community opt-out. R chỉ phát cho record đã lưu và được phép; tắt R không xóa record. Nếu tắt I cho một type tùy chọn, không phát notification.created cho type đó. Preference API và persistence chưa có trên develop; cần thống nhất semantics email-only trước triển khai.
+- Bảng `notification_preferences` (revision `20261229_09`) lưu theo user/type/channel, hiện chỉ có channel `in_app`. Không có row thì dùng mặc định trong code.
+- `create_notification` kiểm tra lựa chọn. Loại bị tắt không tạo record, không phát `notification.created` và trả `None`. `notify_followers` loại người đã tắt ngay trong query lấy follower.
+- Lựa chọn chỉ ảnh hưởng thông báo mới. Thông báo cũ giữ nguyên, bật lại không tạo bù. Hành động gốc và tín hiệu cập nhật trang như `comment.created` không đổi.
+- Tắt `reply` không nhận `comment` thay thế; tác giả gốc tắt `post_share` không nhận `new_post` thay thế.
+- Chưa có lựa chọn email vì chưa gửi email community; khi có thì mặc định tắt. Email xác minh, đặt lại mật khẩu và quyết định kiểm duyệt luôn được gửi, không đọc preferences.
 
 ## 8. Realtime và REST
 
@@ -248,11 +252,13 @@ Nguồn chính thức là [API_CONTRACT.md](API_CONTRACT.md), mục Notification
 | GET /api/v1/notifications?unread_only=false | 200 | Danh sách của user | develop |
 | GET /api/v1/notifications?limit=20&before_id=100 | 200 | Trang theo ID giảm dần, `limit` từ 1 tới 100 | PR #36 |
 | GET /api/v1/notifications/unread-count | 200 | `unread_count` | PR #36 |
+| GET /api/v1/notifications/preferences | 200 | Lựa chọn của sáu loại được tắt, đã gộp mặc định | #45 |
+| PATCH /api/v1/notifications/preferences | 200 | Đổi các loại được gửi, trả toàn bộ lựa chọn; 422 thì không lưu gì | #45 |
 | PUT /api/v1/notifications/read-all | 200 | `updated_count`, gọi lặp an toàn | PR #36 |
 | PUT /api/v1/notifications/{notification_id}/read | 200 | NotificationResponse | develop |
 | DELETE /api/v1/notifications/{notification_id} | 204 | Chỉ xóa record đã đọc | develop |
 
-Không tìm thấy hoặc không thuộc user trả 404; xóa chưa đọc trả 400. Các dòng của #36 chỉ có trong contract chính thức sau khi PR đó được merge. Giao thức WebSocket không nằm trong OpenAPI. Chưa có API preferences.
+Không tìm thấy hoặc không thuộc user trả 404; xóa chưa đọc trả 400. Các dòng của #36 chỉ có trong contract chính thức sau khi PR đó được merge. Giao thức WebSocket không nằm trong OpenAPI.
 
 ## 10. Deployment và phạm vi
 
@@ -262,5 +268,5 @@ Các phần sau cần thống nhất riêng và không được triển khai tro
 
 - Nội dung và contract của email template, email thiết yếu, kiểm tra TTL.
 - `notification.dispatch`, fan-out bất đồng bộ và thay đổi worker.
-- Lưu trữ preferences, unique constraint chống trùng và migration tương ứng.
+- Unique constraint chống trùng và migration tương ứng.
 - Shared Redis client và ACL khi dùng chung hạ tầng.

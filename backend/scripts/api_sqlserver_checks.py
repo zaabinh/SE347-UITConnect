@@ -20,7 +20,7 @@ def verify_api(engine):
     from app.modules.users.models import User
     from app.modules.posts.models import PostLike, PostShare, PostView
     from app.modules.moderation.models import AdminAuditLog, Report
-    from app.modules.notifications.models import Notification
+    from app.modules.notifications.models import Notification, NotificationPreference
 
     sessions = sessionmaker(engine, expire_on_commit=False)
     accounts = [User(id=str(uuid4()), username=f'api_probe_{index}',
@@ -112,6 +112,21 @@ def verify_api(engine):
         assert sorted(response.status_code for response in results) == [201, 409], [response.text for response in results]
         assert count(Report) == reports_before + 1
 
+        # Two first-time updates that share a type: both succeed, and neither loses the other's choice.
+        def turn_off(types):
+            with closing(TestClient(app, raise_server_exceptions=False)) as requester:
+                return requester.patch('/api/v1/notifications/preferences', headers=headers[1], json={
+                    'items': [{'type': name, 'in_app': False} for name in types]})
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(turn_off, (['post_like', 'comment'], ['post_like', 'follow'])))
+        assert [response.status_code for response in results] == [200, 200], [response.text for response in results]
+        saved = client.get('/api/v1/notifications/preferences', headers=headers[1]).json()['items']
+        assert {item['type'] for item in saved if not item['in_app']} == {'post_like', 'comment', 'follow'}, saved
+        assert count(NotificationPreference) == 3
+        notices_before = count(Notification)
+        assert client.put(path + '/likes/me', headers=headers[2]).status_code == 200
+        assert count(Notification) == notices_before, 'A type that is turned off must not be stored.'
+
         # Two requests with the same one-time token: SQL Server must let exactly one through.
         def race(url, body):
             def send(_):
@@ -128,7 +143,8 @@ def verify_api(engine):
         assert client.delete(f'/api/v1/auth/sessions/{accounts[2].id}', headers=headers[2]).status_code == 204
         assert client.get('/api/v1/auth/me', headers=headers[2]).status_code == 401
 
-    # A sign-in code points to both the user and the session; deleting the user must remove both.
+    # A sign-in code points to both the user and the session; deleting the user must remove both,
+    # and the user's notification preferences.
     user = User(username='code_probe', email='code_probe@example.test', full_name='Code probe', password_hash='x')
     with sessions.begin() as db:
         db.add(user)
@@ -138,8 +154,11 @@ def verify_api(engine):
         db.flush()
         db.add(AuthCallbackCode(code_hash=uuid4().hex, session_id=session.id, user_id=user.id,
                                 next_path='/feed', expires_at=datetime.utcnow()))
+        db.add(NotificationPreference(user_id=user.id, notification_type='follow', channel='in_app', enabled=False))
     with sessions.begin() as db:
         db.execute(delete(User).where(User.id == user.id))
     assert count(AuthCallbackCode) == 0
+    assert count(NotificationPreference) == 3
+    print('PASS: concurrent notification preference updates are both kept, respected and removed with the user.')
     print('PASS: concurrent refresh and password reset have one winner; sessions list, revoke and cascade correctly.')
     print('PASS: real SQL Server HTTP contracts, private DTO filtering, read-only GET, atomic shares and concurrent idempotent likes/reports.')

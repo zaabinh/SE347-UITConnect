@@ -1,7 +1,8 @@
-from sqlalchemy import false, func
+from sqlalchemy import exists, false, func
 
 from app.db.repository import Repository
-from app.modules.notifications.models import Notification
+from app.modules.notifications.domain import IN_APP
+from app.modules.notifications.models import Notification, NotificationPreference
 from app.modules.users.models import Follow, User
 
 
@@ -33,6 +34,23 @@ class NotificationRepository(Repository):
     def admins(self):
         return self.query(User).filter(User.role.ilike('admin'), User.status == 'active').all()
 
-    def followers(self, author_id):
+    def followers(self, author_id, notification_type):
+        """Active followers, without those who turned this type off."""
+        turned_off = exists().where(
+            NotificationPreference.user_id == Follow.follower_id,
+            NotificationPreference.notification_type == notification_type,
+            NotificationPreference.channel == IN_APP,
+            NotificationPreference.enabled == false(),
+        )
         return self.query(Follow).join(User, User.id == Follow.follower_id).filter(
-            Follow.following_id == author_id, User.status == 'active').all()
+            Follow.following_id == author_id, User.status == 'active', ~turned_off).all()
+
+    def preference(self, user_id, notification_type):
+        return self.query(NotificationPreference).filter(
+            NotificationPreference.user_id == user_id,
+            NotificationPreference.notification_type == notification_type,
+            NotificationPreference.channel == IN_APP).first()
+
+    def preferences(self, user_id):
+        return self.query(NotificationPreference).filter(
+            NotificationPreference.user_id == user_id, NotificationPreference.channel == IN_APP).all()
