@@ -15,6 +15,8 @@ export type ApiPost = {
   title: string;
   content: string;
   cover_image: string | null;
+  cover_media_id?: string | null;
+  original_post_id?: number | null;
   status: string | null;
   requested_new_tags?: string[];
   tags: string[];
@@ -53,6 +55,7 @@ export type Post = {
   excerpt: string;
   tags: string[];
   image: string;
+  coverMediaId?: string | null;
   createdAt: string;
   likes: number;
   comments: number;
@@ -79,6 +82,7 @@ export type CommentNode = Comment & {
 };
 
 export type EditorPostDraft = {
+  coverMediaId?: string | null;
   title: string;
   content: string;
   tags: string[];

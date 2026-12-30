@@ -1,6 +1,7 @@
 """Private R2 operations; no database work or network access at import time."""
 
 import re
+from functools import lru_cache
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
@@ -9,6 +10,27 @@ from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
 from .policy import MAX_BYTES, UPLOAD_TTL, MediaError
+
+# Avatar names are random and never reused, so browsers may keep a copy for a year.
+AVATAR_CACHE_CONTROL = "public, max-age=31536000, immutable"
+
+
+@lru_cache(maxsize=1)
+def configured_storage():
+    """Build the client lazily. Unconfigured R2 never falls back to the local disk."""
+    from app.core.config import settings
+    if not settings.r2_enabled:
+        raise MediaError("MEDIA_STORAGE_UNAVAILABLE")
+    try:
+        return R2Storage(R2Config(
+            endpoint_url=settings.r2_endpoint_url or f"https://{settings.r2_account_id}.r2.cloudflarestorage.com",
+            uploads_bucket=settings.r2_uploads_bucket,
+            media_bucket=settings.r2_media_bucket,
+            access_key_id=settings.r2_access_key_id.get_secret_value(),
+            secret_access_key=settings.r2_secret_access_key.get_secret_value(),
+        ))
+    except (ValueError, BotoCoreError):
+        raise MediaError("MEDIA_STORAGE_UNAVAILABLE") from None
 
 
 @dataclass(frozen=True)
@@ -77,8 +99,11 @@ class R2Storage:
         info = self._call("head_object", Bucket=self.config.uploads_bucket, Key=key)
         if info["ContentLength"] > MAX_BYTES:
             raise MediaError("PAYLOAD_TOO_LARGE")
-        response = self._call("get_object", Bucket=self.config.uploads_bucket, Key=key)
-        body = response["Body"]
+        return self._read(self.config.uploads_bucket, key)
+
+    def _read(self, bucket: str, key: str) -> bytes:
+        """Download an object, stopping one byte after MAX_BYTES. Callers check the key first."""
+        body = self._call("get_object", Bucket=bucket, Key=key)["Body"]
         try:
             data = bytearray()
             while len(data) <= MAX_BYTES:
@@ -99,6 +124,17 @@ class R2Storage:
         self._call("put_object", Bucket=self.config.media_bucket, Key=key, Body=image.data,
                    ContentType=image.content_type, CacheControl="private, no-store",
                    ContentDisposition='inline; filename="image.' + image.extension + '"')
+
+    def write_avatar(self, key: str, image) -> None:
+        """Store a re-encoded avatar in the media bucket."""
+        self._key(key, "avatars/")
+        self._call("put_object", Bucket=self.config.media_bucket, Key=key, Body=image.data,
+                   ContentType=image.content_type, CacheControl=AVATAR_CACHE_CONTROL)
+
+    def read_avatar(self, key: str) -> bytes:
+        """Return an avatar's bytes; the prefix check keeps private covers out of reach."""
+        self._key(key, "avatars/")
+        return self._read(self.config.media_bucket, key)
 
     def create_read_url(self, key: str, ttl: int) -> str:
         self._key(key, "post-covers/")

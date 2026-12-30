@@ -24,7 +24,8 @@ Hệ thống đang dùng:
 | Người dùng & xác thực | `users` | Tài khoản, hồ sơ cá nhân, vai trò, trạng thái. |
 | Người dùng & xác thực | `auth_sessions` | Refresh token/session đăng nhập. |
 | Người dùng & xác thực | `password_reset_tokens` | Token đặt lại mật khẩu. |
-| Người dùng & xác thực | `email_verification_tokens` | Token xác minh email. Hiện luồng verify email đang tạm tắt ở nghiệp vụ. |
+| Người dùng & xác thực | `email_verification_tokens` | Token xác minh email. |
+| Người dùng & xác thực | `auth_callback_codes` | Code một lần của Google callback. |
 | Nội dung | `posts` | Bài viết, bài share, trạng thái duyệt/xóa. |
 | Tìm kiếm | `post_embeddings` | Chỉ mục MiniLM có thể tái tạo, tối đa một dòng cho mỗi bài. |
 | Nội dung | `tags` | Danh mục tag. |
@@ -82,7 +83,7 @@ Lưu refresh token cho phiên đăng nhập.
 | --- | --- | --- | --- |
 | `id` | `UNIQUEIDENTIFIER` | PK, default `NEWSEQUENTIALID()` | ID session. |
 | `user_id` | `UNIQUEIDENTIFIER` | FK `users.id`, cascade delete, index | Chủ session. |
-| `refresh_token` | `String(512)` | Unique, not null, index | Token dùng để refresh access token. |
+| `refresh_token` | `String(512)` | Unique, not null, index | SHA-256 của refresh token hiện tại. Token gốc chỉ nằm ở client. |
 | `ip_address` | `String(100)` | Nullable | IP client. |
 | `user_agent` | `String(500)` | Nullable | User agent client. |
 | `expires_at` | `DateTime` | Not null | Hạn session. |
@@ -94,7 +95,7 @@ Lưu refresh token cho phiên đăng nhập.
 | --- | --- | --- | --- |
 | `id` | `UNIQUEIDENTIFIER` | PK, default `NEWSEQUENTIALID()` | ID token. |
 | `user_id` | `UNIQUEIDENTIFIER` | FK `users.id`, cascade delete, index | User cần reset mật khẩu. |
-| `token` | `String(255)` | Unique, not null, index | Token reset. |
+| `token` | `String(255)` | Unique, not null, index | SHA-256 của token reset. |
 | `expires_at` | `DateTime` | Not null | Hạn token. |
 | `used_at` | `DateTime` | Nullable | Thời điểm đã dùng token. |
 | `created_at` | `DateTime` | Default `func.now()` | Ngày tạo. |
@@ -105,9 +106,13 @@ Lưu refresh token cho phiên đăng nhập.
 | --- | --- | --- | --- |
 | `id` | `UNIQUEIDENTIFIER` | PK, default `NEWSEQUENTIALID()` | ID token. |
 | `user_id` | `UNIQUEIDENTIFIER` | FK `users.id`, index | User cần xác minh email. |
-| `token` | `String(255)` | Unique, not null, index | Token xác minh. |
+| `token` | `String(255)` | Unique, not null, index | SHA-256 của token xác minh. |
 | `expires_at` | `DateTime` | Not null | Hạn token. |
 | `created_at` | `DateTime` | Default `func.now()` | Ngày tạo. |
+
+### Bảng `auth_callback_codes`
+
+Lưu code một lần của Google callback. Cấu trúc cột nằm ở revision `20261227_06`; chỉ lưu SHA-256 của code.
 
 ---
 
@@ -271,7 +276,7 @@ Lưu log thao tác admin.
 | `action_type` | `String(50)` | Not null, index | Loại hành động: approve_post, reject_post, moderate_report, ban_user... |
 | `target_type` | `String(50)` | Not null, index | Loại đối tượng: post, report, user... |
 | `target_id` | `String(100)` | Not null | ID đối tượng bị tác động. |
-| `notes` | `Text` | Nullable | Ghi chú chi tiết. |
+| `notes` | `UnicodeText` | Nullable | Ghi chú chi tiết. |
 | `created_at` | `DateTime` | Default `func.now()`, index | Thời điểm ghi log. |
 
 ---
@@ -288,8 +293,8 @@ Lưu thông báo dạng pull-based. Frontend lấy thông báo khi mở dropdown
 | `user_id` | `UNIQUEIDENTIFIER` | FK `users.id`, not null, index | Người nhận thông báo. |
 | `actor_id` | `UNIQUEIDENTIFIER` | FK `users.id`, nullable | Người tạo ra sự kiện. |
 | `type` | `String(50)` | Not null | Loại thông báo. |
-| `title` | `String(255)` | Not null | Tiêu đề thông báo. |
-| `message` | `Text` | Nullable | Nội dung thông báo. |
+| `title` | `Unicode(255)` | Not null | Tiêu đề thông báo. |
+| `message` | `UnicodeText` | Nullable | Nội dung thông báo. |
 | `is_read` | `Boolean` | Default `0` | Đã đọc hay chưa. |
 | `post_id` | `Integer` | FK `posts.id`, nullable | Bài liên quan. |
 | `comment_id` | `Integer` | FK `comments.id`, nullable | Comment liên quan. |

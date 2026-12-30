@@ -14,14 +14,15 @@
 | useAuthGuard, LoginForm | Khôi phục phiên, xác định hồ sơ | GET `/auth/me` | Có, bearer | CurrentUserIdentityResponse | Keep, lỗi tạm thời cho thử lại |
 | axios, Sidebar, Topbar | Làm mới phiên, đăng xuất | POST `/auth/refresh`, POST `/auth/logout` | Có, public với refresh token | Refresh token → TokenResponse hoặc 204 | Keep, đăng xuất xóa phiên cục bộ kể cả khi server lỗi |
 | ForgotPassword, ResetPassword | Yêu cầu và đặt lại mật khẩu | POST `/auth/forgot-password`, POST `/auth/reset-password` | Có, public | Email → 202, token và mật khẩu → 200 MessageResponse | Keep, không xác nhận thư đã tới hộp thư |
-| VerifyEmailPage | Xác minh, gửi lại | POST `/auth/verify-email`, POST `/auth/resend-verification` | Planned, stub public chỉ validate | Token hoặc email → thông báo tạm tắt | Hide cả hai thao tác. URL cũ giải thích và dẫn về login |
+| VerifyEmailPage | Xác minh, gửi lại | POST `/auth/verify-email`, POST `/auth/resend-verification` | Integrated | Token → is_verified=true; email → gửi lại liên kết qua Outbox | Trang xác minh token trong URL một lần, có biểu mẫu gửi lại |
 | RegisterForm, AuthCallback | Google OAuth | GET `/auth/google/login`, GET `/auth/google/callback` | Router redirect 307, UI Planned | Provider và redirect | Hide entry point như baseline. Không bật OAuth |
 | CompleteProfile | Hoàn tất hồ sơ, bỏ qua phần bổ sung | PUT `/users/me/profile-completion`, GET `/auth/me` | Có, đã đăng nhập | Thông tin hồ sơ → identity. Skip lưu cờ local sau kiểm tra | Keep, không gọi tags khi chưa đủ quyền |
 | Sidebar, Topbar | Mở menu, thu gọn, đổi ngôn ngữ | Không cần | Client | State, localStorage | Keep. Bỏ nút workspace và gợi ý phím tắt không có handler |
 | Sidebar, Topbar | Mở Settings | Không có API tuỳ chọn thông báo | Planned | Link cũ `/settings` | Hide mục trống, redirect về chỉnh sửa hồ sơ |
 | FeedPage, Topbar, FeedTabs, FeedSort, FeedFilter | Tìm bài, lọc thẻ, For You, Following, Trending và sắp xếp | GET `/feed`, GET `/users/me` | Có, TV | search, tag, mode, sort, page, page_size → PostListResponse. Profile → following_count | Keep. TG-01 dùng `/feed?tag={slug}&q={text}` cho một hashtag và phần từ khóa. Khi cuộn hết trang hiện tại, Feed tải trang tiếp theo nếu còn bài. Đổi bộ lọc sẽ quay về trang đầu |
 | PostList, PostEditor, hồ sơ | Chọn/bỏ thẻ, nhập thẻ mới | GET `/tags` | Có, TV | TagResponse[] và sở thích. Thẻ mới gửi cùng bài | Keep, ưu tiên sở thích rồi sắp xếp tên. Không gợi ý ngẫu nhiên |
-| Quick composer, PostEditor | AI Draft, gợi ý ngữ nghĩa | Không | Planned | Không có nguồn AI | Hide, chờ AI-01/TG-01 |
+| PostEditor (trang tạo bài) | Soạn nháp với AI | POST `/ai/drafts` | Có, TV, mặc định tắt | Chủ đề, ý chính, giọng văn, ngôn ngữ → bản nháp và thẻ có sẵn | Ẩn mặc định. Chỉ hiện khi build với `NEXT_PUBLIC_AI_DRAFT_ENABLED=true`. User xem trước, tự đưa vào form và tự đăng |
+| Quick composer, PostEditor | Gợi ý ngữ nghĩa | Không | Planned | Không có nguồn AI | Hide, chờ TG-01 |
 | Quick composer | Thêm media nhanh | Chỉ có upload ảnh | Không có xử lý đính kèm nhanh | Không có upload trong form nhanh | Hide nút trống, giữ mở trình soạn đầy đủ |
 | PostEditor, CompleteProfile, EditProfile | Tải ảnh bìa/avatar | POST `/media/images` | Có, active kể cả trước khi xong hồ sơ | Multipart JPEG/PNG → URL filesystem | Keep, gửi URL khi lưu. Không quảng bá R2 trực tiếp |
 | PostList, CreatePostPage | Gửi bài nhanh hoặc qua `/create`, `/post/create` | POST `/posts` | Có, TV | Tiêu đề, nội dung, thẻ, ảnh tùy chọn → PostResponse | Keep, phân biệt pending và active |
@@ -50,6 +51,7 @@
 | Dashboard | Khóa, mở khóa | PUT, DELETE `/admin/users/{id}/ban` | Có, Admin | ID và lý do tùy chọn → AdminUserResponse | Keep |
 | Dashboard | Lọc, phân trang và xử lý report | GET `/admin/reports`, PUT `/admin/reports/{id}/moderation` | Có, Admin | Lọc trạng thái, trang → AdminReportsListResponse. status, action → ReportResponse | Keep Reviewed, Dismiss, Resolve, ẩn nội dung hoặc khóa tác giả |
 | Dashboard | Phân trang, duyệt hoặc từ chối bài | GET `/admin/posts/pending`, PUT `/admin/posts/{id}/moderation` | Có, Admin | Trang → AdminPostsListResponse. active/rejected → AdminPostModerationResponse | Keep |
+| Dashboard | Nhờ AI xem trước bài chờ duyệt | POST `/ai/posts/{id}/moderation-suggestions` | Có, Admin, mặc định tắt | Ngôn ngữ → tóm tắt và các chỗ cần chú ý | Ẩn mặc định. Chỉ hiện khi build với `NEXT_PUBLIC_AI_MODERATION_ENABLED=true`. Chỉ là gợi ý, admin tự quyết định |
 
 ## Kiểm tra hồi quy
 

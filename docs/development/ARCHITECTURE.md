@@ -55,7 +55,7 @@ Paths below are relative to `frontend/`. The 20 App Router pages select a screen
 | Previous location | Owner and entry points | State and dependencies |
 | --- | --- | --- |
 | `app/page.tsx`, `components/landing/` | `features/landing/` | Landing selects the login or registration form by dynamic import from auth. |
-| Auth pages, `components/auth/`, `lib/authRedirect.ts`, `lib/useAuthGuard.ts` | `features/auth/` | Login, registration, password recovery and callback screens own form and redirect state. The verification page explains that verification is disabled. The guard checks the session and supports retry. |
+| Auth pages, `components/auth/`, `lib/authRedirect.ts`, `lib/useAuthGuard.ts` | `features/auth/` | Login, registration, password recovery and callback screens own form and redirect state. The verification page confirms the emailed link and can request a new one. The guard checks the session and supports retry. |
 | Profile and completion pages, `components/profile/`, `lib/profileApi.ts` | `features/users/` | Profile tabs, follow state and edits use auth, navigation, media and tags. `FollowButton` is also used by posts. |
 | Post pages, `components/post/` except PostList, `components/report/`, `components/app/` | `features/posts/` | Editor drafts, detail, comments, reports and interactions use auth, navigation, users, media and tags. Detail reads similar posts from `feed/api.ts` and offers retry on failure. |
 | Feed page, `components/feed/`, `components/post/PostList.tsx` | `features/feed/` | The URL owns the tab, tag slug and search text. Sort order and visible item count stay local. Like and bookmark selections update after a successful write. The list uses auth, navigation, users, tags and the public post card, mappers and actions. |
@@ -128,7 +128,7 @@ The diagram is a conceptual boundary model, not a promise that every existing mo
 | `moderation` | Admin workflows, reports, status changes | Authorized moderation, audit records, notification events |
 | `notifications` | Persisted notification records and REST actions | Notification events, read state; preferences/realtime target |
 | `media` (target branch) | R2 lifecycle, ownership, storage adapter, verification | Separate storage concerns; attach to post via authorized application operations |
-| `ai` | AI Draft: feature flag, user and global quota, tag mapping, safe errors. Discussion Assistant with permission-aware retrieval is planned | Calls separate AI Service through `AIServiceClient`; reads tags through `posts`; no other module imports it; no model runtime in CoreAPI; no bypass of content visibility |
+| `ai` | AI Draft and admin-only moderation advice on pending posts: feature flags, user and global quota, tag mapping, quote checks, safe errors. Discussion Assistant with permission-aware retrieval is planned | Calls separate AI Service through `AIServiceClient`; reads tags and pending posts through `posts`; no other module imports it; no model runtime in CoreAPI; no bypass of content visibility |
 
 Shared infrastructure: `app/core/config.py`, `security.py`, `exceptions.py`, `schemas.py`, `lifespan.py`; `app/db/session.py`, `repository.py`, `uow.py`, `outbox.py`. Inspect actual imports before changing shared boundaries. The API-01 candidate adds media module with legacy filesystem upload; it is not the same as fully integrated R2.
 

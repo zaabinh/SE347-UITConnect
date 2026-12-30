@@ -11,7 +11,9 @@ from app.core.ai_client import AIServiceClient
 from app.core.config import settings
 from app.modules.posts.models import Tag
 from app.modules.users.models import User
-from app.modules.posts.tag_suggestions import TagEmbeddings, words
+from app.modules.posts.repository import suggestion_catalog
+from app.modules.posts.tag_schemas import TagSuggestionRequest
+from app.modules.posts.tag_suggestions import MIN_SEMANTIC_SCORE, TagEmbeddings, rank, words
 from test_posts_transactions import posts_db  # noqa: F401
 from test_tag_suggestions import editor, suggest  # noqa: F401
 
@@ -103,7 +105,26 @@ def keyword_baseline(tags, title, content):
     return [t for score, t in sorted(ranked, key=lambda r: (-r[0], r[1])) if score][:5]
 
 
-@pytest.mark.parametrize("corpus", [DRAFTS, HOLDOUT], ids=["pilot", "holdout"])
+NEGATIVES = {"off_topic": [
+    ("Công thức làm bánh mì", "", ""),
+    ("Mất thẻ sinh viên ở nhà xe", "", ""),
+    ("Cách chăm sóc hoa lan", "", ""),
+    ("Tìm mèo lạc", "Mèo màu vàng có đeo chuông.", ""),
+    ("How to fold a paper crane", "", ""),
+    ("Weekend picnic", "What snacks should I bring?", ""),
+    ("Đổi lịch tập yoga", "", ""),
+    ("Mua áo mưa ở đâu?", "", ""),
+]}
+
+
+class MeasuredEmbeddings(TagEmbeddings):
+    async def scores(self, catalog, title, content):
+        self.last = await super().scores(catalog, title, content)
+        assert self.last is not None and len(self.last) == len(catalog), "AI fallback during benchmark"
+        return self.last
+
+
+@pytest.mark.parametrize("corpus", [DRAFTS, HOLDOUT, NEGATIVES], ids=["pilot", "holdout", "negative"])
 def test_tag_recall(editor, corpus):
     http, db = editor
     data = json.loads((Path(__file__).parents[1] / "scripts/data.json").read_text(encoding="utf8"))
@@ -127,7 +148,10 @@ def test_tag_recall(editor, corpus):
         suggest(http, title="Warmup", content="")
         assert len(runtime.cache) == len(tags)
         # Start a new measurement window with only the precomputed tag vectors.
-        measured = TagEmbeddings(client)
+        catalog = suggestion_catalog(db)
+        db.rollback()
+        metrics = {level: [] for level in (0, .30, .32, .35)}
+        measured = MeasuredEmbeddings(client)
         measured.cache = runtime.cache.copy()
         http.app.state.tag_embeddings = measured
         for group, drafts in corpus.items():
@@ -139,15 +163,32 @@ def test_tag_recall(editor, corpus):
                 start = perf_counter()
                 items = suggest(http, title=title, content=content)
                 durations.append(1000 * (perf_counter() - start))
-                assert len(measured.calls) > 0
+                draft = TagSuggestionRequest(title=title, content=content)
+                for level, rows in metrics.items():
+                    ranked = rank(catalog, draft, "", measured.last, cutoff=level)
+                    if level == MIN_SEMANTIC_SCORE:
+                        assert ranked == items
+                    hits = gold.intersection(item["name"] for item in ranked)
+                    rows.append(len(hits) / len(gold) if gold else len(ranked))
+                if not gold:
+                    print(title, [item["name"] for item in items])
+                    continue
                 predicted = [item["name"] for item in items]
                 group_rows.append(tuple(len(gold.intersection(ids))/len(gold)
                                         for ids in (baseline, predicted)))
-            results.extend(group_rows)
-            print(group, list(map(mean, zip(*group_rows))))
+            if group_rows:
+                results.extend(group_rows)
+                print(group, list(map(mean, zip(*group_rows))))
+        assert not client.failures
+        print("cutoff", {level: mean(rows) for level, rows in metrics.items()})
+        if corpus is NEGATIVES:
+            counts = metrics[MIN_SEMANTIC_SCORE]
+            print("drafts with false positives", sum(n > 0 for n in counts), "/", len(counts))
+            assert counts == [0] * len(NEGATIVES['off_topic'])
+            return
         before, after = map(mean, zip(*results))
         print("Recall@5", before, after, "ms p50/p95", median(durations),
               sorted(durations)[math.ceil(.95 * len(durations))-1])
-        assert not client.failures and len(results) >= 30 and after > before
+        assert len(results) >= 30 and after > before
     finally:
         http.portal.call(client.close)

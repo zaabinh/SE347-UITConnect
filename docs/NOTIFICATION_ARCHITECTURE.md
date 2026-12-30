@@ -37,19 +37,19 @@ Quy ước kênh I là in-app, R là tín hiệu realtime từ record đã commi
 | post.shared / post_share | implemented, develop báo cả khi share pending; #36 chỉ báo khi share active hoặc được duyệt | tác giả bài gốc khác actor | I/R, E tùy chọn / normal | share_v1 | community, chỉ khi share được công bố | shared post ID + recipient | /post/{shared_post_id} trong #36; develop lưu ID bài gốc |
 | post.published / new_post | implemented, admin tạo active, share active hoặc approve; missing khi admin tự chuyển bài pending sang active; lặp khi duyệt lại | follower của tác giả; #36 chỉ lấy follower active và loại tác giả gốc của bài share | I/R, E tùy chọn / low | following_post_v1 | community | post ID + recipient, chỉ lần công bố đầu tiên | /post/{post_id} |
 | post.submitted / post_pending | implemented khi tạo bài thường; missing trên develop khi sửa trở lại pending hoặc share pending, #36 đã bổ sung | admin active trừ actor | I/R, E tắt / normal | pending_v1 | admin queue, I mặc định bật | submission ID + admin | /dashboard |
-| post.approved / post_approved | implemented, pending → active | tác giả khác admin | I/R, E tùy chọn / high | approved_v1 | I mặc định bật, E tắt | submission ID + recipient | /post/{post_id} |
-| post.rejected / post_rejected | implemented, pending → rejected | tác giả khác admin | I/R, E tùy chọn / high | rejected_v1 | I bắt buộc đề xuất, E tắt | transition ID + recipient | /post/{post_id} (tác giả vẫn xem được) |
-| post.hidden / post_moderation | implemented, admin delete hoặc hide_post qua report; lặp khi nhiều report cùng ẩn một bài | tác giả khác admin | I/R, E tùy chọn / high | post_hidden_v1 | I bắt buộc đề xuất | lần chuyển trạng thái sang ẩn + recipient | — |
-| comment.hidden / comment_moderation | implemented, hide_comment qua report; lặp khi nhiều report cùng ẩn một comment | tác giả comment khác admin | I/R, E tùy chọn / high | comment_hidden_v1 | I bắt buộc đề xuất | lần chuyển trạng thái sang ẩn + recipient | /post/{post_id} |
+| post.approved / post_approved | implemented I + E, pending → active | tác giả khác admin | I/R + E / high | approved_v1 | bắt buộc | submission ID + recipient | /post/{post_id} |
+| post.rejected / post_rejected | implemented I + E, pending → rejected, kèm lý do bắt buộc | tác giả khác admin | I/R + E / high | rejected_v1 | bắt buộc | transition ID + recipient | /post/{post_id} (tác giả vẫn xem được) |
+| post.hidden / post_moderation | implemented I + E, admin delete hoặc hide_post qua report; chỉ báo khi bài thực sự chuyển sang ẩn | tác giả khác admin | I/R + E / high | post_hidden_v1, post_removed_v1 khi admin xóa | bắt buộc | lần chuyển trạng thái sang ẩn + recipient | — |
+| comment.hidden / comment_moderation | implemented I + E, hide_comment qua report; chỉ báo khi comment thực sự chuyển sang ẩn | tác giả comment khác admin | I/R + E / high | comment_hidden_v1 | bắt buộc | lần chuyển trạng thái sang ẩn + recipient | /post/{post_id} |
 | post.reported / post_report | implemented, report mới | admin active trừ reporter | I/R, E tắt / normal | post_report_v1 | admin queue | report ID + recipient | /dashboard |
 | comment.reported / comment_report | implemented, report comment mới | admin active trừ reporter | I/R, E tắt / normal | comment_report_v1 | admin queue | report ID + recipient | /dashboard |
 | post.reported_author / post_reported | implemented, báo tác giả ngay khi bị report | tác giả khác actor | I hiện tại; đề xuất bỏ / normal | legacy | không đề xuất | report ID + recipient | /post/{post_id} |
 | comment.reported_author / comment_reported | implemented, báo tác giả ngay khi bị report | tác giả khác actor | I hiện tại; đề xuất bỏ / normal | legacy | không đề xuất | report ID + recipient | /post/{post_id} |
 | report.reviewed / report_update | implemented, report chuyển khỏi pending | reporter | I/R, E tùy chọn / normal | report_update_v1 | moderation I bật, E tắt | report transition ID + recipient | — |
-| account.banned / account_status | implemented I khi ban trực tiếp hoặc qua report; missing E | user bị ban | I + E / critical | account_banned_v1 | E bắt buộc | audit action ID + recipient | — (user bị ban không dùng được app) |
-| account.restored / account_status | implemented I khi unban; missing E | user được mở khóa | I + E / high | account_restored_v1 | E bắt buộc | audit action ID + recipient | —; email đề xuất /feed |
+| account.banned / account_status | implemented I + E khi ban trực tiếp hoặc qua report; E kèm lý do nếu ban trực tiếp và admin có nhập | user bị ban | I + E / critical | account_banned_v1 | E bắt buộc | audit action ID + recipient | — (user bị ban không dùng được app) |
+| account.restored / account_status | implemented I + E khi unban | user được mở khóa | I + E / high | account_restored_v1 | E bắt buộc | audit action ID + recipient | —; email mở /feed |
 
-Không có notification cho bookmark, view, unlike, unfollow, thay đổi tag hoặc đăng nhập thông thường. Email verification và reset là email giao dịch riêng, không tạo record in-app chứa liên kết có token. Email community mặc định tắt cho like/follow/comment/reply và các tương tác khác. Email moderation cho nội dung là tùy chọn, còn thông báo thay đổi trạng thái tài khoản là thiết yếu theo chính sách đề xuất cần chốt.
+Không có notification cho bookmark, view, unlike, unfollow, thay đổi tag hoặc đăng nhập thông thường. Email verification và reset là email giao dịch riêng, không tạo record in-app chứa liên kết có token. Email community mặc định tắt cho like/follow/comment/reply và các tương tác khác. Email về quyết định kiểm duyệt nội dung và trạng thái tài khoản luôn được gửi cho người bị ảnh hưởng, không có tùy chọn tắt (Bình chốt 2026-12-27). Người báo cáo chỉ nhận in-app. Nội dung email hiện là plain text trong `notifications/moderation_emails.py`, chuyển sang layout HTML chung khi #44 xong.
 
 ## 3. Kết quả đối chiếu và giới hạn
 
@@ -65,7 +65,7 @@ Không có notification cho bookmark, view, unlike, unfollow, thay đổi tag ho
 | Follower bị ban hoặc đã xóa vẫn nhận record | Đã sửa, chỉ lấy follower active |
 | Menu không điều hướng, badge trống tới khi mở menu | Đã sửa, dùng unread-count và deep link |
 | Sửa bài đã duyệt rồi duyệt lại khiến follower nhận `new_post` lần nữa | Còn, `post_share` cũng lặp khi duyệt lại bài share. Chỉ nên gửi ở lần công bố đầu; `post_approved` vẫn gửi cho mỗi lần duyệt |
-| Nhiều report cùng ẩn một bài hoặc comment khiến tác giả nhận thông báo lặp | Còn. Chỉ nên báo khi trạng thái thực sự đổi |
+| Nhiều report cùng ẩn một bài hoặc comment khiến tác giả nhận thông báo lặp | Đã sửa ngoài #36, chỉ báo khi trạng thái thực sự đổi |
 | Admin tự chuyển bài pending của mình sang active không báo follower | Còn. Nên xử lý như lần công bố đầu |
 | `report_post` và `report_comment` báo tác giả trước khi review | Còn, giữ như develop. Đề xuất chỉ báo sau khi có quyết định |
 | Unlike rồi like lại, hoặc unfollow rồi follow lại, tạo record mới | Còn. Lặp cùng trạng thái đã là no-op |
@@ -75,7 +75,7 @@ Các giới hạn khác
 
 - Follow kiểm tra tồn tại và self nhưng chưa yêu cầu target active.
 - Helper tạo record không bắt buộc UoW, nhưng mọi call site nêu trên đều nằm trong UoW nghiệp vụ.
-- User bị ban có record nhưng không dùng được REST, nên cần email thiết yếu để nhận kết quả.
+- User bị ban có record nhưng không dùng được REST, nên email là kênh duy nhất họ đọc được.
 - Email reset enqueue trong UoW, token hết hạn sau 30 phút và token chưa dùng cũ bị xóa khi cấp mới. Verification helper chưa được gọi từ luồng hoạt động. Chưa có email đổi mật khẩu hoặc cảnh báo đăng nhập.
 
 ## 4. Kiến trúc
@@ -195,7 +195,7 @@ Registry đề xuất ánh xạ event sang type, template version, priority, rec
 
 ## 6. Persistence và phục hồi
 
-Develop lưu is_read, chỉ owner được đọc/sửa; DELETE chỉ cho record đã đọc. PUT read lặp an toàn. #36 bổ sung read-all, unread-count và phân trang theo ID giảm dần, không cần migration. Planned gồm event ID, type version và unique constraint. Read là trạng thái bền vững; xóa không cho retry tạo lại cùng event. Nếu xóa vật lý, giữ dấu dedup riêng trong thời hạn retry đã thống nhất. Retention và Unicode title/message cần xác nhận với owner DB trước migration.
+Develop lưu is_read, chỉ owner được đọc/sửa; DELETE chỉ cho record đã đọc. PUT read lặp an toàn. #36 bổ sung read-all, unread-count và phân trang theo ID giảm dần, không cần migration. Planned gồm event ID, type version và unique constraint. Read là trạng thái bền vững; xóa không cho retry tạo lại cùng event. Nếu xóa vật lý, giữ dấu dedup riêng trong thời hạn retry đã thống nhất. Title/message là Unicode từ revision `20261227_08`. Retention cần xác nhận với owner DB trước migration.
 
 Outbox hiện claim có lease 5 phút, retry backoff tối đa 1 giờ, dùng event ID làm idempotency key gửi email. Event chuyển sang failed khi một lần gửi báo lỗi ở attempt thứ 8 trở đi. Nếu worker dừng đột ngột rồi event được claim lại sau lease, giới hạn này chưa được áp dụng. Lỗi gửi chỉ lưu tên exception trong DB, worker chưa log kết quả. Hai khoảng trống này thuộc INF-01, xem [PROJECT_STATUS](development/PROJECT_STATUS.md). Provider acceptance chưa chứng minh inbox delivery. Worker không xác thực TTL token trước gửi; kiểm tra TTL và xử lý failed/replay là đề xuất riêng. Không ghi payload nhạy cảm vào log. Nếu worker dừng, event vẫn nằm trong DB; failed cần quy trình vận hành có kiểm soát. Realtime mất không làm mất record.
 
@@ -236,8 +236,8 @@ Develop chỉ có REST, UI tải danh sách khi mở menu. Phần dưới mô t�
 
 - Mỗi process có một hub riêng. Tín hiệu luôn được phát local trước, sau đó mới chuyển qua Redis nếu có `REDIS_URL`.
 - Publish chạy trong task nền với hàng đợi có giới hạn, không chặn request. Redis Pub/Sub không lưu lịch sử; khi relay phục hồi, client nhận `resync` để đọc lại REST.
-- Redis kết nối lazy nên không ảnh hưởng startup, `/health` hoặc REST. Trong Compose, Redis nằm ở profile `realtime` và backend không chờ Redis.
-- Channel là `uitconnect:{app_env}:realtime:v1`. Staging và production bắt buộc `rediss://`.
+- Redis kết nối lazy nên không ảnh hưởng startup, `/health` hoặc REST. Compose dùng chung service `redis` với cache và backend không chờ Redis.
+- Channel là `uitconnect:{app_env}:realtime:v1`. Staging và production bắt buộc `rediss://`, trừ host nội bộ không có dấu chấm.
 
 ## 9. API mapping
 

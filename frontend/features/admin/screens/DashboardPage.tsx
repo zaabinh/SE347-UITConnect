@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import DashboardLayout from '@/features/admin/components/DashboardLayout';
+import AiModerationPanel from '@/features/ai/AiModerationPanel';
 import {
   AdminOverview,
   AdminReport,
@@ -18,8 +19,10 @@ import {
   rejectPost,
   unbanUser,
 } from '@/features/admin/api';
+import Modal from '@/shared/ui/Modal';
 import Skeleton from '@/shared/ui/Skeleton';
 import { useI18n } from '@/shared/i18n';
+import { useRealtime } from '@/shared/realtime/useRealtime';
 
 // API values -> translation keys; unknown values are shown as-is.
 const valueKeys = {
@@ -29,12 +32,19 @@ const valueKeys = {
   misinformation: 'reportMisinformation', other: 'reportOther',
 } as const;
 
+// Decisions whose reason is shown to the affected user.
+type ReasonedDecision = { kind: 'reject'; post: PendingPost } | { kind: 'ban'; user: AdminUser };
+
+const MAX_REASON_LENGTH = 1000;
+
 const reportStatusClasses: Record<AdminReport['status'], string> = {
   pending: 'bg-amber-100 text-amber-700',
   resolved: 'bg-emerald-100 text-emerald-700',
   dismissed: 'bg-slate-100 text-slate-600',
   reviewed: 'bg-blue-100 text-blue-700',
 };
+
+const aiModerationEnabled = process.env.NEXT_PUBLIC_AI_MODERATION_ENABLED === 'true';
 
 export default function DashboardPage() {
   return (
@@ -65,13 +75,18 @@ function AdminOperations() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [pages, setPages] = useState({ users: 0, reports: 0, posts: 0 });
+  const [decision, setDecision] = useState<ReasonedDecision | null>(null);
+  const [reason, setReason] = useState('');
   const request = useRef(0);
   const [error, setError] = useState<'' | 'adminLoadFailed' | 'adminSaveFailed'>('');
 
-  const loadData = useCallback(async () => {
-    const current = ++request.current;
-    setLoading(true);
-    setError('');
+  const loadData = useCallback(async (silent = false) => {
+    // A silent reload yields to one the admin started and never disables the form.
+    const current = silent ? request.current : ++request.current;
+    if (!silent) {
+      setLoading(true);
+      setError('');
+    }
     try {
       const [overviewData, usersData, reportsData, postsData] = await Promise.all([
         getAdminOverview(),
@@ -85,27 +100,53 @@ function AdminOperations() {
       setUsers(usersData.items);
       setReports(reportsData.items);
       setPendingPosts(postsData.items);
-    } catch {
+    } catch (loadError) {
       if (current !== request.current) return;
+      if (silent) throw loadError;
       setOverview(null);
       setError('adminLoadFailed');
     } finally {
-      if (current === request.current) setLoading(false);
+      if (!silent && current === request.current) setLoading(false);
     }
   }, [usersPage, reportsPage, postsPage, filters]);
 
+  useRealtime('admin:moderation', {
+    delay: 1000,
+    jitter: 1000,
+    refresh: () => loadData(true),
+    onEvent: ({ type }) => type !== 'moderation.queue_changed' && type !== 'sync',
+  });
+
   const saveChange = async (action: () => Promise<unknown>) => {
-    if (saving || loading) return;
+    if (saving || loading) return false;
     setSaving(true);
     setError('');
     try {
       await action();
       await loadData();
+      return true;
     } catch {
       setError('adminSaveFailed');
+      return false;
     } finally {
       setSaving(false);
     }
+  };
+
+  const openDecision = (next: ReasonedDecision) => {
+    setReason('');
+    setError('');
+    setDecision(next);
+  };
+
+  const confirmDecision = async () => {
+    if (!decision) return;
+    const text = reason.trim();
+    const saved = await saveChange(() => (decision.kind === 'reject'
+      ? rejectPost(decision.post.id, text)
+      : banUser(decision.user.id, text)));
+    // On failure the dialog stays open so the typed reason is not lost.
+    if (saved) setDecision(null);
   };
 
   const getDefaultReportAction = (report: AdminReport): ReportModerationAction => (report.comment_id ? 'hide_comment' : 'hide_post');
@@ -201,7 +242,7 @@ function AdminOperations() {
                           </button>
                         ) : (
                           <button
-                            onClick={() => saveChange(() => banUser(user.id))}
+                            onClick={() => openDecision({ kind: 'ban', user })}
                             className="rounded-lg bg-rose-600 px-2 py-1 text-xs text-white"
                           >
                             {t('adminBan')}
@@ -295,6 +336,7 @@ function AdminOperations() {
 
           <section className="dashboard-card p-6">
             <h2 className="text-lg font-semibold text-ink-900">{t('adminPendingPosts')}</h2>
+            {aiModerationEnabled && <p className="mt-2 text-xs leading-5 text-slate-600">{t('aiModerationPrivacy')}</p>}
             <div className="mt-4 overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
@@ -311,7 +353,10 @@ function AdminOperations() {
                   {pendingPosts.map((post) => (
                     <tr key={post.id} className="odd:bg-uit-50/60">
                       <td className="py-2">#{post.id}</td>
-                      <td>{post.title}</td>
+                      <td>
+                        {post.title}
+                        {aiModerationEnabled && <AiModerationPanel postId={post.id} />}
+                      </td>
                       <td>
                         {post.requested_new_tags?.length ? (
                           <span className="rounded-lg bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-700">
@@ -324,7 +369,7 @@ function AdminOperations() {
                       <td>{valueLabel(post.status)}</td>
                       <td className="space-x-2">
                         <button onClick={() => saveChange(() => approvePost(post.id))} className="rounded-lg bg-emerald-600 px-2 py-1 text-xs text-white">{t('adminApprove')}</button>
-                        <button onClick={() => saveChange(() => rejectPost(post.id))} className="rounded-lg bg-rose-600 px-2 py-1 text-xs text-white">{t('adminReject')}</button>
+                        <button onClick={() => openDecision({ kind: 'reject', post })} className="rounded-lg bg-rose-600 px-2 py-1 text-xs text-white">{t('adminReject')}</button>
                       </td>
                     </tr>
                   ))}
@@ -335,6 +380,29 @@ function AdminOperations() {
           </section>
         </fieldset>
       )}
+      <Modal
+        open={decision !== null}
+        title={t(decision?.kind === 'ban' ? 'adminBanTitle' : 'adminRejectTitle')}
+        description={decision?.kind === 'ban' ? decision.user.username || decision.user.email : decision?.post.title ?? ''}
+        confirmLabel={t(decision?.kind === 'ban' ? 'adminBan' : 'adminReject')}
+        confirmDisabled={saving || loading || (decision?.kind === 'reject' && !reason.trim())}
+        onConfirm={() => void confirmDecision()}
+        onCancel={() => { if (!saving) setDecision(null); }}
+      >
+        <label className="mt-4 block text-sm font-semibold text-ink-900">
+          {t('adminReason')}
+          <textarea
+            autoFocus
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            maxLength={MAX_REASON_LENGTH}
+            rows={4}
+            className="field mt-2 w-full rounded-xl px-3 py-2 text-sm font-normal"
+          />
+        </label>
+        <p className="mt-1 text-xs text-slate-500">{t(decision?.kind === 'ban' ? 'adminBanHint' : 'adminRejectHint')}</p>
+        {error && <p role="alert" className="mt-3 text-sm text-red-600">{t(error)}</p>}
+      </Modal>
     </>
   );
 }

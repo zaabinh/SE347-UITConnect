@@ -136,7 +136,7 @@ def moderate_post(
     current_user: User = Depends(require_role("admin")),
     db: Session = Depends(get_db),
 ):
-    return application.moderate_post(db, current_user, post_id, payload.status)
+    return application.moderate_post(db, current_user, post_id, payload.status, payload.reason)
 
 
 @router.get("/analytics/overview", response_model=AdminAnalyticsResponse, operation_id="admin_get_analytics")

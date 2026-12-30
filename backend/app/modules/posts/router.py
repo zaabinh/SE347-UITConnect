@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.orm import Session
 from app.core.schemas import ProblemDetails
 from app.db.session import get_db
@@ -29,8 +29,6 @@ def create_post(payload: CreatePostRequest, response: Response, db: Session = De
                  responses={403: {"model": ProblemDetails, "description": "Active verified account required"}})
 def suggest_post_tags(payload: TagSuggestionRequest, request: Request, db: Session = Depends(get_db),
                       current_user: User = Depends(require_active_verified_user)):
-    if not current_user.is_verified:
-        raise HTTPException(403, "Verified account required")
     return suggest_tags(db, current_user, payload, getattr(request.app.state, "tag_embeddings", None))
 
 

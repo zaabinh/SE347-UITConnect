@@ -270,7 +270,8 @@ def test_comment_and_reply_create_expected_notifications(monkeypatch):
     assert calls[0]["user_id"] == "author-id"
     assert calls[0]["post_id"] == post.id
     assert calls[1]["user_id"] == "comment-author-id"
-    assert calls[1]["comment_id"] == parent_comment.id
+    # Both point at the new reply, not at its parent.
+    assert calls[0]["comment_id"] == calls[1]["comment_id"] == db.added[0].id != parent_comment.id
 
 
 def test_admin_delete_post_notifies_author(monkeypatch):

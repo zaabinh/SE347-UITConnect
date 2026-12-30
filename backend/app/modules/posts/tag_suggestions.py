@@ -35,6 +35,10 @@ _LABELS = {
 }
 
 
+# Apply the cutoff to .50 * title + .35 * body before interest/popularity bonuses.
+MIN_SEMANTIC_SCORE = 0.32
+
+
 def words(value: str) -> str:
     text = unicodedata.normalize("NFD", value.casefold().replace("đ", "d"))
     text = "".join(c for c in text if not unicodedata.combining(c))
@@ -77,9 +81,10 @@ class TagEmbeddings:
             vectors = await self._embed([_LABELS.get(key[2].casefold(), key[2]) for key in batch])
             self.cache.update(zip(batch, vectors, strict=True))
 
-    async def scores(self, catalog: list[TagCandidate], title: str, content: str) -> dict[int, float]:
+    async def scores(self, catalog: list[TagCandidate], title: str, content: str) -> dict[int, float] | None:
+        """None requests fallback. An empty mapping is a valid result without matches."""
         if self.busy:
-            return {}
+            return None
         self.busy = True
         try:
             async with asyncio.timeout(.55):
@@ -94,13 +99,13 @@ class TagEmbeddings:
                 return {key[1]: .50 * best(vector, vectors[:split]) + .35 * best(vector, vectors[split:])
                         for key, vector in self.cache.items()}
         except (AIUnavailable, TimeoutError):
-            return {}
+            return None
         finally:
             self.busy = False
 
 
 def rank(catalog: list[TagCandidate], draft: TagSuggestionRequest, interests: str,
-         scores: dict[int, float]) -> list[dict]:
+         scores: dict[int, float] | None, *, cutoff: float = MIN_SEMANTIC_SCORE) -> list[dict]:
     headline, body = words(draft.title), words(draft.content)
     selected = {value.strip().casefold() for value in draft.selected_tags}
     preferred = {value.strip().casefold() for value in interests.split(",")}
@@ -112,10 +117,12 @@ def rank(catalog: list[TagCandidate], draft: TagSuggestionRequest, interests: st
             continue
         phrase = words(name)
         keyword = (4 * (phrase in headline) + 2 * (phrase in body)) if phrase.strip() else 0
-        semantic = scores.get(tag.id, 0.0)
+        semantic = scores.get(tag.id, 0.0) if scores is not None else 0.0
+        if scores is not None and not keyword and semantic < cutoff:
+            continue
         interest = name in preferred
         score = keyword + max(semantic, 0) + .015 * interest + .01 * tag.popularity / (tag.popularity + 1)
-        reason = ("keyword_match" if keyword else "semantic_match" if semantic > 0
+        reason = ("keyword_match" if keyword else "semantic_match" if scores is not None
                   else "interest_match" if interest else "popular")
         candidates.append((-score, name, tag.id, tag, reason))
     result = []
@@ -135,13 +142,14 @@ def suggest_tags(db: Session, user: User, draft: TagSuggestionRequest,
         return {"items": []}
     interests = user.interest_tags or ""
     catalog = suggestion_catalog(db)
-    scores = {}
+    scores = None
     if embeddings and catalog:
         release_read_session(db)
         scores = from_thread.run(embeddings.scores, catalog, draft.title, draft.content)
         # Ignore deleted/renamed tags even if an admin edited the catalog during inference.
         previous = {tag.id: (tag.name, tag.slug) for tag in catalog}
         catalog = suggestion_catalog(db)
-        scores = {tag.id: scores[tag.id] for tag in catalog if tag.id in scores
-                  and previous.get(tag.id) == (tag.name, tag.slug)}
+        if scores is not None:
+            scores = {tag.id: scores[tag.id] for tag in catalog if tag.id in scores
+                      and previous.get(tag.id) == (tag.name, tag.slug)}
     return {"items": rank(catalog, draft, interests, scores)}

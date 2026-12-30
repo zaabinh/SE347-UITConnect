@@ -5,9 +5,14 @@ launcher never runs migrations. A dedicated deployment process runs them before
 application deployment. Use a migration database user with DDL privileges, separate
 from the application's runtime user.
 
-Current head is `20261119_02`, the additive outbox migration. Apply it before
-deploying the Application Service / Unit of Work API and its separate worker;
-see [the transaction runbook](../../docs/BACKEND_TRANSACTIONS.md).
+Run `python -m alembic heads` for the current head. Apply migrations before
+deploying the API and its separate worker; see
+[the transaction runbook](../../docs/BACKEND_TRANSACTIONS.md).
+
+`20261227_07` replaces clear-text refresh, reset and verification tokens with
+SHA-256 digests in place. The new API still accepts the tokens users hold. The
+old API cannot read digests, so run it immediately before the new API replaces
+the old one. It cannot be reversed: after a rollback, users must log in again.
 `verify` and `adopt` below compare the **baseline** for initial adoption only;
 they are not head-schema verification commands after applying later revisions.
 

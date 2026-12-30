@@ -6,8 +6,7 @@ import Button from '@/shared/ui/Button';
 import Input from '@/shared/ui/Input';
 import { getMyProfile, updateMyProfile } from '@/features/users/api';
 import { getTags } from '@/features/tags/api';
-import { getErrorDetail } from '@/shared/api/axios';
-import { uploadImage } from '@/features/media/api';
+import { coverErrorKey, uploadImage } from '@/features/media/api';
 
 const MAJORS = [
   'Computer Science',
@@ -112,7 +111,7 @@ export default function EditProfilePage() {
       const url = await uploadImage(file);
       setForm((prev) => ({ ...prev, avatar_url: url }));
     } catch (error) {
-      setError(getErrorDetail(error, t('profileUploadFailed')));
+      setError(t(coverErrorKey(error)));
       return;
     } finally {
       setUploading(false);

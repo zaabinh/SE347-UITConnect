@@ -13,6 +13,7 @@ from app.core.middleware import RequestIdMiddleware
 from app.core.schemas import HealthResponse, RootResponse
 from app.api.v1.router import router as api_router
 from app.api.openapi import configure_openapi
+from app.modules.media.router import serve_upload
 
 
 async def health_check():
@@ -66,6 +67,9 @@ def register_routers(app: FastAPI) -> None:
     # For operators, not API consumers, so it is left out of the public OpenAPI contract.
     app.add_api_route('/health/dependencies', dependency_status, methods=['GET'], include_in_schema=False,
                       operation_id='system_dependencies')
+    # Registered before the /uploads mount. Not part of the contract: clients only follow the returned URL.
+    app.add_api_route('/uploads/{filename}', serve_upload, methods=['GET', 'HEAD'], include_in_schema=False,
+                      operation_id='media_serve_upload')
     app.add_api_route('/', root, methods=['GET'], response_model=RootResponse, operation_id='system_root')
 
 
@@ -80,7 +84,7 @@ def create_app() -> FastAPI:
     )
     app.state.settings = settings
     app.state.feed_orders = FeedOrders()
-    app.state.ai_limiter = create_limiter(settings)
+    app.state.ai_limiter = create_limiter(settings, app.state)
     register_middleware(app)
     register_exception_handlers(app)
     register_routers(app)

@@ -10,7 +10,7 @@ from sqlalchemy.orm import sessionmaker
 from app.core.ai_client import AIServiceClient, AIUnavailable, REVISION
 from app.core.config import SecretStr, settings
 from app.db.session import get_db
-from app.modules.auth.dependencies import require_active_verified_user
+from app.modules.auth.dependencies import get_current_user
 from app.modules.posts.models import Tag
 from app.modules.posts.router import tag_router
 from app.modules.posts.tag_suggestions import TagEmbeddings, draft_parts
@@ -28,7 +28,7 @@ def editor(posts_db):
     app = FastAPI()
     app.include_router(tag_router, prefix="/api/v1")
     app.dependency_overrides[get_db] = lambda: db
-    app.dependency_overrides[require_active_verified_user] = lambda: author
+    app.dependency_overrides[get_current_user] = lambda: author
     with TestClient(app) as http:
         yield http, db
 
@@ -50,10 +50,10 @@ def test_fallback_selection_limits_and_auth(editor):
     for bad in ({"title": "x"*256}, {"content": "x"*1501}, {"limit": 11}, {"limit": 0},
                 {"interest_tags": ["docker"]}):
         assert http.post(URL, json={"title": "", "content": "", **bad}).status_code == 422
-    author = http.app.dependency_overrides[require_active_verified_user]()
+    author = http.app.dependency_overrides[get_current_user]()
     author.is_verified = False
     assert http.post(URL, json={"title": "", "content": ""}).status_code == 403
-    del http.app.dependency_overrides[require_active_verified_user]
+    del http.app.dependency_overrides[get_current_user]
     assert http.post(URL, json={"title": "", "content": ""}).status_code == 401
 
 
@@ -158,7 +158,7 @@ def test_runtime_isolates_clients_and_quota(tmp_path):
         assert runtime.client.http is not app.state.ai_client.http
         from time import monotonic
         runtime.calls.extend([monotonic()] * 30)
-        assert asyncio.run(runtime.scores([], "title", "")) == {}
+        assert asyncio.run(runtime.scores([], "title", "")) is None
         assert not runtime.busy
     assert runtime.client.http.is_closed
 
@@ -173,3 +173,35 @@ def test_feature_off_and_busy(editor):
     http.app.state.tag_embeddings = runtime
     assert suggest(http) == expected
     assert fake.calls == []
+
+
+@pytest.mark.parametrize("draft", ["Công thức làm bánh mì", "Mất thẻ sinh viên ở nhà xe"])
+def test_successful_ai_can_abstain(editor, draft):
+    http, db = editor
+
+    class WeakMatches:
+        async def scores(self, catalog, title, content):
+            assert not db.in_transaction()
+            return {tag.id: .12 for tag in catalog}
+
+    http.app.state.tag_embeddings = WeakMatches()
+    assert suggest(http, title=draft, content="") == []
+    items = suggest(http, title="Redis", content="")
+    assert [(item["name"], item["reason"]) for item in items] == [("redis", "keyword_match")]
+
+
+def test_cutoff_before_bonuses_and_no_padding(editor):
+    from app.modules.posts.tag_suggestions import MIN_SEMANTIC_SCORE, rank
+    from app.modules.posts.repository import suggestion_catalog
+    from app.modules.posts.tag_schemas import TagSuggestionRequest
+
+    _, db = editor
+    catalog = suggestion_catalog(db)
+    draft = TagSuggestionRequest(title="test", content="")
+    scores = {tag.id: MIN_SEMANTIC_SCORE - .001 for tag in catalog}
+    assert rank(catalog, draft, "docker", scores) == []
+    assert rank(catalog, draft, "docker", {}) == []
+    assert rank(catalog, draft, "docker", None)
+    scores[catalog[0].id] = MIN_SEMANTIC_SCORE
+    items = rank(catalog, draft, "docker", scores)
+    assert [(item["id"], item["reason"]) for item in items] == [(catalog[0].id, "semantic_match")]

@@ -265,10 +265,43 @@
       "operation_id": "ai_generate_draft",
       "method": "POST",
       "path": "/api/v1/ai/drafts",
-      "status": "No Consumer",
-      "clients": [],
-      "consumers": [],
-      "notes": "Backend sẵn sàng, mặc định tắt. Chưa có nút AI Draft trên web.",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/ai/api.ts",
+          "symbol": "generateDraft"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/ai/AiDraftPanel.tsx",
+          "symbol": "generateDraft"
+        }
+      ],
+      "notes": "Chỉ hiện ở trang tạo bài khi build với NEXT_PUBLIC_AI_DRAFT_ENABLED=true; mặc định ẩn. User xem trước rồi mới đưa bản nháp vào form.",
+      "maintainer": "Duy (DuyNgBa)",
+      "maintainer_evidence": [
+        "https://github.com/zaabinh/SE347-UITConnect/issues/7"
+      ]
+    },
+    {
+      "operation_id": "ai_suggest_post_moderation",
+      "method": "POST",
+      "path": "/api/v1/ai/posts/{post_id}/moderation-suggestions",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/ai/api.ts",
+          "symbol": "suggestModeration"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/ai/AiModerationPanel.tsx",
+          "symbol": "suggestModeration"
+        }
+      ],
+      "notes": "Chỉ hiện ở danh sách bài chờ duyệt khi build với NEXT_PUBLIC_AI_MODERATION_ENABLED=true; mặc định ẩn. Chỉ là gợi ý, admin tự duyệt hoặc từ chối.",
       "maintainer": "Duy (DuyNgBa)",
       "maintainer_evidence": [
         "https://github.com/zaabinh/SE347-UITConnect/issues/7"
@@ -305,7 +338,31 @@
       "status": "Planned",
       "clients": [],
       "consumers": [],
-      "notes": "Deferred — Future Phase. Backend callback cũ còn đăng ký, provider là caller nếu bật lại OAuth. features/auth/screens/AuthCallbackPage.tsx chỉ nhận redirect/token, không gọi callback backend. Không là blocker release.",
+      "notes": "Google provider calls this backend callback directly; provider sign-in remains opt-in and has not had browser or deployment smoke tests.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication APIs",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/6"
+      ]
+    },
+    {
+      "operation_id": "auth_google_exchange",
+      "method": "POST",
+      "path": "/api/v1/auth/google/exchange",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/auth/api.ts",
+          "symbol": "exchangeGoogleCallback"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/auth/screens/AuthCallbackPage.tsx",
+          "symbol": "exchangeGoogleCallback"
+        }
+      ],
+      "notes": "The frontend callback page exchanges the short-lived one-time code. Google provider sign-in remains opt-in and has not had browser or deployment smoke tests.",
       "maintainer": "Thiện (Thien-create)",
       "maintainer_evidence": [
         "user-assignment: Authentication APIs",
@@ -428,6 +485,48 @@
       ]
     },
     {
+      "operation_id": "auth_change_password",
+      "method": "POST",
+      "path": "/api/v1/auth/change-password",
+      "status": "No Consumer",
+      "clients": [],
+      "consumers": [],
+      "notes": "Backend sẵn sàng. Trang cài đặt chưa có giao diện cho chức năng này.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication APIs",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/13"
+      ]
+    },
+    {
+      "operation_id": "auth_list_sessions",
+      "method": "GET",
+      "path": "/api/v1/auth/sessions",
+      "status": "No Consumer",
+      "clients": [],
+      "consumers": [],
+      "notes": "Backend sẵn sàng. Trang cài đặt chưa có giao diện cho chức năng này.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication APIs",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/13"
+      ]
+    },
+    {
+      "operation_id": "auth_revoke_session",
+      "method": "DELETE",
+      "path": "/api/v1/auth/sessions/{session_id}",
+      "status": "No Consumer",
+      "clients": [],
+      "consumers": [],
+      "notes": "Backend sẵn sàng. Trang cài đặt chưa có giao diện cho chức năng này.",
+      "maintainer": "Thiện (Thien-create)",
+      "maintainer_evidence": [
+        "user-assignment: Authentication APIs",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/13"
+      ]
+    },
+    {
       "operation_id": "auth_refresh",
       "method": "POST",
       "path": "/api/v1/auth/refresh",
@@ -479,10 +578,20 @@
       "operation_id": "auth_resend_verification",
       "method": "POST",
       "path": "/api/v1/auth/resend-verification",
-      "status": "Planned",
-      "clients": [],
-      "consumers": [],
-      "notes": "Backend chỉ trả thông báo tạm tắt. Trang verify-email giải thích trạng thái và dẫn về đăng nhập, không gửi yêu cầu.",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/auth/api.ts",
+          "symbol": "resendVerification"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/auth/VerifyEmailForm.tsx",
+          "symbol": "resendVerification"
+        }
+      ],
+      "notes": "Trang verify-email cho phép gửi lại liên kết sau khi đăng ký hoặc khi liên kết hết hạn.",
       "maintainer": "Thiện (Thien-create)",
       "maintainer_evidence": [
         "user-assignment: Authentication APIs",
@@ -517,10 +626,20 @@
       "operation_id": "auth_verify_email",
       "method": "POST",
       "path": "/api/v1/auth/verify-email",
-      "status": "Planned",
-      "clients": [],
-      "consumers": [],
-      "notes": "Backend chỉ trả thông báo tạm tắt. Trang verify-email giải thích trạng thái và dẫn về đăng nhập, không gửi yêu cầu.",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/auth/api.ts",
+          "symbol": "verifyEmail"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/auth/VerifyEmailForm.tsx",
+          "symbol": "verifyEmail"
+        }
+      ],
+      "notes": "Trang verify-email gửi token từ liên kết trong email, mỗi lần mở trang một lần.",
       "maintainer": "Thiện (Thien-create)",
       "maintainer_evidence": [
         "user-assignment: Authentication APIs",
@@ -563,10 +682,6 @@
       ],
       "consumers": [
         {
-          "file": "frontend/features/posts/components/PostEditor.tsx",
-          "symbol": "uploadImage"
-        },
-        {
           "file": "frontend/features/media/AvatarPicker.tsx",
           "symbol": "uploadImage"
         },
@@ -579,7 +694,7 @@
           "symbol": "uploadImage"
         }
       ],
-      "notes": "Upload JPEG/PNG filesystem; R2 planned. AvatarPicker có call nhưng chưa có page dùng component này, không tính là active flow; các consumer khác có page đang dùng.",
+      "notes": "Upload multipart cho avatar và các client cũ.",
       "maintainer": "Đông (QuangDong-2006)",
       "maintainer_evidence": [
         "user-assignment: File upload / object storage",
@@ -603,7 +718,55 @@
           "symbol": "getMyNotifications"
         }
       ],
-      "notes": "Topbar polling/list, đọc và xóa notification đã đọc; không có websocket consumer.",
+      "notes": "NotificationMenu tải trang đầu khi mở, tải thêm bằng before_id; tín hiệu WebSocket chỉ kích hoạt đọc lại REST.",
+      "maintainer": "Đăng (hmhdang)",
+      "maintainer_evidence": [
+        "user-assignment: Notifications & Event Flows",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/8"
+      ]
+    },
+    {
+      "operation_id": "notifications_mark_all_read",
+      "method": "PUT",
+      "path": "/api/v1/notifications/read-all",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/notifications/api.ts",
+          "symbol": "markAllNotificationsRead"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/notifications/NotificationMenu.tsx",
+          "symbol": "markAllNotificationsRead"
+        }
+      ],
+      "notes": "Nút đánh dấu tất cả đã đọc trong NotificationMenu.",
+      "maintainer": "Đăng (hmhdang)",
+      "maintainer_evidence": [
+        "user-assignment: Notifications & Event Flows",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/8"
+      ]
+    },
+    {
+      "operation_id": "notifications_unread_count",
+      "method": "GET",
+      "path": "/api/v1/notifications/unread-count",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/notifications/api.ts",
+          "symbol": "getUnreadCount"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/notifications/NotificationMenu.tsx",
+          "symbol": "getUnreadCount"
+        }
+      ],
+      "notes": "Badge của NotificationMenu, tải khi mount và khi có tín hiệu realtime.",
       "maintainer": "Đăng (hmhdang)",
       "maintainer_evidence": [
         "user-assignment: Notifications & Event Flows",
@@ -1536,6 +1699,102 @@
       "maintainer": "Dong (QuangDong-2006)",
       "maintainer_evidence": [
         "user-assignment: Posts & Community Interaction"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/media/upload-intents",
+      "operation_id": "media_create_upload_intent",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/media/api.ts",
+          "symbol": "uploadPostCover"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/posts/components/PostEditor.tsx",
+          "symbol": "uploadPostCover"
+        }
+      ],
+      "notes": "Cấp URL PUT cho ảnh bìa.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: File upload / object storage",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/5"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/media/{media_id}/completion",
+      "operation_id": "media_complete_upload",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/media/api.ts",
+          "symbol": "uploadPostCover"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/posts/components/PostEditor.tsx",
+          "symbol": "uploadPostCover"
+        }
+      ],
+      "notes": "Xác minh ảnh trước khi gắn vào bài.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: File upload / object storage",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/5"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/media/{media_id}/access-url",
+      "operation_id": "media_get_access_url",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/media/api.ts",
+          "symbol": "getCoverUrl"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/media/CoverImage.tsx",
+          "symbol": "getCoverUrl"
+        }
+      ],
+      "notes": "Cấp URL đọc ảnh theo quyền hiện tại.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: File upload / object storage",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/5"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/media/{media_id}",
+      "operation_id": "media_delete",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/media/api.ts",
+          "symbol": "discardCover"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/posts/components/PostEditor.tsx",
+          "symbol": "discardCover"
+        }
+      ],
+      "notes": "Hủy ảnh vừa chọn chưa gắn vào bài.",
+      "maintainer": "Đông (QuangDong-2006)",
+      "maintainer_evidence": [
+        "user-assignment: File upload / object storage",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/5"
       ]
     }
   ]

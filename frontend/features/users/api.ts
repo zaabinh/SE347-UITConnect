@@ -50,6 +50,7 @@ export type ProfilePost = {
   title: string;
   content: string;
   cover_image: string | null;
+  cover_media_id?: string | null;
   status?: string | null;
   created_at: string;
 };
