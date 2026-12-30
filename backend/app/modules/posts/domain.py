@@ -64,11 +64,15 @@ def apply_update(post, user, data: dict) -> None:
         post.status = "pending"
 
 
+def share_attribution(post) -> str:
+    """The line that credits `post` inside every share of it."""
+    return f"Shared from @{post.author.username or post.author.id} • Original post #{post.id}"
+
+
 def make_shared_post(post, user, caption: str | None) -> Post:
     caption = caption.strip() if caption else None
     title = f"Shared: {post.title}"[:255]
-    attribution = f"Shared from @{post.author.username or post.author.id} • Original post #{post.id}"
-    content = f"{attribution}\n\n{post.content}"
+    content = f"{share_attribution(post)}\n\n{post.content}"
     if caption:
         content = f"{caption}\n\n{content}"
     return Post(

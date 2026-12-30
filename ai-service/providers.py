@@ -64,7 +64,7 @@ class FakeProvider:
         await asyncio.sleep(self.delay)
         if self.error is not None:
             raise self.error
-        text = self.text if self.text is not None else self._draft(json.loads(request.data))
+        text = self.text if self.text is not None else self._sample(json.loads(request.data))
         return ModelResult(
             text=text,
             model="fake",
@@ -74,6 +74,24 @@ class FakeProvider:
 
     async def close(self) -> None:
         await asyncio.sleep(0)
+
+    @classmethod
+    def _sample(cls, data: dict) -> str:
+        return cls._draft(data) if "topic" in data else cls._moderation(data)
+
+    @staticmethod
+    def _moderation(data: dict) -> str:
+        """Flag links so that both the clean and the flagged case can be tried offline."""
+        english = data["language"] == "en"
+        links = [word for word in data["content"].split() if word.startswith(("http://", "https://"))]
+        return json.dumps({
+            "summary": f"{'Sample review of' if english else 'Nhận xét mẫu về bài'}: {data['title']}",
+            "flags": [{
+                "category": "spam",
+                "quote": link[:200],
+                "explanation": "Sample: check this link." if english else "Mẫu: hãy kiểm tra đường dẫn này.",
+            } for link in links[:1]],
+        }, ensure_ascii=False)
 
     @staticmethod
     def _draft(data: dict) -> str:

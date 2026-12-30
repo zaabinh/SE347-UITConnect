@@ -285,6 +285,29 @@
       ]
     },
     {
+      "operation_id": "ai_suggest_post_moderation",
+      "method": "POST",
+      "path": "/api/v1/ai/posts/{post_id}/moderation-suggestions",
+      "status": "Integrated",
+      "clients": [
+        {
+          "file": "frontend/features/ai/api.ts",
+          "symbol": "suggestModeration"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "frontend/features/ai/AiModerationPanel.tsx",
+          "symbol": "suggestModeration"
+        }
+      ],
+      "notes": "Chỉ hiện ở danh sách bài chờ duyệt khi build với NEXT_PUBLIC_AI_MODERATION_ENABLED=true; mặc định ẩn. Chỉ là gợi ý, admin tự duyệt hoặc từ chối.",
+      "maintainer": "Duy (DuyNgBa)",
+      "maintainer_evidence": [
+        "https://github.com/zaabinh/SE347-UITConnect/issues/7"
+      ]
+    },
+    {
       "operation_id": "auth_forgot_password",
       "method": "POST",
       "path": "/api/v1/auth/forgot-password",
