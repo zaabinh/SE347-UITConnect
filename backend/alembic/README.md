@@ -111,7 +111,7 @@ need review; additive DDL is not a promise of lock-free/zero-downtime execution.
 
 ### Azure SQL access from GitHub Actions
 
-The manual `Database migrations` workflow allows the current runner's public IPv4
+The `Database migrations` workflow allows the current runner's public IPv4
 address for that job only. It signs in to Azure with OIDC, creates a single-IP
 firewall rule named `gha-migration-<run_id>-<run_attempt>`, waits for connectivity,
 and runs the requested migration once. Only firewall error `40615` is retried;
@@ -194,15 +194,19 @@ adoption, concurrent migration locking, and expand/backfill/contract rollback/ga
 It deletes only its own newly created test database.
 
 CI runs that same check against SQL Server 2022. The separate GitHub Actions
-`Database migrations` workflow is manually dispatched for `staging` or `production`.
+`Database migrations` workflow is called by `cd.yml` for `production` after each merge
+to `develop`, and can be dispatched manually for `staging` or `production`.
 Configure the selected GitHub environment's `DATABASE_URL`, `JWT_SECRET_KEY`,
 `FRONTEND_URL` and `CORS_ALLOWED_ORIGINS` secrets. Allow network access from the
 runner to the target SQL Server, or use a suitable private runner.
 
-Run the workflow for the reviewed release commit and explicit upgrade revision,
-then deploy that application release after it succeeds. This workflow does not
-trigger Render deployments or change its auto-deploy configuration; coordinate
-Render's deployment trigger so it cannot race ahead of the migration step.
+A release upgrades to `head` and never allows contract revisions. A merge that contains
+one stops at the migration, before the VPS and Render are updated. Once the conditions
+under "Expand, backfill, contract" hold, dispatch this workflow with `allow_contract=true`,
+then use **Re-run failed jobs** on the release.
+
+Render must not deploy before the migration: turn its auto-deploy off and set its deploy
+hook as described in the [VPS runbook](../../deploy/vps/README.md#render).
 
 ### Semantic Search — `20261222_04`
 

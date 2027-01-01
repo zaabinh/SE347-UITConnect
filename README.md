@@ -122,7 +122,7 @@ npm run build
 docker compose config --quiet
 ```
 
-CI configuration: [GitHub Actions](.github/workflows/ci.yml). Database changes follow the [migration workflow](.github/workflows/database-migrations.yml) and [Alembic runbook](backend/alembic/README.md). The Docker smoke test does not replace SQL Server integration testing. Deployment configuration for CoreAPI is available in [render.yaml](render.yaml) (configured as production). A separate AI Service on Render or VPS is a candidate, subject to measured resource limits and staging verification. No live AI deployment or production inference is claimed here. Keep AI disabled until the serving handoff, fallback tests and smoke verification are complete.
+CI configuration: [GitHub Actions](.github/workflows/ci.yml). Database changes follow the [migration workflow](.github/workflows/database-migrations.yml) and [Alembic runbook](backend/alembic/README.md). Each merge to `develop` that passes CI is [released](.github/workflows/cd.yml): images go to GHCR, migrations run, then the VPS and Render are updated; see the [VPS runbook](deploy/vps/README.md). The Docker smoke test does not replace SQL Server integration testing. Deployment configuration for CoreAPI is available in [render.yaml](render.yaml) (configured as production). A separate AI Service on Render or VPS is a candidate, subject to measured resource limits and staging verification. No live AI deployment or production inference is claimed here. Keep AI disabled until the serving handoff, fallback tests and smoke verification are complete.
 
 ## Repository layout
 

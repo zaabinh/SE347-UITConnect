@@ -1,0 +1,64 @@
+# Services on the VPS. deploy.sh sets REV; the live copy is in /opt/uitconnect-vultr.
+name: uitconnect-vultr
+x-common: &common
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  ai-service:
+    <<: *common
+    image: ghcr.io/zaabinh/uitconnect-ai:${REV:?Commit to run}
+    env_file: ./secrets/ai.env
+    environment:
+      AI_BIND_HOST: 0.0.0.0
+      PORT: "8080"
+    ports: ["127.0.0.1:18080:8080"]
+    networks: [ai]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp:size=32m,mode=1777"]
+    mem_limit: 1g
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import json,urllib.request as u,sys; sys.exit(0 if json.load(u.urlopen('http://127.0.0.1:8080/ready', timeout=3))['embeddings'] is True else 1)"
+      interval: 15s
+      timeout: 5s
+      start_period: 90s
+      retries: 4
+
+  outbox-worker:
+    <<: *common
+    profiles: [mail]
+    image: ghcr.io/zaabinh/uitconnect-worker:${REV:?Commit to run}
+    command: ["python", "-m", "scripts.outbox_worker"]
+    env_file: ./secrets/worker.env
+    networks: [worker]
+    cap_drop: [ALL]
+    mem_limit: 384m
+    stop_grace_period: 40s
+
+  redis:
+    <<: *common
+    image: redis:7.4-alpine
+    network_mode: none
+    command: ["redis-server", "--bind", "127.0.0.1", "--protected-mode", "yes",
+              "--maxmemory", "64mb", "--maxmemory-policy", "noeviction",
+              "--save", "", "--appendonly", "no"]
+    mem_limit: 144m
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+      interval: 15s
+      timeout: 4s
+      retries: 4
+
+networks:
+  ai: {}
+  worker: {}

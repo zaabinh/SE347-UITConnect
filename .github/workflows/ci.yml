@@ -128,3 +128,27 @@ jobs:
         run: npm run test:contract
       - name: Build
         run: npm run build
+
+  vps-files:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the VPS deploy script
+        run: bash deploy/vps/test_deploy.sh
+      - name: Validate the VPS Compose file
+        working-directory: deploy/vps
+        run: |
+          mkdir secrets
+          touch secrets/ai.env secrets/worker.env
+          REV=${{ github.sha }} docker compose --profile mail config --quiet
+
+  deploy:
+    needs: [backend, frontend, vps-files]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    uses: ./.github/workflows/cd.yml
+    # The called jobs can read the production environment's secrets only when they are inherited.
+    secrets: inherit
