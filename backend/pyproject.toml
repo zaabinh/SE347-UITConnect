@@ -12,6 +12,7 @@ dependencies = [
     "Pillow>=12.2,<14",
     "fastapi[standard]==0.116.1",
     "httpx==0.28.1",
+    "jinja2==3.1.6",
     "uvicorn[standard]==0.35.0",
     "sqlalchemy==2.0.43",
     "alembic>=1.13,<2",
@@ -34,6 +35,7 @@ include = ["app*", "scripts*"]
 
 [tool.setuptools.package-data]
 "app.db" = ["init/*.sql"]
+"app.modules.notifications" = ["templates/*.html"]
 scripts = ["data.json"]
 
 [tool.pytest.ini_options]

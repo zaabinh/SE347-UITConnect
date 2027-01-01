@@ -204,3 +204,22 @@ class PostRepository(Repository):
 
     def sync_tags(self, post, raw_tags, create_missing=True):
         sync_post_tags(self, post, raw_tags, create_missing)
+
+
+@dataclass(frozen=True)
+class TagCandidate:
+    id: int
+    name: str
+    slug: str
+    popularity: int
+
+
+def suggestion_catalog(db: Session) -> list[TagCandidate]:
+    counts = (select(PostTag.tag_id, func.count().label("uses"))
+              .join(Post, Post.id == PostTag.post_id)
+              .where(Post.status == "active",
+                     Post.original_post_id.is_(None) | Post.original_post.has(Post.status == "active"))
+              .group_by(PostTag.tag_id).subquery())
+    rows = db.execute(select(Tag.id, Tag.name, Tag.slug, func.coalesce(counts.c.uses, 0))
+                      .outerjoin(counts, counts.c.tag_id == Tag.id))
+    return [TagCandidate(*row) for row in rows]

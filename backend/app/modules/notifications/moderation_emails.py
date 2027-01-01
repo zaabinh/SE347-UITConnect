@@ -6,6 +6,7 @@ changes: callers keep passing a template ID (see docs/NOTIFICATION_ARCHITECTURE.
 
 from app.core.config import settings
 from app.db.outbox import OutboxEvent, enqueue_email
+from app.modules.notifications.email_templates import FOOTER
 
 # template ID -> (subject, opening sentence, link label, link path).
 # Subjects never contain user text, so a post title cannot be used to spoof an email.
@@ -46,9 +47,6 @@ TEMPLATES = {
         "Mở UITConnect", "/feed",
     ),
 }
-
-FOOTER = ("UITConnect, diễn đàn sinh viên UIT. "
-          "Đây là email tự động về tài khoản của bạn, vui lòng không trả lời.")
 
 
 def _one_line(value: str | None) -> str:

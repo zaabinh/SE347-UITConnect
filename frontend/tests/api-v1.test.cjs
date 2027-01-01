@@ -748,6 +748,96 @@ test('AI draft appears only on new posts and autosaves chosen text, image and ta
   assert.equal(localStorage.getItem(key), null);
 });
 
+const aiReview = {
+  summary: 'Bài rao bán đề thi', truncated: false, prompt_version: 'moderation.v1',
+  flags: [
+    { category: 'other', quote: 'bán đề thi', explanation: 'Mua bán đề thi' },
+    { category: 'hate_speech', quote: null, explanation: 'Cần đọc kỹ' },
+  ],
+};
+
+function moderationPanel() {
+  const harness = componentHarness('features/ai/AiModerationPanel.tsx', [], {
+    '@/shared/i18n': { useI18n: () => ({ t: (key) => key, locale: 'vi' }) },
+  });
+  const find = (predicate) => findProps(harness.render({ postId: 42 }), predicate);
+  return {
+    harness, find,
+    review: () => find((p) => p.type === 'button').onClick(),
+    text: () => JSON.stringify(harness.render({ postId: 42 })),
+    alert: () => [find((p) => p.role === 'alert')?.children].flat().filter(Boolean),
+  };
+}
+
+test('AI moderation shows labels, quotes and a link to the post but never decides', async () => {
+  reset();
+  reply = () => ({ data: aiReview });
+  const panel = moderationPanel();
+  assert.equal(requests.length, 0, 'Nothing is sent until the admin asks');
+  await panel.review();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].method, 'post');
+  assert.equal(requests[0].url, '/ai/posts/42/moderation-suggestions');
+  assert.ok(requests[0].timeout > 20000, 'CoreAPI may take 20 seconds');
+  assert.deepEqual(body(), { language: 'vi' });
+  for (const text of ['Bài rao bán đề thi', 'reportOther', 'bán đề thi', 'reportHate', 'aiModerationDecide']) {
+    assert.ok(panel.text().includes(text), text);
+  }
+  assert.equal(panel.find((p) => p.href).href, '/post/42');
+  assert.doesNotMatch(panel.text(), /aiModerationNoFlags|aiModerationTruncated/);
+  reply = () => ({ data: { ...aiReview, flags: [], truncated: true } });
+  await panel.review();
+  assert.match(panel.text(), /aiModerationNoFlags/);
+  assert.match(panel.text(), /aiModerationTruncated/);
+});
+
+test('AI moderation explains failures by problem code and drops outdated advice', async () => {
+  reset();
+  const panel = moderationPanel();
+  const fail = (status, code, headers = {}) => {
+    reply = (config) => {
+      const error = problem(config, status);
+      error.response.data.code = code;
+      error.response.headers = headers;
+      throw error;
+    };
+  };
+  for (const [status, code, message] of [
+    [422, 'AI_CONTENT_BLOCKED', 'aiModerationBlocked'], [409, 'AI_CONTEXT_CHANGED', 'aiModerationChanged'],
+    [409, 'POST_ALREADY_MODERATED', 'aiModerationNotPending'], [404, 'NOT_FOUND', 'aiModerationNotPending'],
+    [503, 'AI_UNAVAILABLE', 'aiModerationUnavailable'], [500, 'INTERNAL_ERROR', 'aiModerationUnavailable'],
+    [429, 'AI_QUOTA_EXCEEDED', 'aiDraftQuota'],
+  ]) {
+    reply = () => ({ data: aiReview });
+    await panel.review();
+    assert.deepEqual(panel.alert(), []);
+    fail(status, code);
+    await panel.review();
+    assert.deepEqual(panel.alert(), [message]);
+    assert.doesNotMatch(panel.text(), /Bài rao bán đề thi/);
+  }
+  fail(429, 'AI_QUOTA_EXCEEDED', { 'retry-after': '3600' });
+  await panel.review();
+  assert.match(panel.alert().join(''), /^aiDraftQuota aiDraftResetAt \d{2}:\d{2}\.$/);
+});
+
+test('AI moderation sends one request at a time and stops when the row disappears', async () => {
+  reset();
+  let finish;
+  reply = () => new Promise((resolve) => { finish = resolve; });
+  const panel = moderationPanel();
+  const first = panel.review();
+  await new Promise(setImmediate);
+  await panel.review();
+  assert.equal(requests.length, 1);
+  panel.harness.render({ postId: 42 });
+  panel.harness.effects[0]()();
+  assert.equal(requests[0].signal.aborted, true);
+  finish({ data: aiReview });
+  await first;
+  assert.doesNotMatch(panel.text(), /Bài rao bán đề thi/);
+});
+
 test('create and edit submit only chosen tags and preserve requests for moderation', async () => {
   reset();
   const post = { ...postFixture, user_id: identity.id, tags: ['redis'], requested_new_tags: ['proposed'] };
