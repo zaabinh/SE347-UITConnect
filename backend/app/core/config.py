@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     ai_moderation_enabled: bool = False
     ai_moderation_daily_limit: int = Field(default=20, ge=1, le=1000)
     ai_global_daily_limit: int = Field(default=50, ge=1, le=100000)
+    semantic_tag_suggestions_enabled: bool = False
     semantic_search_enabled: bool = False
     embedding_precompute_enabled: bool = False
     semantic_threshold: float = Field(default=0.46, ge=0, le=1)

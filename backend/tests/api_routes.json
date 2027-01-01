@@ -260,6 +260,10 @@
     "/api/v1/posts/{post_id}/views"
   ],
   [
+    "POST",
+    "/api/v1/tags/suggestions"
+  ],
+  [
     "PUT",
     "/api/v1/admin/posts/{post_id}/moderation"
   ],
