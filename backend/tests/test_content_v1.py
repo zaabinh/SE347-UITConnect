@@ -67,7 +67,7 @@ def test_frozen_content_openapi(api):
     contract = json.loads((Path(__file__).parent / 'api_v1_contract.json').read_text())
     actual = {(method.upper(), path): value for path, methods in schema['paths'].items() for method, value in methods.items()}
     expected = {(e['method'], e['path']): e for e in contract['endpoints']
-                if e['operation_id'].startswith(('posts_', 'comments_', 'admin_')) or e['operation_id'] == 'tags_list'}
+                if e['operation_id'].startswith(('posts_', 'comments_', 'admin_')) or e['operation_id'] in ('tags_list', 'tags_suggest')}
     assert actual.keys() == expected.keys()
     for key, endpoint in expected.items():
         operation = actual[key]

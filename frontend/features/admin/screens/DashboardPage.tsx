@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import DashboardLayout from '@/features/admin/components/DashboardLayout';
+import AiModerationPanel from '@/features/ai/AiModerationPanel';
 import {
   AdminOverview,
   AdminReport,
@@ -42,6 +43,8 @@ const reportStatusClasses: Record<AdminReport['status'], string> = {
   dismissed: 'bg-slate-100 text-slate-600',
   reviewed: 'bg-blue-100 text-blue-700',
 };
+
+const aiModerationEnabled = process.env.NEXT_PUBLIC_AI_MODERATION_ENABLED === 'true';
 
 export default function DashboardPage() {
   return (
@@ -333,6 +336,7 @@ function AdminOperations() {
 
           <section className="dashboard-card p-6">
             <h2 className="text-lg font-semibold text-ink-900">{t('adminPendingPosts')}</h2>
+            {aiModerationEnabled && <p className="mt-2 text-xs leading-5 text-slate-600">{t('aiModerationPrivacy')}</p>}
             <div className="mt-4 overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
@@ -349,7 +353,10 @@ function AdminOperations() {
                   {pendingPosts.map((post) => (
                     <tr key={post.id} className="odd:bg-uit-50/60">
                       <td className="py-2">#{post.id}</td>
-                      <td>{post.title}</td>
+                      <td>
+                        {post.title}
+                        {aiModerationEnabled && <AiModerationPanel postId={post.id} />}
+                      </td>
                       <td>
                         {post.requested_new_tags?.length ? (
                           <span className="rounded-lg bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-700">

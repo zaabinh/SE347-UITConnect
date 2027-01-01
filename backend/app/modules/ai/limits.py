@@ -151,11 +151,11 @@ class RedisUsageLimiter:
 
 def create_limiter(settings: Settings, state: State | None = None) -> UsageLimiter | None:
     """Count in memory locally and in Redis elsewhere. None keeps generation off without REDIS_URL."""
-    limits = {"draft": settings.ai_draft_daily_limit}
+    limits = {"draft": settings.ai_draft_daily_limit, "moderation": settings.ai_moderation_daily_limit}
     if settings.app_env in {"development", "test"}:
         return FakeUsageLimiter(limits, settings.ai_global_daily_limit)
     if state is not None and settings.redis_url.get_secret_value():
         return RedisUsageLimiter(limits, settings.ai_global_daily_limit, settings, state)
-    if settings.ai_draft_enabled:
-        logger.warning("AI draft stays unavailable: no shared usage limiter for this environment")
+    if settings.ai_draft_enabled or settings.ai_moderation_enabled:
+        logger.warning("AI generation stays unavailable: no shared usage limiter for this environment")
     return None

@@ -1,12 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { isAxiosError } from 'axios';
 import { FiChevronDown, FiZap } from 'react-icons/fi';
 import Button from '@/shared/ui/Button';
 import Input from '@/shared/ui/Input';
-import type { ProblemDetails } from '@/shared/api/axios';
 import { generateDraft, type AiDraft, type AiDraftRequest } from '@/features/ai/api';
+import { readProblem } from '@/features/ai/errors';
 import { useI18n } from '@/shared/i18n';
 
 const MAX_POINTS = 8;
@@ -28,14 +27,9 @@ type DraftError = {
   resetAt?: Date;
 };
 
-// Server errors hide their detail, so the problem code decides what the user reads.
 function describeError(error: unknown): DraftError {
-  if (!isAxiosError<ProblemDetails>(error)) return { message: 'aiDraftUnavailable' };
-  const code = error.response?.data?.code as keyof typeof errorMessages;
-  const message = errorMessages[code] ?? 'aiDraftUnavailable';
-  const seconds = Number(error.response?.headers['retry-after']);
-  if (message !== 'aiDraftQuota' || !(seconds > 0)) return { message };
-  return { message, resetAt: new Date(Date.now() + seconds * 1000) };
+  const { code, resetAt } = readProblem(error);
+  return { message: errorMessages[code as keyof typeof errorMessages] ?? 'aiDraftUnavailable', resetAt };
 }
 
 type AiDraftPanelProps = {

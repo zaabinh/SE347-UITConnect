@@ -94,6 +94,15 @@ def get_post_detail(db, current_user, post_id):
     return _response(repo, post, current_user, persist=False)
 
 
+def get_share_attributions(db, post_id) -> set[str]:
+    """Return the credit lines in a share: one for each post it was shared from, directly or not."""
+    post = get_post_or_404(PostRepository(db), post_id)
+    lines = set()
+    while post := post.original_post:
+        lines.add(domain.share_attribution(post))
+    return lines
+
+
 def record_view(db, current_user, post_id):
     with UnitOfWork(db) as uow:
         uow.lock(f"post:{post_id}")

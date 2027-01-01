@@ -1,6 +1,6 @@
 # AI Service dùng chung của UITConnect
 
-[PR #29](https://github.com/zaabinh/SE347-UITConnect/pull/29) triển khai embeddings theo [kiến trúc dùng chung](../docs/development/ARCHITECTURE.md) và phạm vi [#7](https://github.com/zaabinh/SE347-UITConnect/issues/7), [#9](https://github.com/zaabinh/SE347-UITConnect/issues/9), [#11](https://github.com/zaabinh/SE347-UITConnect/pull/11). PR 2.1 tách runtime của Embedding và Generation trong cùng ứng dụng FastAPI. `POST /internal/v1/draft` chạy với provider giả hoặc Gemini. Discussion do Duy triển khai sau. API key của provider chỉ thuộc AI Service.
+[PR #29](https://github.com/zaabinh/SE347-UITConnect/pull/29) triển khai embeddings theo [kiến trúc dùng chung](../docs/development/ARCHITECTURE.md) và phạm vi [#7](https://github.com/zaabinh/SE347-UITConnect/issues/7), [#9](https://github.com/zaabinh/SE347-UITConnect/issues/9), [#11](https://github.com/zaabinh/SE347-UITConnect/pull/11). PR 2.1 tách runtime của Embedding và Generation trong cùng ứng dụng FastAPI. `POST /internal/v1/draft` và `POST /internal/v1/moderation` chạy với provider giả hoặc Gemini. Discussion do Duy triển khai sau. API key của provider chỉ thuộc AI Service.
 
 CoreAPI giữ quyền truy cập DB, xác thực người dùng, chọn dữ liệu được phép gửi, ranking, RRF, phân trang và kiểm tra lại quyền xem. AI Service chỉ xử lý các đoạn văn bản do CoreAPI gửi. Không cấp quyền truy cập DB, JWT người dùng hoặc quyền gọi trực tiếp từ frontend. API nội bộ độc lập với API v1.
 
@@ -115,6 +115,28 @@ Kết quả 200 gồm `title` (5–255 ký tự), `content` (tối đa 3000 ký 
 
 Output của Gemini bị cắt vì hết token cũng trả `invalid_output`, không trả bản dở dang. Service không tự thử lại khi provider lỗi.
 
+### `POST /internal/v1/moderation`
+
+Nhận xét một bài chờ duyệt để admin tham khảo, không kết luận duyệt hay từ chối. Giới hạn body, xác thực và mã lỗi giống `/internal/v1/draft`.
+
+```json
+{
+  "title": "Xin tài liệu ôn thi",
+  "content": "Bạn nào có slide hay thì chia sẻ với.",
+  "tags": ["database"],
+  "language": "vi"
+}
+```
+
+| Trường | Giới hạn |
+| --- | --- |
+| `title` | Bắt buộc, 1–255 ký tự |
+| `content` | Tối đa 8000 ký tự, có thể trống |
+| `tags` | Tối đa 20 tag, mỗi tag 1–100 ký tự |
+| `language` | `vi` (mặc định), `en`, là ngôn ngữ của nhận xét |
+
+Kết quả 200 gồm `summary` (tối đa 1000 ký tự), `flags` (tối đa 10), `prompt_version`, `model` và `usage`. Mỗi flag có `category` (`spam`, `harassment`, `hate_speech`, `violence`, `misinformation`, `other`), `quote` (có thể trống) và `explanation`. Service không kiểm tra `quote` có trong bài hay không, CoreAPI làm việc đó. Provider giả gắn nhãn `spam` khi `content` có đường dẫn.
+
 Thử local với provider giả: đặt `AI_GENERATION_ENABLED=true` và `AI_GENERATION_PROVIDER=fake` trong `ai-service/.env`, sau đó chạy lại service. Kết quả có `model` bằng `fake` và chỉ là nội dung mẫu. Không dùng provider này ở staging hoặc production.
 
 ### Dùng Gemini
@@ -134,7 +156,7 @@ GEMINI_MODEL=gemini-3.5-flash-lite
 - Key gửi qua header, không nằm trong URL. Log chỉ có mã HTTP và mã lý do của Gemini, không có key, prompt, output hoặc nguyên văn thông báo lỗi.
 - Request đặt `store: false` để không ghi log nội dung ở project Google.
 
-Thử với key thật. Script tự chạy service trong container, gửi 3 request mẫu và **tiêu tốn quota**. CI không chạy script này.
+Thử với key thật. Script tự chạy service trong container, gửi 5 request mẫu (3 draft, 2 moderation) và **tiêu tốn quota**. CI không chạy script này.
 
 ```powershell
 docker build -t uitconnect-ai:gemini ai-service

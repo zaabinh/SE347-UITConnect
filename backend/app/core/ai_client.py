@@ -5,6 +5,7 @@ import logging
 import math
 from contextlib import contextmanager
 from time import monotonic
+from typing import Literal, TypeVar
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
@@ -36,20 +37,39 @@ class AIContentBlocked(Exception):
     """The provider refused this input; the service itself is healthy."""
 
 
-class DraftUsage(BaseModel):
+class GenerationUsage(BaseModel):
     input_tokens: int = Field(ge=0)
     output_tokens: int = Field(ge=0)
 
 
-class DraftResult(BaseModel):
+class GenerationResult(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
+    prompt_version: str = Field(pattern=r"^[\w.-]{1,50}$")
+    model: str = Field(pattern=r"^[\w.-]{1,100}$")
+    usage: GenerationUsage
+
+
+class DraftResult(GenerationResult):
     title: str = Field(min_length=5, max_length=255)
     content: str = Field(min_length=1, max_length=3000)
     tags: list[str] = Field(max_length=5)
-    prompt_version: str = Field(pattern=r"^[\w.-]{1,50}$")
-    model: str = Field(pattern=r"^[\w.-]{1,100}$")
-    usage: DraftUsage
+
+
+class ModerationFlag(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    category: Literal["spam", "harassment", "hate_speech", "violence", "misinformation", "other"]
+    quote: str = Field(max_length=500)
+    explanation: str = Field(min_length=1, max_length=500)
+
+
+class ModerationResult(GenerationResult):
+    summary: str = Field(min_length=1, max_length=1000)
+    flags: list[ModerationFlag] = Field(max_length=10)
+
+
+Result = TypeVar("Result", bound=GenerationResult)
 
 
 class GenerationGate:
@@ -183,8 +203,8 @@ class AIServiceClient:
         self.retry_at = 0.0
         return vectors
 
-    async def _request_draft(self, payload: dict) -> DraftResult:
-        async with self.generation_http.stream("POST", "/internal/v1/draft", json=payload) as response:
+    async def _request_generation(self, path: str, payload: dict, result_type: type[Result]) -> Result:
+        async with self.generation_http.stream("POST", path, json=payload) as response:
             status = response.status_code
             if status == 503 or (400 <= status < 500 and status != 422):
                 raise AINotProcessed(f"HTTP {status}")
@@ -200,16 +220,22 @@ class AIServiceClient:
             if isinstance(data, dict) and data.get("detail") == "content_blocked":
                 raise AIContentBlocked
             raise AINotProcessed("HTTP 422")
-        return DraftResult.model_validate_json(bytes(body))
+        return result_type.model_validate_json(bytes(body))
 
     async def draft(self, payload: dict) -> DraftResult:
+        return await self._generate("Draft", "/internal/v1/draft", payload, DraftResult)
+
+    async def moderate(self, payload: dict) -> ModerationResult:
+        return await self._generate("Moderation", "/internal/v1/moderation", payload, ModerationResult)
+
+    async def _generate(self, name: str, path: str, payload: dict, result_type: type[Result]) -> Result:
         """Call once, without retries, while holding a slot from `generation.admit()`.
 
         AINotProcessed means the request cost nothing. Any other failure may have spent tokens.
         """
         try:
             async with asyncio.timeout(self.generation_timeout):
-                result = await self._request_draft(payload)
+                result = await self._request_generation(path, payload, result_type)
         except AIContentBlocked:
             self.generation.succeeded()
             raise
@@ -217,7 +243,7 @@ class AIServiceClient:
             self.generation.failed()
             # Validation errors can quote the generated text, so only their type is logged.
             reason = str(error) if isinstance(error, AIUnavailable) else type(error).__name__
-            logger.warning("Draft generation unavailable: %s", reason)
+            logger.warning("%s generation unavailable: %s", name, reason)
             if isinstance(error, (AINotProcessed, httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)):
                 raise AINotProcessed from None
             raise AIUnavailable from None

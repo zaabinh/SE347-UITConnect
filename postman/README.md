@@ -37,7 +37,7 @@ These values are empty in every checked-in export.
 ## What to run
 
 - **00 - System & Health:** root, health and framework OpenAPI smoke, no login.
-- **01–12:** the complete domain catalog, **77 unique REST operations** including
+- **01–12:** the complete domain catalog, **78 unique REST operations** including
   the two system operations. Catalog requests outside 00 skip unless
   `run_catalog=true`. Select individual requests after supplying their resource
   prerequisites; catalog order is a reference, not an integration workflow.
@@ -104,7 +104,7 @@ Credentials, tokens, resource IDs, filenames and remote origins are blank.
 | `user_id`, `target_user_id`, `target_username` | Captured from completed profiles; peer is the target for follow/ban |
 | `post_id`, `shared_post_id`, `comment_id`, `reply_id`, `tag_id`, `tag_name`, `report_id`, `comment_report_id`, `notification_id` | Captured from created resources or this run's notification; no arbitrary first notification is deleted |
 | `run_catalog` | `true` explicitly enables the unordered domain catalog; use individual requests |
-| `run_external`, `code`, `verification_token`, `reset_token`, `new_password` | Enables manual OAuth/email verification/reset, change-password and AI Draft requests. Supply valid provider configuration server-side and a fresh code/token. OAuth redirects are not followed. Never run real email delivery without separate authorization |
+| `run_external`, `code`, `verification_token`, `reset_token`, `new_password` | Enables manual OAuth/email verification/reset, change-password and AI requests. Supply valid provider configuration server-side and a fresh code/token. OAuth redirects are not followed. Never run real email delivery without separate authorization |
 | `run_media`, `image_file` | Enables media requests. For the legacy multipart upload, use an absolute JPEG/PNG path and configure Postman's file access. Match the part Content-Type to the image. |
 | `run_catalog`, `run_media`, `media_id` | Enable both flags for the four private R2 cover operations. Use a test account and development buckets. Match the intent to the file and set `media_id` from your own intent. PUT the raw file to the signed URL with the specified Content-Type and no API credentials before completion. Never save signed URLs. |
 | `run_media_delete` | Also enable this flag to delete your own unattached test cover. |
@@ -132,7 +132,7 @@ there is no database reset command in this collection.
 ## Coverage and observed verification
 
 The numbers below are from an earlier audit of 63 operations. They were not
-measured again after the media, tag and auth changes; the catalog now has 77.
+measured again after the media, tag, auth and AI changes; the catalog now has 78.
 
 | Catalog domain | Unique REST operations | HTTP exercised in this audit |
 | --- | ---: | ---: |
@@ -148,10 +148,10 @@ measured again after the media, tag and auth changes; the catalog now has 77.
 | Media | 5 | 1 |
 | Notifications | 5 | 3 |
 | Moderation & Admin | 12 | 12 |
-| AI | 1 | 0 |
-| **Total** | **77** | **56** |
+| AI | 2 | 0 |
+| **Total** | **78** | **56** |
 
-The collection has **170 requests**: catalog plus workflow/negative/cleanup
+The collection has **171 requests**: catalog plus workflow/negative/cleanup
 variants and one framework `/openapi.json` request (not a REST operation).
 
 ### Historical audit before AI and R2

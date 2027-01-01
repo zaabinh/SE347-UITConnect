@@ -36,7 +36,7 @@ flowchart LR
     G -->|"REST JSON + service token"| S
     subgraph S["ai-service"]
         E["Embeddings (Chiều)"]
-        W["Draft, Discussion (Duy)"]
+        W["Draft, Moderation, Discussion (Duy)"]
         W --> P["ModelProvider"]
     end
     P -->|"HTTPS"| GM["Gemini API"]
@@ -62,13 +62,13 @@ backend/app/modules/ai/
   limits.py         UsageLimiter, FakeUsageLimiter, RedisUsageLimiter
 backend/app/core/ai_client.py    AIServiceClient dùng chung với embedding
 ai-service/
-  generation.py     Router Draft, Discussion
+  generation.py     Router Draft, Moderation
   providers.py      ModelProvider, FakeProvider, GeminiProvider
-  prompts/          draft.v1.md, discussion.v1.md (chưa có)
-frontend/features/ai/            Khung "Soạn nháp với AI" ở trang tạo bài
+  prompts/          draft.v1.md, moderation.v1.md, discussion.v1.md (chưa có)
+frontend/features/ai/            Khung "Soạn nháp với AI", nút "Nhờ AI xem trước" ở danh sách bài chờ duyệt
 ```
 
-`AIServiceClient` có `embed()` (PR #32) và `draft()` (PR #41). Generation dùng bộ đếm lỗi, cooldown, timeout và pool kết nối riêng, để Gemini lỗi không làm tắt semantic search và ngược lại. Timeout riêng vì `AI_TIMEOUT_MS` mặc định là 1000 ms cho embedding.
+`AIServiceClient` có `embed()` (PR #32), `draft()` (PR #41) và `moderate()`. Generation dùng bộ đếm lỗi, cooldown, timeout và pool kết nối riêng, để Gemini lỗi không làm tắt semantic search và ngược lại. Timeout riêng vì `AI_TIMEOUT_MS` mặc định là 1000 ms cho embedding.
 
 ### 2.2 Quy tắc phụ thuộc
 
@@ -137,7 +137,33 @@ sequenceDiagram
 
 **Kiểm tra lại snapshot.** Tóm tắt có thể chứa ý từ mọi mục đã gửi, không chỉ mục được trích. Vì vậy sau inference, CoreAPI kiểm tra lại **toàn bộ** snapshot: user còn được phép, post, bài gốc (nếu là bài share) và từng comment vẫn `active`, nội dung không đổi so với hash lúc gửi. Chỉ cần một mục không đạt, CoreAPI bỏ cả kết quả và trả 409 `AI_CONTEXT_CHANGED`. Comment mới xuất hiện trong lúc chờ không làm kết quả mất hiệu lực.
 
-### 3.3 Đặc tính chung
+### 3.3 Moderation Support
+
+```mermaid
+sequenceDiagram
+    actor A as Admin
+    participant C as CoreAPI
+    participant D as SQL Server
+    participant S as AI Service
+    A->>C: POST /api/v1/ai/posts/123/moderation-suggestions
+    C->>C: Kiểm tra role admin, AI_MODERATION_ENABLED
+    C->>D: Đọc bài, phải đang pending
+    C->>C: Copy title, content, tag, giải phóng DB session
+    C->>C: Trừ quota
+    C->>S: POST /internal/v1/moderation
+    S-->>C: summary, flags
+    C->>D: Đọc lại bài
+    alt Bài không đổi và còn pending
+        C->>C: Bỏ đoạn trích không có trong bài
+        C-->>A: 200, chỉ là gợi ý
+    else Bài đã sửa, đã xử lý hoặc đã xóa
+        C-->>A: 409 hoặc 404
+    end
+```
+
+Admin duyệt hoặc từ chối bằng `PUT /api/v1/admin/posts/{post_id}/moderation` như trước. Module `moderation` không import `ai`, nên AI lỗi không ảnh hưởng việc duyệt bài.
+
+### 3.4 Đặc tính chung
 
 | Thuộc tính | Đề xuất |
 |---|---|
@@ -157,7 +183,7 @@ Hai lưu ý khi triển khai trên code hiện tại:
 
 ## 4. Đề xuất Public API
 
-Cả hai endpoint dùng dependency `require_active_verified_user` (nhãn `active_user` trong API Contract). Request dùng `extra="forbid"`. Trả 200 vì không tạo tài nguyên lưu trữ.
+Draft và Discussion dùng dependency `require_active_verified_user` (nhãn `active_user` trong API Contract). Moderation Support dùng `require_role("admin")`. Request dùng `extra="forbid"`. Trả 200 vì không tạo tài nguyên lưu trữ.
 
 ### 4.1 `POST /api/v1/ai/drafts`
 
@@ -210,7 +236,28 @@ Cả hai endpoint dùng dependency `require_active_verified_user` (nhãn `active
 
 `summary` tối đa 1200 ký tự. Tối đa 5 `key_points`, mỗi ý tối đa 300 ký tự và 3 nguồn. `coverage` cho người dùng biết tóm tắt dựa trên bao nhiêu comment. Ý không còn nguồn hợp lệ bị loại. Nếu không còn ý nào, trả 503 `AI_UNAVAILABLE`.
 
-### 4.3 Mã lỗi
+### 4.3 `POST /api/v1/ai/posts/{post_id}/moderation-suggestions`
+
+`operation_id`: `ai_suggest_post_moderation`. Body: `{"language": "vi"}`.
+
+```json
+{
+  "summary": "Bài viết rao bán đề thi cuối kỳ.",
+  "flags": [
+    {
+      "category": "other",
+      "quote": "bán đề thi cuối kỳ",
+      "explanation": "Có dấu hiệu mua bán đề thi."
+    }
+  ],
+  "truncated": false,
+  "prompt_version": "moderation.v1"
+}
+```
+
+`summary` tối đa 1000 ký tự, tối đa 10 `flags`, `quote` và `explanation` tối đa 500 ký tự. Prompt yêu cầu ngắn hơn, vì Gemini có thể bỏ qua giới hạn độ dài trong schema. `quote` là `null` khi AI không trích hoặc trích đoạn không có trong bài. Response cố ý không có trường kết luận duyệt hay từ chối.
+
+### 4.4 Mã lỗi
 
 | HTTP | `code` | Khi nào |
 |---|---|---|
@@ -219,6 +266,7 @@ Cả hai endpoint dùng dependency `require_active_verified_user` (nhãn `active
 | 409 | `AI_CONTEXT_NOT_PUBLIC` | Người gọi xem được nhưng bài chưa công khai, hoặc bài gốc của bài share không còn active |
 | 409 | `AI_NO_DISCUSSION` | Bài chưa có comment active |
 | 409 | `AI_CONTEXT_CHANGED` | Nội dung trong snapshot bị sửa, ẩn hoặc xóa trong lúc chờ AI. User có thể thử lại |
+| 409 | `POST_ALREADY_MODERATED` | Moderation Support: bài không còn `pending` |
 | 422 | `VALIDATION_ERROR` | Input sai |
 | 422 | `AI_CONTENT_BLOCKED` | Provider từ chối nội dung |
 | 429 | `AI_QUOTA_EXCEEDED` | Hết lượt của user, kèm `Retry-After` |
@@ -230,7 +278,7 @@ Bình đã duyệt đề xuất và HTTP 503 trong review PR #11. `AI_CONTEXT_CH
 
 ## 5. Đề xuất Internal API
 
-Header: `Authorization: Bearer <service-token>`, `Content-Type: application/json`, `X-Request-ID`. Giới hạn body của hai route này: 64 KiB.
+Header: `Authorization: Bearer <service-token>`, `Content-Type: application/json`, `X-Request-ID`. Giới hạn body của mỗi route này: 64 KiB.
 
 **`POST /internal/v1/draft`**
 
@@ -248,7 +296,20 @@ Header: `Authorization: Bearer <service-token>`, `Content-Type: application/json
 
 Trả `title`, `content`, `tags` (chỉ lấy từ `allowed_tags`), `prompt_version`, `model`, `usage`.
 
-**`POST /internal/v1/discussion`**
+**`POST /internal/v1/moderation`**
+
+```json
+{
+  "title": "...",
+  "content": "...",
+  "tags": ["web"],
+  "language": "vi"
+}
+```
+
+`content` tối đa 8000 ký tự, `tags` tối đa 20 tag. Trả `summary`, `flags[].category`, `flags[].quote`, `flags[].explanation`, `prompt_version`, `model`, `usage`. CoreAPI kiểm tra lại đoạn trích.
+
+**`POST /internal/v1/discussion`** (chưa có)
 
 ```json
 {
@@ -302,9 +363,10 @@ Prompt lưu thành file có version. Khi đổi prompt, tạo version mới và 
 | Nơi | Biến | Mặc định |
 |---|---|---|
 | CoreAPI | `AI_SERVICE_URL`, `AI_SERVICE_TOKEN` | Trống |
-| CoreAPI | `AI_SERVICE_ENABLED`, `AI_DRAFT_ENABLED`, `AI_DISCUSSION_ENABLED` | `false` |
+| CoreAPI | `AI_SERVICE_ENABLED`, `AI_DRAFT_ENABLED`, `AI_MODERATION_ENABLED`, `AI_DISCUSSION_ENABLED` (chưa có) | `false` |
 | CoreAPI | `AI_GENERATION_TIMEOUT_MS` | `20000` |
-| CoreAPI | `AI_DRAFT_DAILY_LIMIT`, `AI_DISCUSSION_DAILY_LIMIT`, `AI_GLOBAL_DAILY_LIMIT` | `5`, `5`, `50` |
+| CoreAPI | `AI_DRAFT_DAILY_LIMIT`, `AI_MODERATION_DAILY_LIMIT`, `AI_GLOBAL_DAILY_LIMIT` | `5`, `20`, `50` |
+| CoreAPI | `AI_DISCUSSION_DAILY_LIMIT` (chưa có) | `5` |
 | AI Service | `AI_GENERATION_ENABLED` (đã có) | `false` |
 | AI Service | `AI_GENERATION_TIMEOUT_MS` (đã có) | `15000` |
 | AI Service | `AI_GENERATION_CONCURRENCY`, `AI_GENERATION_REQUESTS_PER_MINUTE` (đã có) | `3`, `20` |
@@ -330,11 +392,11 @@ Các con số là điểm khởi đầu, cần chỉnh theo số đo thực tế
 
 **Giới hạn mỗi request.**
 
-| | Draft | Discussion |
-|---|---|---|
-| Input | Tối đa 1 `topic` và 8 `key_points` theo mục 4.1 | Tối đa 12000 ký tự context |
-| Token ra (gồm thinking) | 2048 | 2048 |
-| Output bị cắt vì hết token | Coi là `invalid_output`, không trả bản dở dang | Như Draft |
+| | Draft | Moderation Support | Discussion |
+|---|---|---|---|
+| Input | Tối đa 1 `topic` và 8 `key_points` theo mục 4.1 | Title, 8000 ký tự đầu của content, 20 tag | Tối đa 12000 ký tự context |
+| Token ra (gồm thinking) | 2048 | 2048 | 2048 |
+| Output bị cắt vì hết token | Coi là `invalid_output`, không trả bản dở dang | Như Draft | Như Draft |
 
 **Ngân sách thử nghiệm.** Gemini Free với dữ liệu giả, chi phí $0, tối đa 50 request mỗi ngày cho toàn hệ thống. Nếu sau này chuyển sang gói trả phí với cùng giới hạn, giả định mỗi request dùng 6000 token vào và đủ 2048 token ra, `gemini-3.5-flash-lite` tốn tối đa khoảng $0.35 mỗi ngày. Tăng quota cần Bình duyệt.
 
@@ -355,10 +417,13 @@ Nguồn: [Gemini API pricing](https://aistudio.google.com/docs/pricing), đọc 
 |---|---|
 | Nội dung user nhập vào form AI Draft | Email, username, họ tên, avatar, profile |
 | Tên tag công khai | JWT, service token, mật khẩu |
-| Title và content của bài `active` | Bài `pending`, `rejected`, `hidden`, `deleted` |
-| Content của comment `active` thuộc bài đó | Report, dữ liệu moderation, lịch sử xem, bookmark |
+| Discussion: title và content của bài `active` | Discussion: bài `pending`, `rejected`, `hidden`, `deleted` |
+| Discussion: content của comment `active` thuộc bài đó | Report, dữ liệu moderation, lịch sử xem, bookmark |
+| Moderation Support: title, content, tag của một bài `pending` khi admin bấm nút | Tác giả, ảnh bìa, dòng ghi nguồn do hệ thống tạo ở bài share |
 
 Nội dung bài và comment có thể tự chứa thông tin cá nhân do người viết gõ vào. Bản MVP không lọc được hết, nên UI cần ghi rõ nội dung sẽ được gửi tới Google Gemini.
+
+Với Moderation Support, người bấm nút là admin nhưng nội dung là của tác giả. Trước khi bật cho người dùng thật, cần báo cho người đăng rằng bài chờ duyệt có thể được gửi tới Google Gemini.
 
 ### 8.2 Gói miễn phí của Gemini
 
@@ -375,7 +440,10 @@ Theo [điều khoản Gemini API](https://ai.google.dev/gemini-api/terms), với
 | Lộ bài chưa công khai | Kiểm tra quyền trước khi lấy context và trước khi trả kết quả |
 | Bài share chứa nội dung bài gốc đã bị ẩn | Yêu cầu cả bài share và bài gốc đều `active` |
 | Prompt injection trong bài hoặc comment | Tách dữ liệu khỏi chỉ thị, output theo schema, model không có tool và không có quyền ghi |
-| Nguồn trích bịa | CoreAPI chỉ nhận id có trong context đã gửi |
+| Nguồn trích bịa | CoreAPI chỉ nhận id có trong context đã gửi. Moderation Support chỉ giữ đoạn trích có trong bài |
+| Admin tin AI thay vì đọc bài | Không có kết luận duyệt hay từ chối, UI nhắc tự đọc và có liên kết mở bài |
+| Người đăng giấu nội dung trong dòng giống dòng ghi nguồn của bài share | CoreAPI chỉ bỏ dòng khớp đúng username hiện tại của tác giả gốc và id bài gốc, mọi dòng khác vẫn gửi. Nếu tác giả gốc đổi username sau khi bài được share, dòng ghi nguồn cũ (có username cũ) cũng được gửi |
+| Người viết chèn câu lệnh để AI báo bài sạch | Prompt coi nội dung là dữ liệu, không có thao tác tự động nào dựa trên kết quả |
 | Lạm dụng chi phí | Quota user, quota chung, giới hạn input và output, feature flag |
 | Lộ secret | Key chỉ ở AI Service, che lỗi provider, không ghi header hoặc prompt vào log |
 | Output có HTML hoặc script | Frontend hiển thị như nội dung không tin cậy, không render HTML thô |
@@ -432,6 +500,7 @@ Mỗi lời gọi ghi `request_id`, `feature`, `status`, `prompt_version`, `mode
 | 5 | Quyền riêng tư và người dùng dưới 18 tuổi | Chưa giải quyết. Chưa bật cho người dùng thật |
 | 6 | Redis | Bình đã bàn giao client dùng chung ở PR #48. Đã có `RedisUsageLimiter`. Cần chốt việc mất số đếm khi Redis khởi động lại trước khi bật ở production |
 | 7 | Hoàn lượt khi AI Service chưa xử lý request | Bình đã duyệt ở PR #41 |
+| 8 | Moderation Support (UC-05a) | Bình đã đồng ý phạm vi gợi ý cho admin. Chưa bật cho người dùng thật, cùng điều kiện với dòng 4 và 5 |
 
 ## 11. Thứ tự triển khai
 
@@ -439,6 +508,7 @@ Mỗi lời gọi ghi `request_id`, `feature`, `status`, `prompt_version`, `mode
 2. **Đã xong, AI Service (PR #40):** `GeminiProvider`, chạy thử local với dữ liệu giả.
 3. **Đã xong, CoreAPI (PR #41):** module `ai`, `UsageLimiter`, `POST /api/v1/ai/drafts`, cập nhật OpenAPI theo quy trình API-01.
 4. **Đã xong, frontend (PR #42):** khung "Soạn nháp với AI", mặc định ẩn.
-5. **Tiếp theo:** chạy trọn luồng với Gemini thật và bộ đánh giá ở mục 9. `RedisUsageLimiter` đã có.
-6. **Sau đó:** Discussion Assistant ở cả hai phía.
-7. **Bàn giao cho Bình:** README, `.env.example`, kết quả test và số đo.
+5. **Moderation Support:** `/internal/v1/moderation`, `POST /api/v1/ai/posts/{post_id}/moderation-suggestions` và nút ở danh sách bài chờ duyệt, mặc định tắt.
+6. **Tiếp theo:** chạy trọn luồng với Gemini thật và bộ đánh giá ở mục 9. `RedisUsageLimiter` đã có.
+7. **Sau đó:** Discussion Assistant ở cả hai phía.
+8. **Bàn giao cho Bình:** README, `.env.example`, kết quả test và số đo.

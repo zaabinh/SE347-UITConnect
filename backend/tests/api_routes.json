@@ -185,6 +185,10 @@
   ],
   [
     "POST",
+    "/api/v1/ai/posts/{post_id}/moderation-suggestions"
+  ],
+  [
+    "POST",
     "/api/v1/auth/change-password"
   ],
   [
@@ -254,6 +258,10 @@
   [
     "POST",
     "/api/v1/posts/{post_id}/views"
+  ],
+  [
+    "POST",
+    "/api/v1/tags/suggestions"
   ],
   [
     "PUT",

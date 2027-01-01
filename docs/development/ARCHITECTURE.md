@@ -128,7 +128,7 @@ The diagram is a conceptual boundary model, not a promise that every existing mo
 | `moderation` | Admin workflows, reports, status changes | Authorized moderation, audit records, notification events |
 | `notifications` | Persisted notification records and REST actions | Notification events, read state; preferences/realtime target |
 | `media` (target branch) | R2 lifecycle, ownership, storage adapter, verification | Separate storage concerns; attach to post via authorized application operations |
-| `ai` | AI Draft: feature flag, user and global quota, tag mapping, safe errors. Discussion Assistant with permission-aware retrieval is planned | Calls separate AI Service through `AIServiceClient`; reads tags through `posts`; no other module imports it; no model runtime in CoreAPI; no bypass of content visibility |
+| `ai` | AI Draft and admin-only moderation advice on pending posts: feature flags, user and global quota, tag mapping, quote checks, safe errors. Discussion Assistant with permission-aware retrieval is planned | Calls separate AI Service through `AIServiceClient`; reads tags and pending posts through `posts`; no other module imports it; no model runtime in CoreAPI; no bypass of content visibility |
 
 Shared infrastructure: `app/core/config.py`, `security.py`, `exceptions.py`, `schemas.py`, `lifespan.py`; `app/db/session.py`, `repository.py`, `uow.py`, `outbox.py`. Inspect actual imports before changing shared boundaries. The API-01 candidate adds media module with legacy filesystem upload; it is not the same as fully integrated R2.
 

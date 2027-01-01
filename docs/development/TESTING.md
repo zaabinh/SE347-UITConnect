@@ -175,6 +175,66 @@ p50/p95 của Feed là 24,49/38,89 ms. Số liệu này chỉ mô tả bộ th�
 SQL Server 2022 được thử riêng với vector giả cho migration, lưu/đọc và tìm bài cũ không dấu.
 Chưa đo tải đồng thời, cold start toàn hệ thống hay staging trên Render.
 
+### Gợi ý tag cho bản nháp (TG-01, #9, #50)
+
+Xem [API contract](../API_CONTRACT.md) cho request, response và quyền truy cập.
+Bật `AI_SERVICE_ENABLED=true` và `SEMANTIC_TAG_SUGGESTIONS_ENABLED=true` trên CoreAPI
+local để dùng MiniLM. Flag thứ hai mặc định tắt. Khi tắt, khi hết quota, timeout
+hoặc gặp lỗi AI, endpoint vẫn xếp hạng bằng từ khóa, sở thích và độ phổ biến.
+Không cần migration hay lập chỉ mục bài viết để gợi ý tag.
+
+- Từ khóa nguyên cụm được 4 điểm ở tiêu đề, 2 điểm ở nội dung. MiniLM đóng góp
+  0,50 × cosine lớn nhất ở tiêu đề + 0,35 × cosine lớn nhất ở nội dung, chặn dưới tại 0.
+  Khi AI thành công, giữ tag khớp từ khóa hoặc có điểm semantic từ 0,32 trước khi
+  cộng điểm thưởng. `limit` là số tối đa, kết quả có thể rỗng. Không thêm tag chỉ
+  vì phổ biến hoặc hợp sở thích để đủ số lượng.
+  Sở thích cộng 0,015 và độ phổ biến góp dưới 0,01. Bằng điểm thì xét tên rồi ID.
+- Mỗi worker giữ vector cho tối đa 256 tag phổ biến. Khóa gồm revision, ID, tên và slug.
+  Đọc lại catalog khi có request và kiểm tra lần nữa sau inference. Những tag còn lại
+  vẫn được xét khi khớp từ khóa. Mỗi lượt nạp tối đa 32 tag, 8 đoạn mỗi batch.
+  Diễn giải nhãn ngắn như cp, doan cho MiniLM, giữ nguyên tên tag trả về từ DB.
+- Mỗi đoạn nháp tối đa 96 ký tự, tối đa 3 đoạn tiêu đề và 5 đoạn nội dung (đầu và cuối).
+  AI Service vẫn kiểm tra 128 token và có thể từ chối đoạn nhiều token. Khi đó dùng fallback.
+  Thời gian chờ AI tối đa 550 ms. Mỗi worker chỉ xử lý một lượt AI gợi ý tag đồng thời,
+  tối đa 30 lần gọi embedding/phút gồm cả cache miss. Cooldown độc lập với Search.
+  Quota toàn dịch vụ và slot inference vẫn dùng chung, cần kiểm tra tải khi chạy nhiều worker.
+
+Từ `backend`, chạy `python -m pytest -q tests/test_tag_suggestions.py` cho regression.
+Chạy `python -m pytest -q -s tests/benchmark_tag_suggestions.py` với AI Service local
+như benchmark Search, đặt `AI_EMBEDDING_REQUESTS_PER_MINUTE=600` chỉ ở container test.
+Pilot và holdout mỗi tập có 30 bản nháp gán nhãn tay (10 Việt, 10 Anh, 10 mixed),
+25 tag seed, không có sở thích hoặc tag đã chọn. Baseline từ khóa mô phỏng frontend
+với trọng số 4/2. Recall@5 là trung bình tỷ lệ tag chuẩn trong 5 gợi ý đầu mỗi bài.
+Tập ngoài chủ đề gồm hai ví dụ review (làm bánh mì, mất thẻ sinh viên ở nhà xe)
+và sáu ví dụ tự bổ sung. Vì không có tag đúng, tập này đo số tag sai trung bình mỗi bài.
+Benchmark dùng lại cùng điểm MiniLM cho từng ngưỡng và báo lỗi nếu AI fallback.
+
+| Ngưỡng semantic | Recall@5 pilot | Recall@5 holdout | Tag sai/bài ngoài chủ đề |
+| --- | ---: | ---: | ---: |
+| Không lọc | 0,811 | 0,867 | 5,0 |
+| 0,30 | 0,811 | 0,800 | 0 |
+| 0,32 | 0,811 | 0,800 | 0 |
+| 0,35 | 0,778 | 0,700 | 0 |
+
+Chọn 0,32 vì đây là ngưỡng cao nhất đã thử vẫn giữ Recall@5 pilot.
+So với khi không lọc, holdout giảm 6,7 điểm phần trăm (Việt 0,80, Anh 0,90,
+mixed 0,70 sau lọc). Cả 8 bài ngoài chủ đề đều trả danh sách rỗng ở 0,32.
+Tập này nhỏ và khác tập của reviewer, chưa thể suy rộng ra dữ liệu thật.
+
+| Tập | Từ khóa | Hybrid tại 0,32 | p50 | p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Pilot | 0,378 | 0,811 | 21,22 ms | 24,54 ms |
+| Holdout | 0,433 | 0,800 | 21,01 ms | 23,48 ms |
+
+Đo local bằng Docker, SQLite, TestClient, MiniLM thật, user giả lập, request tuần tự
+sau warmup với cache tag đã nạp. Trước khi bật production, cần xử lý giới hạn tải
+và đo lại p95 trên staging (mục tiêu dưới 700 ms) với auth thật, Search và indexer.
+Trong thử nghiệm của reviewer, 10/15 request fallback khi chạy 3 đợt, mỗi đợt 5
+request đồng thời. Với 25 tag và cache trống, 4 lần gọi nạp tag để lại tối đa
+26 lần gọi cho bản nháp trong phút đầu trên mỗi worker.
+
+Frontend do Na tích hợp sau khi merge.
+
 ## 3. Existing CI and database verification
 
 CI của backend chạy `python -m coverage run -m pytest -q` và `python -m coverage xml`. Workflow ánh xạ đường dẫn mã nguồn trong XML tới `backend/app` tính từ thư mục gốc của repository, sau đó tải báo cáo lên dưới dạng artifact `backend-coverage`. Báo cáo này chỉ đo coverage của Python. Các contract test của frontend chưa xuất báo cáo LCOV.
