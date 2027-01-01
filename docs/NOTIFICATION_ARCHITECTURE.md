@@ -16,7 +16,8 @@ Baseline `develop` tại `d4f433e` (25/12/2026). Tài liệu thiết kế, khôn
 | Unread-count, read-all, phân trang | | Có | |
 | WebSocket, resync, Redis relay tùy chọn | | Có | |
 | Email reset password qua Outbox | Có | Không đổi | |
-| Email khác, HTML template | | | Có |
+| HTML và plain text cho email xác minh, đặt lại mật khẩu (#44) | Có hàm render, chưa nối vào luồng gửi (#6) | | |
+| Email khác | | | Có |
 | Preferences (ST-02) | | | Có |
 | Unique constraint chống trùng, `notification.dispatch` | | | Có |
 

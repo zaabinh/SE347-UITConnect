@@ -159,3 +159,12 @@ def test_redis_url_rejects_unsafe_addresses_without_showing_them(config_env, mon
 def test_redis_password_is_hidden_in_settings(config_env, monkeypatch):
     monkeypatch.setenv("REDIS_URL", "redis://:private-password@cache")
     assert "private-password" not in repr(Settings(_env_file=None))
+
+
+def test_mail_logo_url_is_empty_or_https(config_env, monkeypatch):
+    assert Settings(_env_file=None).mail_logo_url == ""
+    monkeypatch.setenv("MAIL_LOGO_URL", "https://cdn.example/logo.png")
+    assert Settings(_env_file=None).mail_logo_url == "https://cdn.example/logo.png"
+    monkeypatch.setenv("MAIL_LOGO_URL", "http://cdn.example/logo.png")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
