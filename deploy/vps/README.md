@@ -61,4 +61,5 @@ The images are private. CI sends its own GHCR token to the VPS, which expires wh
 
 By default Render deploys as soon as a commit is pushed, before the migration. In the service's
 **Settings**, set **Auto-Deploy** to **Off** and save the **Deploy Hook** URL as
-`RENDER_DEPLOY_HOOK_URL`. Without that secret, `cd.yml` shows a warning and leaves Render alone.
+`RENDER_DEPLOY_HOOK_URL`, exactly as Render shows it (it ends with `?key=...`). `cd.yml` adds the
+commit it has just migrated, so Render never deploys a newer one. Without that secret, `cd.yml` shows a warning and leaves Render alone.

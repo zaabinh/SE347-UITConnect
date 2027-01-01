@@ -118,5 +118,7 @@ jobs:
             echo '::warning::RENDER_DEPLOY_HOOK_URL is not set. Render deploys by itself and may start before the migration. See deploy/vps/README.md.'
             exit 0
           fi
+          # Without ref, Render deploys the newest commit, whose migrations may not have run.
+          # The hook URL already has a query string (?key=...).
           curl --fail --silent --show-error --retry 3 --max-time 60 --output /dev/null \
-            --request POST "$RENDER_DEPLOY_HOOK_URL"
+            --request POST "$RENDER_DEPLOY_HOOK_URL&ref=$GITHUB_SHA"
