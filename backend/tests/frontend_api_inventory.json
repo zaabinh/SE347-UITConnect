@@ -726,6 +726,34 @@
       ]
     },
     {
+      "operation_id": "notifications_preferences_get",
+      "method": "GET",
+      "path": "/api/v1/notifications/preferences",
+      "status": "No Consumer",
+      "clients": [],
+      "consumers": [],
+      "notes": "Chưa có giao diện; trang Settings thuộc ST-01 (Na).",
+      "maintainer": "Đăng (hmhdang)",
+      "maintainer_evidence": [
+        "user-assignment: Notifications & Event Flows",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/45"
+      ]
+    },
+    {
+      "operation_id": "notifications_preferences_update",
+      "method": "PATCH",
+      "path": "/api/v1/notifications/preferences",
+      "status": "No Consumer",
+      "clients": [],
+      "consumers": [],
+      "notes": "Chưa có giao diện; trang Settings thuộc ST-01 (Na).",
+      "maintainer": "Đăng (hmhdang)",
+      "maintainer_evidence": [
+        "user-assignment: Notifications & Event Flows",
+        "https://github.com/zaabinh/SE347-UITConnect/issues/45"
+      ]
+    },
+    {
       "operation_id": "notifications_mark_all_read",
       "method": "PUT",
       "path": "/api/v1/notifications/read-all",

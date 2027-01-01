@@ -423,6 +423,26 @@
     },
     {
       "legacy": [],
+      "method": "GET",
+      "path": "/api/v1/notifications/preferences",
+      "operation_id": "notifications_preferences_get",
+      "response": "NotificationPreferencesResponse",
+      "status": 200,
+      "request": null,
+      "security": "active_user"
+    },
+    {
+      "legacy": [],
+      "method": "PATCH",
+      "path": "/api/v1/notifications/preferences",
+      "operation_id": "notifications_preferences_update",
+      "response": "NotificationPreferencesResponse",
+      "status": 200,
+      "request": "NotificationPreferencesUpdate",
+      "security": "active_user"
+    },
+    {
+      "legacy": [],
       "method": "PUT",
       "path": "/api/v1/notifications/read-all",
       "operation_id": "notifications_mark_all_read",

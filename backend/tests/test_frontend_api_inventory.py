@@ -70,12 +70,12 @@ def test_frontend_imports_respect_feature_boundaries():
 
 def test_inventory_covers_every_operation_with_truthful_status(schema):
     rows = validate_frontend_inventory(schema)
-    assert len(rows) == 79
+    assert len(rows) == 81
     assert {row['operation_id'] for row in rows if row['status'] == 'Planned'} == {
         'auth_google_callback', 'auth_google_login',
     }
     assert Counter(row['status'] for row in rows) == {
-        'Integrated': 61, 'Planned': 2, 'No Consumer': 16,
+        'Integrated': 61, 'Planned': 2, 'No Consumer': 18,
     }
 
 

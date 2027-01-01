@@ -5,7 +5,10 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.modules.auth.dependencies import require_active_verified_user
 from app.modules.users.models import User
-from app.modules.notifications.schemas import MarkAllReadResponse, NotificationResponse, UnreadCountResponse
+from app.modules.notifications.schemas import (
+    MarkAllReadResponse, NotificationPreferencesResponse, NotificationPreferencesUpdate, NotificationResponse,
+    UnreadCountResponse,
+)
 from app.modules.notifications import application
 
 router = APIRouter(prefix='/notifications', tags=['Notifications'])
@@ -18,6 +21,16 @@ def get_my_notifications(unread_only: bool=Query(default=False), limit: Annotate
 @router.get('/unread-count', response_model=UnreadCountResponse, operation_id='notifications_unread_count')
 def get_unread_count(current_user: User=Depends(require_active_verified_user), db: Session=Depends(get_db)):
     return application.get_unread_count(current_user=current_user, db=db)
+
+
+@router.get('/preferences', response_model=NotificationPreferencesResponse, operation_id='notifications_preferences_get')
+def get_preferences(current_user: User=Depends(require_active_verified_user), db: Session=Depends(get_db)):
+    return application.get_preferences(current_user=current_user, db=db)
+
+
+@router.patch('/preferences', response_model=NotificationPreferencesResponse, operation_id='notifications_preferences_update')
+def update_preferences(payload: NotificationPreferencesUpdate, current_user: User=Depends(require_active_verified_user), db: Session=Depends(get_db)):
+    return application.update_preferences(payload=payload, current_user=current_user, db=db)
 
 
 @router.put('/read-all', response_model=MarkAllReadResponse, operation_id='notifications_mark_all_read')

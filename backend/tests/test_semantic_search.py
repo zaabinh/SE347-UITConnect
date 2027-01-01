@@ -245,7 +245,7 @@ def test_embedding_expand_offline(monkeypatch):
         database_url="mssql+pyodbc://offline/unused?driver=ODBC+Driver+18+for+SQL+Server"))
     cfg = alembic_config()
     cfg.output_buffer = StringIO()
-    assert ScriptDirectory.from_config(cfg).get_current_head() == "20261227_08"
+    assert ScriptDirectory.from_config(cfg).get_current_head() == "20261229_09"
     command.upgrade(cfg, "20261122_03:20261227_05", sql=True)
     ddl = cfg.output_buffer.getvalue()
     assert "CREATE TABLE post_embeddings" in ddl
