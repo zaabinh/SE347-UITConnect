@@ -15,8 +15,8 @@ RUN apt-get update \
         ca-certificates \
         unixodbc \
         unixodbc-dev \
-    && curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /usr/share/keyrings/microsoft-prod.gpg \
-    && curl -fsSL https://packages.microsoft.com/config/debian/12/prod.list > /etc/apt/sources.list.d/mssql-release.list \
+    && curl -fsS https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /usr/share/keyrings/microsoft-prod.gpg \
+    && curl -fsS https://packages.microsoft.com/config/debian/12/prod.list > /etc/apt/sources.list.d/mssql-release.list \
     && apt-get update \
     && ACCEPT_EULA=Y apt-get install -y --no-install-recommends msodbcsql18 \
     && DRIVER_LIB="$(find /opt/microsoft/msodbcsql18/lib64 -name 'libmsodbcsql-*.so.*' | sort -V | tail -n 1)" \
@@ -29,13 +29,15 @@ RUN apt-get update \
     && apt-get purge -y --auto-remove curl gnupg \
     && rm -rf /var/lib/apt/lists/*
 
-COPY pyproject.toml .
+COPY requirements.txt .
+RUN python -m pip install --only-binary :all: --require-hashes -r requirements.txt \
+    && python -m pip check
+
+# The app runs from /app. A new top-level file or folder that it needs must be added here.
+COPY alembic.ini ./
+COPY alembic ./alembic
 COPY app ./app
 COPY scripts ./scripts
-RUN pip install --upgrade pip \
-    && pip install .
-
-COPY . .
 
 # Chạy bằng non-root user
 RUN useradd --create-home --uid 10001 appuser \
